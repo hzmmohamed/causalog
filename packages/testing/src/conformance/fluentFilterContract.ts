@@ -3,7 +3,7 @@ import { DateTime, Effect, Schema as S, Stream } from "effect"
 
 import { EventStore, Model, Registry } from "causalog"
 import { DraftEventChain } from "causalog/store"
-import type { EventIdBrand } from "causalog"
+import type { EventId } from "causalog"
 import type { FilterExpr } from "causalog/store"
 
 import type { ConformanceStore } from "./store.js"
@@ -47,7 +47,7 @@ const shipped = (ref: string) =>
 
 const seed = Effect.gen(function* () {
 	const store = yield* EventStore
-	const first = (yield* store.append(shipped("first"))).ids.package as EventIdBrand<"Package">
+	const first = (yield* store.append(shipped("first"))).ids.package as EventId<"Package">
 	yield* store.append(shipped("second"))
 	return first
 })

@@ -11,7 +11,7 @@ import { Api, httpStatusOf } from "../index.js"
 import { AddBook, JoinLibrary, library, LibraryActor, libraryRegistry, LoanBook, LoansOf, OpenLoans, Titles } from "./fixture.js"
 
 import { Actor, AppendConflicted, Commands, EventStore, InputInvalid, Model } from "causalog"
-import type { EventIdBrand } from "causalog"
+import type { EventId } from "causalog"
 
 const { Requirement } = Model.kit(libraryRegistry)
 
@@ -205,13 +205,13 @@ const RacingLoan = Model.kit(libraryRegistry).Command.make("RacingLoan", {
 			over: OpenLoans,
 			holds: (loans) => loans.length === 0,
 			otherwise: Requirement.refuse("BookAlreadyLoaned", "This book is on loan."),
-		}).for({ book: input.book as EventIdBrand<"BookAdded"> }),
+		}).for({ book: input.book as EventId<"BookAdded"> }),
 	],
 	emits: ["BookLoaned"],
 	retryOnConflict: 2,
 	handle: (input, chain) =>
 		Effect.gen(function* () {
-			const book = input.book as EventIdBrand<"BookAdded">
+			const book = input.book as EventId<"BookAdded">
 			const store = yield* EventStore.for(libraryRegistry)
 			const at = Date.UTC(2026, 0, 1) + (borrowers += 1) * 2_000
 			yield* Effect.orDie(
@@ -225,7 +225,7 @@ const RacingLoan = Model.kit(libraryRegistry).Command.make("RacingLoan", {
 			return chain.add("loan", {
 				tag: "BookLoaned",
 				payload: {},
-				backlinks: { book, member: input.member as EventIdBrand<"MemberRegistered"> },
+				backlinks: { book, member: input.member as EventId<"MemberRegistered"> },
 			})
 		}),
 })
@@ -317,15 +317,15 @@ const NewerLoanBook = Model.kit(libraryRegistry).Command.make("LoanBook", {
 	description: "Loan a book to a member, unless it was withdrawn.",
 	offline: false,
 	input: { book: LoanBook.inputSchema.fields.book, member: LoanBook.inputSchema.fields.member },
-	requires: (input) => [Withdrawn.for({ book: input.book as EventIdBrand<"BookAdded"> })],
+	requires: (input) => [Withdrawn.for({ book: input.book as EventId<"BookAdded"> })],
 	emits: ["BookLoaned"],
 	handle: (input, chain) =>
 		chain.add("loan", {
 			tag: "BookLoaned",
 			payload: {},
 			backlinks: {
-				book: input.book as EventIdBrand<"BookAdded">,
-				member: input.member as EventIdBrand<"MemberRegistered">,
+				book: input.book as EventId<"BookAdded">,
+				member: input.member as EventId<"MemberRegistered">,
 			},
 		}),
 })

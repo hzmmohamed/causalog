@@ -30,7 +30,7 @@ export { ReducerSql, type ReducerStatement } from "./ReducerSql.js"
 // The alias table every store keeps (RW02, PR141).
 export { AliasTable } from "./AliasTable.js"
 export type { RewriteRecord, SwapRequest, SwapResult } from "./AliasTable.js"
-export type { DistributedEventIdBrand } from "./GraphNode.js"
+export type { DistributedEventId } from "./GraphNode.js"
 
 // A driver's failure named by its cause, and what a key-value backing threw.
 export { backingFailureOf, storageFailureOf } from "./StorageFailure.js"

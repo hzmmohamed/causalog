@@ -8,14 +8,14 @@ import { filterMatcher } from "../FilterMatch.js"
 import { slots } from "../SourceTemplate.js"
 import { Filter } from "./fluentFixture.js"
 
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 import type { MatchableEvent } from "../FilterMatch.js"
 
-const pkg1 = "pkg-1" as EventIdBrand<"PackageRegistered">
-const pkg2 = "pkg-2" as EventIdBrand<"PackageRegistered">
-const pkg3 = "pkg-3" as EventIdBrand<"PackageRegistered">
-const depot1 = "depot-1" as EventIdBrand<"DepotOpened">
-const depot2 = "depot-2" as EventIdBrand<"DepotOpened">
+const pkg1 = "pkg-1" as EventId<"PackageRegistered">
+const pkg2 = "pkg-2" as EventId<"PackageRegistered">
+const pkg3 = "pkg-3" as EventId<"PackageRegistered">
+const depot1 = "depot-1" as EventId<"DepotOpened">
+const depot2 = "depot-2" as EventId<"DepotOpened">
 
 /** A scan of `pkg` on a shift of `depot`, with its stored backlink paths. */
 const scanOf = (pkg: string, depot = "depot-1"): MatchableEvent => ({

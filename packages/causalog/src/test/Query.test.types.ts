@@ -13,7 +13,7 @@ import { libraryRegistry } from "./libraryFixture.js"
 import type { EventStoreReader } from "../EventStore.js"
 import type { InputInvalid } from "../InputInvalid.js"
 import type { ReadFailure } from "../StoreErrors.js"
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 import type { Position, PositionAhead, PositionFromAnotherInstance } from "../Position.js"
 import type { Answer } from "../Queries.js"
 import type { AnswerOf, ParamsOf, QueryBoundExceeded } from "../Query.js"
@@ -35,10 +35,10 @@ Query.make("Tags", {
 			const notASource: "BookAdded" = event.tag
 			void notASource
 			if (event.tag === "BookReturned") {
-				const loan: EventIdBrand<"BookLoaned"> = event.backlinks.loan
+				const loan: EventId<"BookLoaned"> = event.backlinks.loan
 				void loan
 			} else {
-				const book: EventIdBrand<"BookAdded"> = event.backlinks.book
+				const book: EventId<"BookAdded"> = event.backlinks.book
 				void book
 				// @ts-expect-error -- a loan has no `loan` backlink
 				void event.backlinks.loan
@@ -92,11 +92,11 @@ const OpenCount = Query.make("OpenCount", {
 	fold: (f) => f.count(),
 })
 const answer: number = null as unknown as AnswerOf<typeof OpenCount>
-const p: { readonly book: EventIdBrand<"BookAdded"> } = null as unknown as ParamsOf<typeof OpenCount>
+const p: { readonly book: EventId<"BookAdded"> } = null as unknown as ParamsOf<typeof OpenCount>
 void answer
 void p
 
-declare const book: EventIdBrand<"BookAdded">
+declare const book: EventId<"BookAdded">
 const run: Effect.Effect<
 	Answer<number>,
 	ReadFailure | PositionFromAnotherInstance | QueryBoundExceeded | InputInvalid,
@@ -122,7 +122,7 @@ void afterRun
 Queries.run(OpenCount, { book }, { after: token, upTo: token })
 
 // @ts-expect-error -- the parameter is a book id, not a loan id
-Queries.run(OpenCount, { book: null as unknown as EventIdBrand<"BookLoaned"> })
+Queries.run(OpenCount, { book: null as unknown as EventId<"BookLoaned"> })
 
 void Effect.void
 
@@ -150,7 +150,7 @@ const ViaSchema = Query.make("ViaSchema", {
 	sources: ({ book }) => Filter.tag("BookLoaned").tracesTo(book, { via: "book" }),
 	fold: (f) => f.count(),
 })
-export const viaSchema: { readonly book: EventIdBrand<"BookAdded"> } = null as unknown as ParamsOf<typeof ViaSchema>
+export const viaSchema: { readonly book: EventId<"BookAdded"> } = null as unknown as ParamsOf<typeof ViaSchema>
 
 // QL05 and #503 (QR-2): sources are a function, whose template is detected; the fold kit is typed by its
 // events, and a parameter traces only to its own tag.
@@ -161,7 +161,7 @@ Query.make("Template", {
 	fold: (f) =>
 		f.reduce(0, (n, event) => {
 			const tag: "BookLoaned" = event.tag
-			const book: EventIdBrand<"BookAdded"> = event.backlinks.book
+			const book: EventId<"BookAdded"> = event.backlinks.book
 			void tag
 			void book
 			return n + 1
@@ -188,7 +188,7 @@ Query.make("Templated", {
 	description: "Counts a book's loans, in the form before #503.",
 	params,
 	// @ts-expect-error #503: sources are a function; the { template } form is gone
-	sources: { template: (p: { readonly book: EventIdBrand<"BookAdded"> }) => Filter.tag("BookLoaned").tracesTo(p.book, { via: "book" }) },
+	sources: { template: (p: { readonly book: EventId<"BookAdded"> }) => Filter.tag("BookLoaned").tracesTo(p.book, { via: "book" }) },
 	fold: (f) => f.count(),
 })
 

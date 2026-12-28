@@ -21,12 +21,12 @@ import { EventTagMismatched } from "./StoreErrors.js"
 import type {
 	ReadOptionalBacklinkKeys,
 	ReadRequiredBacklinkKeys,
-	SealedEventRegistry,
+	AnyRegistry,
 	UnwrapBacklinkTarget,
 } from "./EventRegistry.js"
 import type { EventNotFound, ReadFailure } from "./StoreErrors.js"
 import type { StoredEvent, StoredEventSingle } from "./Event.js"
-import type { DistributedEventIdBrand } from "./GraphNode.js"
+import type { DistributedEventId } from "./GraphNode.js"
 
 const ghostFetchesTotal = Metric.counter("causalog_ghost_node_fetches_total")
 const ghostFetchLatency = Metric.histogram("causalog_ghost_node_fetch_latency_ms", {
@@ -50,7 +50,7 @@ type TargetTag<Target> = Target extends readonly string[] ? Target[number] & str
  * {@link AncestorNode}, each optional key an effect of an optional ghost (the
  * walk knows whether it is set only once it has read the child).
  */
-export type Ancestors<Reg extends SealedEventRegistry, Tag extends keyof Reg["events"] & string> = {
+export type Ancestors<Reg extends AnyRegistry, Tag extends keyof Reg["events"] & string> = {
 	readonly [K in ReadRequiredBacklinkKeys<Reg["events"][Tag]["backlinks"]> & string]: AncestorNode<
 		Reg,
 		TargetTag<Reg["events"][Tag]["backlinks"][K]>
@@ -66,16 +66,16 @@ export type Ancestors<Reg extends SealedEventRegistry, Tag extends keyof Reg["ev
 /** IsUnion<"A" | "B"> = true, IsUnion<"A"> = false. */
 type IsUnion<T, U = T> = T extends U ? ([U] extends [T] ? false : true) : never
 
-interface BaseAncestorNode<Reg extends SealedEventRegistry, Tag extends keyof Reg["events"] & string> {
+interface BaseAncestorNode<Reg extends AnyRegistry, Tag extends keyof Reg["events"] & string> {
 	/** The ancestor's id; reads the store only when an earlier step has to be read to know it. */
-	readonly id: Effect.Effect<DistributedEventIdBrand<Tag>, AncestorError, EventStoreReader>
+	readonly id: Effect.Effect<DistributedEventId<Tag>, AncestorError, EventStoreReader>
 	/** The walk to the ancestor's own parents, one level further up. */
 	readonly follow: Ancestors<Reg, Tag>
 	/** Reads this ancestor from the store, as plain data, checking its tag is one of `Tag`. */
 	readonly fetch: Effect.Effect<StoredEvent<Reg, Tag>, AncestorError, EventStoreReader>
 }
 
-interface PolymorphicGhostMethods<Reg extends SealedEventRegistry, Tag extends keyof Reg["events"] & string> {
+interface PolymorphicGhostMethods<Reg extends AnyRegistry, Tag extends keyof Reg["events"] & string> {
 	/**
 	 * This ancestor as a ghost of one member tag: reads it and fails
 	 * `EventTagMismatched` when it carries another tag.
@@ -91,7 +91,7 @@ interface PolymorphicGhostMethods<Reg extends SealedEventRegistry, Tag extends k
  * One ancestor in the walk, not yet read. On a union of tags (a polymorphic
  * backlink) it also has `narrow` and `match`.
  */
-export type AncestorNode<Reg extends SealedEventRegistry, Tag extends keyof Reg["events"] & string> = BaseAncestorNode<
+export type AncestorNode<Reg extends AnyRegistry, Tag extends keyof Reg["events"] & string> = BaseAncestorNode<
 	Reg,
 	Tag
 > &
@@ -102,7 +102,7 @@ export type AncestorNode<Reg extends SealedEventRegistry, Tag extends keyof Reg[
  * `backlinks` holds, each key's ghost (its `id` reads it).
  */
 export type WithAncestors<
-	Reg extends SealedEventRegistry,
+	Reg extends AnyRegistry,
 	Tag extends keyof Reg["events"] & string = keyof Reg["events"] & string,
 > = {
 	[K in Tag]: StoredEventSingle<Reg, K> & { readonly follow: Ancestors<Reg, K> }
@@ -118,15 +118,15 @@ export type WithAncestors<
  * registry's type, so these helpers work on erased shapes and the exported
  * functions cast once at their boundary.
  */
-type AnyEvent = StoredEvent<SealedEventRegistry, string>
+type AnyEvent = StoredEvent<AnyRegistry, string>
 type AnyId = Effect.Effect<string, AncestorError, EventStoreReader>
 type Definitions = Readonly<Record<string, { readonly backlinks: Readonly<Record<string, unknown>> }>>
 
-const definitionsOf = (registry: SealedEventRegistry): Definitions => registry.events as Definitions
+const definitionsOf = (registry: AnyRegistry): Definitions => registry.events as Definitions
 
 /** The keys every one of `tags` declares, with their merged targets and optionality. */
 const sharedBacklinks = (
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	tags: ReadonlyArray<string>
 ): ReadonlyArray<{ readonly key: string; readonly targets: ReadonlyArray<string>; readonly optional: boolean }> => {
 	const definitions = definitionsOf(registry)
@@ -146,7 +146,7 @@ const sharedBacklinks = (
  * on first access (the walk is lazy and may be deep), and nothing else.
  */
 const ancestorsOf = (
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	tags: ReadonlyArray<string>,
 	parentsOf: Effect.Effect<Readonly<Record<string, string | undefined>>, AncestorError, EventStoreReader>
 ): Record<string, unknown> => {
@@ -198,7 +198,7 @@ const fetchChecked = (tags: ReadonlyArray<string>, idSource: AnyId): Effect.Effe
 
 /** A ghost of an event of one of `tags`, whose id `idSource` yields; `known` when it was already read. */
 const makeGhost = (
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	tags: ReadonlyArray<string>,
 	idSource: AnyId,
 	known?: AnyEvent
@@ -244,7 +244,7 @@ const makeGhost = (
  * const org = yield* withAncestors(registry, comment).follow.parent.follow.org.fetch
  * ```
  */
-export const withAncestors = <Reg extends SealedEventRegistry, Tag extends keyof Reg["events"] & string>(
+export const withAncestors = <Reg extends AnyRegistry, Tag extends keyof Reg["events"] & string>(
 	registry: Reg,
 	event: StoredEvent<Reg, Tag>
 ): WithAncestors<Reg, Tag> => {

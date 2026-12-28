@@ -17,8 +17,9 @@ import * as fc from "fast-check"
 import { EventStore, Queries } from "causalog"
 import { DraftEventChain } from "causalog/store"
 import { queryKit } from "causalog/internal"
-import type { EventIdBrand } from "causalog"
-import type { Position, SealedEventRegistry } from "causalog/store"
+import type { EventId } from "causalog"
+import type { Position } from "causalog/store"
+import type { Registry } from "causalog"
 import { decodePosition, encodePosition } from "../internal/coreSource.js"
 import * as History from "../laws/History.js"
 import * as Orders from "../laws/Orders.js"
@@ -28,7 +29,7 @@ import type { ConformanceStore } from "./store.js"
 
 const { Query, Filter, Id } = queryKit(libraryRegistry)
 
-type LoanId = EventIdBrand<"BookLoaned">
+type LoanId = EventId<"BookLoaned">
 
 /** `reduce`, order-independent: a book's open loans as a sorted set. */
 const OpenLoans = Query.make("FoldCacheOpenLoans", {
@@ -100,8 +101,8 @@ const outcomes = (outcome: Queries.FoldCacheOutcome) =>
 const appendOne = (draft: History.DraftedEvent, ids: ReadonlyArray<string>) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
-		const empty = DraftEventChain.make(libraryRegistry as SealedEventRegistry)
-		const add = empty.add as unknown as (name: string, event: object) => DraftEventChain<SealedEventRegistry>
+		const empty = DraftEventChain.make(libraryRegistry as Registry.Any)
+		const add = empty.add as unknown as (name: string, event: object) => DraftEventChain<Registry.Any>
 		const chain = add.call(empty, "e", {
 			tag: draft.tag,
 			payload: draft.payload,
@@ -185,7 +186,7 @@ export const describeFoldCacheContract = (subject: ConformanceStore) => {
 									latestAt = Math.max(latestAt, ms)
 								}
 								const books = plan.events.flatMap((e, i) =>
-									e.tag === "BookAdded" && ids[i] !== undefined ? [ids[i] as EventIdBrand<"BookAdded">] : []
+									e.tag === "BookAdded" && ids[i] !== undefined ? [ids[i] as EventId<"BookAdded">] : []
 								)
 								const compare = <Q extends Parameters<typeof Queries.run>[0]>(
 									query: Q,
@@ -237,7 +238,7 @@ export const describeFoldCacheContract = (subject: ConformanceStore) => {
 						})
 						.add("book", { tag: "BookAdded", payload: BOOK, backlinks: {}, occurredAt: at(T0) })
 				)
-				const loan = (member: EventIdBrand<"MemberRegistered">, ms: number) =>
+				const loan = (member: EventId<"MemberRegistered">, ms: number) =>
 					Effect.map(
 						store.append(
 							DraftEventChain.make(libraryRegistry).add("loan", {

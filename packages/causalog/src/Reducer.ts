@@ -19,7 +19,7 @@
 import { DateTime, Option } from "effect"
 
 import type { Fold, FoldContext, Incremental } from "./Fold.js"
-import type { EventIdBrand } from "./GraphNode.js"
+import type { EventId } from "./GraphNode.js"
 
 // ============================================================================
 // Events and context
@@ -668,7 +668,7 @@ export interface Excludable<A, Ev, T extends string> extends Reducer<A, Ev> {
 /** The backlink keys of `R`'s events that can name an event of tag `T`. */
 export type BacklinkKeysTo<Ev, R, T extends string> =
 	OfTag<Ev, R> extends { readonly backlinks: infer P }
-		? { [K in keyof P & string]-?: [Extract<NonNullable<P[K]>, EventIdBrand<T>>] extends [never] ? never : K }[keyof P &
+		? { [K in keyof P & string]-?: [Extract<NonNullable<P[K]>, EventId<T>>] extends [never] ? never : K }[keyof P &
 				string]
 		: never
 
@@ -838,7 +838,7 @@ export interface ReducerKit<Ev, Events = {}> {
 		target: Target,
 		via: Via & CheckedVia<Events, Via, Target>,
 		inner: R
-	) => Fold<Readonly<Record<EventIdBrand<Target>, AnswerOfInner<R>>>, Ev>
+	) => Fold<Readonly<Record<EventId<Target>, AnswerOfInner<R>>>, Ev>
 }
 
 /** The reducers, at any event type. @internal */

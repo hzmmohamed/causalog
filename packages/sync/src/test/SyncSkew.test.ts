@@ -26,7 +26,7 @@ import { chainResult } from "../hub/SyncRpcServer.js"
 import { SyncServer, layer as hubServer } from "../hub/SyncServer.js"
 import { trustedServer } from "./trustedServer.js"
 
-import type { SealedEventRegistry } from "../../../causalog/src/EventRegistry.js"
+import type { AnyRegistry } from "../../../causalog/src/EventRegistry.js"
 
 // ============================================================================
 // Two builds: the device's (revision n) and the hub's (n + 1, MemberRegistered deprecated)
@@ -42,7 +42,7 @@ const revisedRegistry = libraryRegistry.revisePayload("BookAdded", {
 /** The hub's build: the next one, with members now coming from elsewhere. */
 const hubRegistry = revisedRegistry.deprecate("MemberRegistered", { reason: "members come from the directory" })
 
-const presented = (registry: SealedEventRegistry) => handshakeRequest(registry, "phone-1").registry
+const presented = (registry: AnyRegistry) => handshakeRequest(registry, "phone-1").registry
 
 // ============================================================================
 // Chains as a device sends them
@@ -258,7 +258,7 @@ describe("Registry skew at the hub (EV02)", () => {
 describe("#494: a deprecated tag refused", () => {
 	it.effect("#494: a deprecated tag from a device that knows the deprecation is refused as DeprecatedEventSubmitted", () =>
 		Effect.gen(function* () {
-			const refusedBy = (published: ReadonlyArray<Registry.RegistryDescription> | undefined, presenting: SealedEventRegistry) =>
+			const refusedBy = (published: ReadonlyArray<Registry.RegistryDescription> | undefined, presenting: AnyRegistry) =>
 				Effect.gen(function* () {
 					const server = yield* SyncServer
 					yield* server.present("phone-1", presented(presenting))

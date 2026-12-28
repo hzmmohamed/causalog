@@ -15,7 +15,7 @@ import * as Commands from "../Commands.js"
 import { DraftEventChain } from "../DraftEventChain.js"
 import { ErrorCatalogue } from "../ErrorCatalogue.js"
 import { EventStore } from "../EventStore.js"
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 import { Memory } from "../memory.js"
 import * as Model from "../Model.js"
 import * as Store from "../store.js"
@@ -41,7 +41,7 @@ const seed = Effect.gen(function* () {
  * order, and the two would otherwise tie.
  */
 let borrowers = 0
-const anotherLoan = (book: EventIdBrand<"BookAdded">) =>
+const anotherLoan = (book: EventId<"BookAdded">) =>
 	Effect.flatMap(EventStore.for(libraryRegistry), (store) =>
 		Effect.orDie(
 			store.append(

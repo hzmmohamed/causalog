@@ -39,7 +39,7 @@ import { Hub, HubUnreachable } from "../../../causalog/src/SyncPorts.js"
 import { inProcess } from "./hubInProcess.js"
 import { SyncServer } from "../hub/SyncServer.js"
 
-import type { EventIdBrand } from "../../../causalog/src/GraphNode.js"
+import type { EventId } from "../../../causalog/src/GraphNode.js"
 import type { StreamKey, StreamSeed } from "../device/ReplicationStream.js"
 import { withAncestors } from "../../../causalog/src/Ancestors.js"
 import * as Model from "../../../causalog/src/Model.js"
@@ -207,12 +207,12 @@ describe("stream key derivation", () => {
 	it("gives equal descriptors equal keys across distinct id arrays", () => {
 		// The Data.Class equality footgun this derivation exists to avoid: two
 		// structurally-equal-but-distinct arrays must not produce two keys.
-		const scope = makeStream("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) =>
+		const scope = makeStream("terminals", (p: { network: EventId<"NetworkCreated"> }) =>
 			makeLineageEventFilter(registry, "TerminalDocumented", {
 				lineage: { NetworkCreated: [p.network] },
 			})
 		)
-		const id = "bnm1" as EventIdBrand<"NetworkCreated">
+		const id = "bnm1" as EventId<"NetworkCreated">
 		expect(scope({ network: id }).key).toBe(scope({ network: id }).key)
 	})
 
@@ -221,7 +221,7 @@ describe("stream key derivation", () => {
 	})
 
 	it("refuses a filter with ids rather than widening it to the tag", () => {
-		const id = "bt1" as EventIdBrand<"TerminalDocumented">
+		const id = "bt1" as EventId<"TerminalDocumented">
 		expect(() =>
 			constant("byId", [makeLineageEventFilter(registry, "TerminalDocumented", { ids: [id] })])
 		).toThrow(SelectionNotCarried)
@@ -318,7 +318,7 @@ describe("convergence", () => {
 
 			const assignmentScope = makeStream(
 				"myWork",
-				(p: { user: EventIdBrand<"PersonHired"> }) =>
+				(p: { user: EventId<"PersonHired"> }) =>
 					makeLineageEventFilter(registry, "SurveyAssigned", {
 						lineage: { PersonHired: { ids: [p.user], anyRole: true } },
 					})
@@ -364,7 +364,7 @@ describe("convergence", () => {
 		Effect.gen(function* () {
 			const { seeded, sourceLayer } = yield* makeRemote(seedGraph)
 
-			const scope = makeStream("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) =>
+			const scope = makeStream("terminals", (p: { network: EventId<"NetworkCreated"> }) =>
 				makeLineageEventFilter(registry, "TerminalDocumented", {
 					lineage: { NetworkCreated: [p.network] },
 				})
@@ -444,7 +444,7 @@ describe("convergence", () => {
 
 			const descriptor = makeStream(
 				"terminals",
-				(p: { network: EventIdBrand<"NetworkCreated"> }) =>
+				(p: { network: EventId<"NetworkCreated"> }) =>
 					makeLineageEventFilter(registry, "TerminalDocumented", {
 						lineage: { NetworkCreated: [p.network] },
 					})
@@ -499,7 +499,7 @@ describe("convergence", () => {
 	it.effect("a completed run leaves a watermark and a run record; a probe that finds nothing confirms it", () =>
 		Effect.gen(function* () {
 			const { seeded, sourceLayer } = yield* makeRemote(seedGraph)
-			const descriptor = makeStream("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) =>
+			const descriptor = makeStream("terminals", (p: { network: EventId<"NetworkCreated"> }) =>
 				makeLineageEventFilter(registry, "TerminalDocumented", {
 					lineage: { NetworkCreated: [p.network] },
 				})
@@ -580,7 +580,7 @@ describe("convergence", () => {
 				fetchAliases: () => Effect.die("unused"),
 			})
 
-			const scope = makeStream("myWork", (p: { user: EventIdBrand<"PersonHired"> }) =>
+			const scope = makeStream("myWork", (p: { user: EventId<"PersonHired"> }) =>
 				makeLineageEventFilter(registry, "SurveyAssigned", {
 					lineage: { PersonHired: { ids: [p.user], anyRole: true } },
 				})
@@ -589,7 +589,7 @@ describe("convergence", () => {
 			const run = Effect.gen(function* () {
 				const replicator = yield* makeReplicator
 				const fiber = yield* Effect.forkChild(
-					replicator.run(scope({ user: "u1" as EventIdBrand<"PersonHired"> }))
+					replicator.run(scope({ user: "u1" as EventId<"PersonHired"> }))
 				)
 				// Let the forked fiber actually start and suspend inside
 				// `fetchByFilter` before interrupting it.
@@ -758,7 +758,7 @@ describe("probe", () => {
 	it.effect("reports stale with no watermark — the cold-start fallback", () =>
 		Effect.gen(function* () {
 			const { seeded, sourceLayer } = yield* makeRemote(seedGraph)
-			const scope = makeStream("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) =>
+			const scope = makeStream("terminals", (p: { network: EventId<"NetworkCreated"> }) =>
 				makeLineageEventFilter(registry, "TerminalDocumented", {
 					lineage: { NetworkCreated: [p.network] },
 				})
@@ -776,7 +776,7 @@ describe("probe", () => {
 	it.effect("reports fresh when the remote has not grown since last convergence", () =>
 		Effect.gen(function* () {
 			const { seeded, sourceLayer } = yield* makeRemote(seedGraph)
-			const scope = makeStream("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) =>
+			const scope = makeStream("terminals", (p: { network: EventId<"NetworkCreated"> }) =>
 				makeLineageEventFilter(registry, "TerminalDocumented", {
 					lineage: { NetworkCreated: [p.network] },
 				})
@@ -796,7 +796,7 @@ describe("probe", () => {
 	it.effect("stays fresh after a LOCAL append — local counts must not enter the test", () =>
 		Effect.gen(function* () {
 			const { seeded, sourceLayer } = yield* makeRemote(seedGraph)
-			const scope = makeStream("terminals", (p: { network: EventIdBrand<"NetworkCreated"> }) =>
+			const scope = makeStream("terminals", (p: { network: EventId<"NetworkCreated"> }) =>
 				makeLineageEventFilter(registry, "TerminalDocumented", {
 					lineage: { NetworkCreated: [p.network] },
 				})

@@ -12,7 +12,7 @@ import { EventStoreReader, makeLineageEventFilter, StoredPayloadUndecodable } fr
 import { hashEvent } from "causalog/store/authoring"
 import { SyncInbox, toWireEventId } from "../internal/coreSource.js"
 import type { EventId } from "causalog"
-import type { LineageEventFilter, SealedEventRegistry, UndecodableEvent } from "causalog/store"
+import type { LineageEventFilter, UndecodableEvent } from "causalog/store"
 import type { EncodedEventNode } from "causalog/store/authoring"
 import type { FetchEventResponse } from "../internal/coreSource.js"
 import { describe, expect, it } from "@effect/vitest"
@@ -64,7 +64,7 @@ const newerRoot = remoteEvent("Root", { name: "n", area: "north" }, {}, 3)
  * A read filter naming a tag the registry may not declare. Typed by the
  * registry's every tag: a literal tag it lacks has no type of its own.
  */
-const byTag = (registry: SealedEventRegistry, tag: string): LineageEventFilter<SealedEventRegistry, string> =>
+const byTag = (registry: Registry.Any, tag: string): LineageEventFilter<Registry.Any, string> =>
 	makeLineageEventFilter(registry, tag as never)
 
 const known = Model.kit(narrow).Filter.tag("Root", "Child")
@@ -91,7 +91,7 @@ type Services = EventStore | EventStoreReader | Capability
 
 export const describeUnknownTagContract = (subject: ConformanceStore) =>
 	describe.skipIf(!subject.capabilities.syncInbox)(`${subject.name}: unknown tags and newer revisions kept (EV02)`, () => {
-		const on = (registry: SealedEventRegistry) => <A, E>(self: Effect.Effect<A, E, Services>) =>
+		const on = (registry: Registry.Any) => <A, E>(self: Effect.Effect<A, E, Services>) =>
 			self.pipe(
 				Effect.provideServiceEffect(EventStoreReader, EventStore),
 				Effect.provide(subject.layer(registry))
@@ -262,7 +262,7 @@ export const describeUnknownTagContract = (subject: ConformanceStore) =>
 			() =>
 				Effect.gen(function* () {
 					const open = reopen!()
-					const store = (registry: SealedEventRegistry) => <A, E>(self: Effect.Effect<A, E, Services>) =>
+					const store = (registry: Registry.Any) => <A, E>(self: Effect.Effect<A, E, Services>) =>
 						self.pipe(Effect.provideServiceEffect(EventStoreReader, EventStore), Effect.provide(open(registry)))
 					yield* store(narrow)(
 						Effect.gen(function* () {

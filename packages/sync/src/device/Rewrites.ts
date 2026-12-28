@@ -41,7 +41,7 @@ import { Rewrite } from "causalog"
 import type { RewriteTransformInvalid } from "causalog"
 import { EventStoreReader } from "causalog/store"
 import { AliasTable } from "causalog/store/authoring"
-import type { SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
 import type { RewriteRecord } from "causalog/store/authoring"
 import { Hub } from "causalog/sync-ports"
 import type { ReplicatedEventRefused } from "causalog/internal"
@@ -104,7 +104,7 @@ export const follow = (
 		const aliases = yield* AliasTable
 		const reader = yield* EventStoreReader
 		const store = yield* Effect.context<AliasTable | EventStoreReader>()
-		const registry: SealedEventRegistry = reader.registry
+		const registry: Registry.Any = reader.registry
 
 		const session = yield* hub.handshake(handshakeRequest(registry, options.origin))
 		const hubVersion = session.aliasVersion ?? 0

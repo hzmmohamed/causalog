@@ -17,7 +17,7 @@ import { DeviceLedger, QuarantineStore, SyncInbox, SyncQueue, SyncStatus, SyncWa
 import { AliasTable } from "./AliasTable.js"
 
 import type { Brand, Scope, Stream } from "effect"
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 import type { UndecodableEvent } from "./EventStore.js"
 import type { StoredEvent } from "./Event.js"
 import type { EventDeletionRefused, ReadFailure, StorageFailure } from "./StoreErrors.js"
@@ -30,7 +30,7 @@ export type SequenceNumber = number & Brand.Brand<"SequenceNumber">
  * row this build cannot decode, with an estimate of its stored size.
  */
 export interface RangeItem {
-	readonly item: StoredEvent<SealedEventRegistry, string> | UndecodableEvent
+	readonly item: StoredEvent<AnyRegistry, string> | UndecodableEvent
 	/** Stored size of the row's JSON columns (payload, backlinks, flat_ids), in bytes. */
 	readonly storedBytes: number
 }
@@ -69,13 +69,13 @@ export interface UnregisteredTagCount {
  * holds none pays one pass over its tags.
  */
 export const unregisteredTagCounts = (
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	tags: Iterable<string>,
 	rowsOf: (tag: string) => Iterable<{ readonly sequenceNumber: number }>,
 	after: number,
 	upTo: number
 ): ReadonlyArray<UnregisteredTagCount> => {
-	const declared = registry.events as Partial<SealedEventRegistry["events"]>
+	const declared = registry.events as Partial<AnyRegistry["events"]>
 	const counts: Array<UnregisteredTagCount> = []
 	for (const tag of tags) {
 		if (declared[tag] !== undefined) continue

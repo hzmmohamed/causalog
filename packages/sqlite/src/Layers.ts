@@ -1,7 +1,8 @@
 /** The SQLite store's layer, as `@causalog/sqlite` exports it (`Sqlite.layer`). */
 import type * as SqlClient from "effect/sql/SqlClient"
 import { Effect, Layer } from "effect"
-import type { SealedEventRegistry, Store, StoreLayoutTooNew } from "causalog/store"
+import type { Store, StoreLayoutTooNew } from "causalog/store"
+import type { Registry } from "causalog"
 import { allSyncPorts, storeLayer } from "causalog/internal"
 import type { StorageFailure } from "causalog"
 import type { SqliteStoreOptions } from "./Options.js"
@@ -19,7 +20,7 @@ export type LayerError = StorageFailure | StoreLayoutTooNew
  * all from one instance. Needs a `SqlClient`.
  */
 export const layer = (
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	options?: SqliteStoreOptions
 ): Layer.Layer<Store.Device, LayerError, SqlClient.SqlClient> =>
 	storeLayer<Store.Device, LayerError, SqlClient.SqlClient>(make(registry, options), allSyncPorts)
@@ -30,7 +31,7 @@ export const layer = (
  * other options apply as they do to {@link layer}. Needs a `SqlClient` over the Durable Object's storage.
  */
 export const layerDurableObject = (
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	options?: Omit<SqliteStoreOptions, "maxBoundParameters">
 ): Layer.Layer<Store.Device, LayerError, SqlClient.SqlClient> =>
 	layer(registry, { ...options, maxBoundParameters: 100 })
@@ -47,9 +48,9 @@ const nodeDriver = "@effect/sql-sqlite-node"
  * `Verify.model`'s `stores` take it (`stores: [Sqlite.layerTest]`), and its `storeName` names it in their
  * report. It runs on Node: it loads `@effect/sql-sqlite-node` (a peer dependency) when it builds.
  */
-export const layerTest: ((registry: SealedEventRegistry) => Layer.Layer<Store.Device, unknown>) & { readonly storeName: "SQLite" } =
+export const layerTest: ((registry: Registry.Any) => Layer.Layer<Store.Device, unknown>) & { readonly storeName: "SQLite" } =
 	Object.assign(
-		(registry: SealedEventRegistry) =>
+		(registry: Registry.Any) =>
 			Layer.unwrap(
 				Effect.map(
 					Effect.promise(() => import(/* @vite-ignore */ nodeDriver) as Promise<typeof import("@effect/sql-sqlite-node")>),

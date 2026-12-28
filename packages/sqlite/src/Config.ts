@@ -5,7 +5,7 @@
 import * as SqlClient from "effect/sql/SqlClient"
 import { resolveNegatingTags } from "causalog/internal"
 import { resolveLocalOnlyTags } from "causalog/store/authoring"
-import type { SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
 import { Effect, Metric, PubSub, Ref } from "effect"
 import { placeholders } from "./FilterSql.js"
 import type { SqlWithParams } from "./FilterSql.js"
@@ -29,7 +29,7 @@ export type ActiveSubscription = {
 	readonly filterTags: ReadonlyArray<string>
 }
 
-export const makeConfig = <Reg extends SealedEventRegistry>(
+export const makeConfig = <Reg extends Registry.Any>(
 	eventRegistry: Reg,
 	options?: SqliteStoreOptions
 ) =>
@@ -101,4 +101,4 @@ export const makeConfig = <Reg extends SealedEventRegistry>(
 	})
 
 /** A store's {@link makeConfig}. */
-export type SqliteStoreConfig<Reg extends SealedEventRegistry> = Effect.Success<ReturnType<typeof makeConfig<Reg>>>
+export type SqliteStoreConfig<Reg extends Registry.Any> = Effect.Success<ReturnType<typeof makeConfig<Reg>>>

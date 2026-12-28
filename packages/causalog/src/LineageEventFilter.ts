@@ -1,7 +1,7 @@
 import { backlinkTargets } from "./EventRegistry.js"
 import { isIdList } from "./FilterLeaves.js"
-import type { OptionalBacklink, SealedEventRegistry } from "./EventRegistry.js"
-import type { EventIdBrand } from "./GraphNode.js"
+import type { OptionalBacklink, AnyRegistry } from "./EventRegistry.js"
+import type { EventId } from "./GraphNode.js"
 import type { DateTime, Schema } from "effect"
 import * as JsonLogic from "json-logic-effect/JsonLogic"
 import type { TypedRulesLogic } from "json-logic-effect"
@@ -24,7 +24,7 @@ export type GetLineageRecord<
 	Tag extends string,
 > = {
 	// We use the union of all reachable tags as the keys
-	readonly [T in GetLineageTags<Events, Tag>]?: LineageIds<EventIdBrand<T>>
+	readonly [T in GetLineageTags<Events, Tag>]?: LineageIds<EventId<T>>
 }
 
 /**
@@ -74,7 +74,7 @@ export interface OccurredAtWindow {
 }
 
 export interface LineageEventFilter<
-	Reg extends SealedEventRegistry,
+	Reg extends AnyRegistry,
 	Tag extends keyof Reg["events"] & string = keyof Reg["events"] & string,
 	Payload extends Reg["events"][Tag]["payload"]["Encoded"] = Reg["events"][Tag]["payload"]["Encoded"],
 	LineageRecord extends GetLineageRecord<Reg["events"], Tag> = GetLineageRecord<Reg["events"], Tag>,
@@ -117,7 +117,7 @@ export interface LineageEventFilter<
  * them. A cycle on the way to `target` counts as many paths.
  */
 const pathsTo = (
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	tag: string,
 	target: string,
 	limit: number
@@ -145,7 +145,7 @@ const pathsTo = (
 
 /** Does the backlink path `via` lead from `tag` to an event of `target`? */
 const pathReaches = (
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	tag: string,
 	via: ReadonlyArray<string>,
 	target: string
@@ -165,7 +165,7 @@ const pathReaches = (
  * a wrong one is a defect.
  */
 const checkRolePaths = (
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	tag: string,
 	lineage: Readonly<Record<string, LineageIds | undefined>>
 ): void => {
@@ -185,7 +185,7 @@ const checkRolePaths = (
 }
 
 export const makeLineageEventFilter = <
-	Reg extends SealedEventRegistry,
+	Reg extends AnyRegistry,
 	Tag extends keyof Reg["events"] & string,
 	_Payload = Schema.Codec.Encoded<Reg["events"][Tag]["payload"]>,
 >(
@@ -196,7 +196,7 @@ export const makeLineageEventFilter = <
 		readonly lineage?: GetLineageRecord<Reg["events"], Tag>
 		readonly occurredAt?: OccurredAtWindow
 		/** Exactly these events: see `LineageEventFilter.ids`. */
-		readonly ids?: ReadonlyArray<EventIdBrand<Tag>>
+		readonly ids?: ReadonlyArray<EventId<Tag>>
 	}
 ): LineageEventFilter<
 	Reg,
@@ -224,7 +224,7 @@ export const makeLineageEventFilter = <
  * it matches at least one part, each part evaluated on its own.
  */
 export interface FilterOr<
-	Reg extends SealedEventRegistry,
+	Reg extends AnyRegistry,
 	Tag extends keyof Reg["events"] & string = keyof Reg["events"] & string,
 > {
 	readonly _tag: "FilterOr"
@@ -235,7 +235,7 @@ export interface FilterOr<
 
 /** Every part at once: an event matches when it matches each part. */
 export interface FilterAnd<
-	Reg extends SealedEventRegistry,
+	Reg extends AnyRegistry,
 	Tag extends keyof Reg["events"] & string = keyof Reg["events"] & string,
 > {
 	readonly _tag: "FilterAnd"
@@ -251,7 +251,7 @@ export interface FilterAnd<
  * absence is a query answer.
  */
 export type FilterExpr<
-	Reg extends SealedEventRegistry,
+	Reg extends AnyRegistry,
 	Tag extends keyof Reg["events"] & string = keyof Reg["events"] & string,
 > = LineageEventFilter<Reg, Tag> | FilterOr<Reg, Tag> | FilterAnd<Reg, Tag>
 
@@ -270,4 +270,4 @@ export type RegistryOfFilter<F> =
 		: // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as above
 			F extends FilterOr<infer R, any> | FilterAnd<infer R, any>
 			? R
-			: SealedEventRegistry
+			: AnyRegistry

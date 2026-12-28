@@ -5,8 +5,8 @@ import * as Store from "causalog/store"
 import { EventStore, Model, Registry } from "causalog"
 import { Memory } from "causalog/memory"
 import { DraftEventChain, makeLineageEventFilter, Prunable, Sequenced } from "causalog/store"
-import type { RetentionOptions, SealedEventRegistry } from "causalog/store"
-import type { EventIdBrand } from "causalog"
+import type { RetentionOptions } from "causalog/store"
+import type { EventId } from "causalog"
 import { everyCapability, libraryRegistry, runConformance, runDifferential } from "@causalog/testing/store"
 import type { CapabilitiesOf } from "@causalog/testing/store"
 import type { SyncInbox, SyncQueue, SyncStatus } from "causalog/sync-ports"
@@ -17,7 +17,7 @@ import type { Report } from "@causalog/testing/internal"
 import { Library } from "../../../testing/src/test/libraryModel.js"
 
 /** A fresh memory backing per layer build. */
-const kvTestLayer = (registry: SealedEventRegistry, options?: RetentionOptions) =>
+const kvTestLayer = (registry: Registry.Any, options?: RetentionOptions) =>
 	Kv.layer(registry, { backing: Kv.Backing.memory(), ...options })
 
 const kvCapabilities: CapabilitiesOf<Sequenced | Prunable | SyncQueue | SyncInbox | SyncStatus> = everyCapability
@@ -555,7 +555,7 @@ describe("#241: the traces-to-any leaf on the key-value store", () => {
 				yield* Effect.gen(function* () {
 					const store = yield* EventStore
 					const seeded = yield* seedDepots(depots)
-					const ids = picked.map((i) => seeded[i]!.depot as EventIdBrand<"Depot">)
+					const ids = picked.map((i) => seeded[i]!.depot as EventId<"Depot">)
 					const expected = picked.flatMap((i) => seeded[i]!.cases).sort()
 					const others = seeded.filter((_, i) => !(picked as ReadonlyArray<number>).includes(i)).flatMap((d) => d.cases)
 					const anyOf = cases.tracesToAny(ids, { via: "depot" })

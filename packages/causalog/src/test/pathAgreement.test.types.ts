@@ -8,7 +8,7 @@ import { Effect, Option, Schema as S } from "effect"
 import { DraftEventChain } from "../DraftEventChain.js"
 import * as Registry from "../Registry.js"
 
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 import type { StoredEventSingle } from "../Event.js"
 import { withAncestors } from "../Ancestors.js"
 
@@ -123,14 +123,14 @@ withAncestors(evolved, node).follow.maybeDirection.pipe(
 		Option.match({ onNone: () => Effect.void, onSome: (ghost) => ghost.narrow("RouteDocumented") })
 	)
 )
-const required: EventIdBrand<"RouteDocumented"> | EventIdBrand<"RouteReturnDirectionDocumented"> =
+const required: EventId<"RouteDocumented"> | EventId<"RouteReturnDirectionDocumented"> =
 	node.backlinks.direction
-const optional: EventIdBrand<"RouteDocumented"> | EventIdBrand<"RouteReturnDirectionDocumented"> | undefined =
+const optional: EventId<"RouteDocumented"> | EventId<"RouteReturnDirectionDocumented"> | undefined =
 	node.backlinks.maybeDirection
 
-declare const route: EventIdBrand<"RouteDocumented">
-declare const returnDirection: EventIdBrand<"RouteReturnDirectionDocumented">
-declare const org: EventIdBrand<"Org">
+declare const route: EventId<"RouteDocumented">
+declare const returnDirection: EventId<"RouteReturnDirectionDocumented">
+declare const org: EventId<"Org">
 DraftEventChain.make(evolved).add({
 	tag: "Legacy",
 	payload: {},

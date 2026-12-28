@@ -39,7 +39,7 @@ import { backlinkTargets, isOptionalBacklink, isRequiredFromNow } from "causalog
 import { Memory } from "causalog/memory"
 import { deprecationOf, isCanonicalValue } from "../internal/coreSource.js"
 import type { PathAgreementViolated } from "causalog"
-import type { SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
 import type { PathAgreement, PathStep } from "causalog/store/authoring"
 
 
@@ -84,7 +84,7 @@ export interface ArbitraryOptions {
 }
 
 /** The part of a registry the generator reads. */
-export type HistoryRegistry = Pick<SealedEventRegistry, "events">
+export type HistoryRegistry = Pick<Registry.Any, "events">
 
 // ============================================================================
 // Registry model
@@ -110,7 +110,7 @@ interface TagModel {
 
 const modelOf = (registry: HistoryRegistry): ReadonlyArray<TagModel> =>
 	Object.entries(registry.events)
-		.filter(([tag]) => Option.isNone(deprecationOf(registry as SealedEventRegistry, tag)))
+		.filter(([tag]) => Option.isNone(deprecationOf(registry as Registry.Any, tag)))
 		.map(([tag, definition]) => {
 			// A writer may omit an optional key, never a `"from-now"` one.
 			const isWriteOptionalBacklink = (raw: unknown) => isOptionalBacklink(raw) && !isRequiredFromNow(raw)
@@ -371,7 +371,7 @@ export const nodeName = (index: number): string => `e${index}`
  */
 export interface RealisedChain {
 	readonly events: ReadonlyArray<number>
-	readonly chain: DraftEventChain<SealedEventRegistry>
+	readonly chain: DraftEventChain<Registry.Any>
 }
 
 /** Logical time 0, as `occurredAt`; one logical tick is one second. */
@@ -433,13 +433,13 @@ const payloadDrawer = (registry: HistoryRegistry) => {
 export const realise = (registry: HistoryRegistry, plan: HistoryPlan): ReadonlyArray<RealisedChain> => {
 	const drafts = draftsOf(registry, plan)
 	return parts(plan).map((events) => {
-		let chain: DraftEventChain<SealedEventRegistry> = DraftEventChain.make(registry as SealedEventRegistry)
+		let chain: DraftEventChain<Registry.Any> = DraftEventChain.make(registry as Registry.Any)
 		for (const i of events) {
 			const draft = drafts[i]
 			const add = chain.add as unknown as (
 				name: string,
 				fn: (ctx: { readonly refs: Readonly<Record<string, unknown>> }) => object
-			) => DraftEventChain<SealedEventRegistry>
+			) => DraftEventChain<Registry.Any>
 			chain = add.call(chain, nodeName(i), (ctx) => ({
 				tag: draft.tag,
 				payload: draft.payload,
@@ -520,7 +520,7 @@ export const tryAppend = (registry: HistoryRegistry, plan: HistoryPlan): Accepta
 			Effect.catchTag("PathAgreementViolated", (error) =>
 				Effect.succeed<Acceptance>({ _tag: "Refused", error })
 			),
-			Effect.provide(Memory.layer(registry as SealedEventRegistry))
+			Effect.provide(Memory.layer(registry as Registry.Any))
 		) as Effect.Effect<Acceptance>
 	)
 

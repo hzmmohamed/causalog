@@ -72,7 +72,7 @@ import type { RpcSchema } from "effect/rpc"
 import type {
 	EventStoreReader,
 } from "causalog/store"
-import type { QueryRegistry, SealedEventRegistry } from "causalog/store"
+import type { QueryRegistry } from "causalog/store"
 import type { AnyCommandDefinition } from "causalog"
 
 /** Any query of a model. */
@@ -122,7 +122,7 @@ export type WireError =
  * The kit's refusals (`isRefusal`, `AnyRefusal`), which read no registry: the
  * wire meets the refusals of any model.
  */
-export const refusals: Pick<Model.Kit<SealedEventRegistry>["Requirement"], "isRefusal" | "AnyRefusal"> =
+export const refusals: Pick<Model.Kit<Registry.Any>["Requirement"], "isRefusal" | "AnyRefusal"> =
 	Model.kit(Registry.define({})).Requirement
 
 /** A refusal as tagged JSON decodes it: a tag the catalogue does not list, with a `requirement` and `others`. */

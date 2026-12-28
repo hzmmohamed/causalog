@@ -14,7 +14,7 @@ import { Memory } from "../memory.js"
 import { makeLineageEventFilter } from "../LineageEventFilter.js"
 import { StoreRegistryMismatched } from "../StoreErrors.js"
 
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 
 const registry = Registry.define({
 	Test: {
@@ -38,7 +38,7 @@ describe("EventStore.for(registry)", () => {
 		Effect.gen(function* () {
 			const store = yield* EventStore.for(registry)
 			const { ids } = yield* store.append(seed)
-			expectTypeOf(ids.loan).toEqualTypeOf<EventIdBrand<"BookLoaned">>()
+			expectTypeOf(ids.loan).toEqualTypeOf<EventId<"BookLoaned">>()
 
 			const loan = yield* store.getById(ids.loan, "BookLoaned")
 			expectTypeOf(loan.payload).toEqualTypeOf<{ readonly days: number }>()

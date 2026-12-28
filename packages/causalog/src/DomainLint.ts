@@ -24,7 +24,7 @@
 import { cyclesOf, type DomainLink, type DomainMap } from "./DomainMap.js"
 import { authoringOf } from "./EventRegistry.js"
 import { holdsDigest, membersOf } from "./access/Secret.js"
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 import type { FoldSpec, ReducerSpec } from "./Reducer.js"
 
 /** The baseline line of a link. */
@@ -256,7 +256,7 @@ export type FoldLike = FoldSpec | { readonly spec: FoldSpec }
  *     DomainLint.clockAuthority(registry, { courierOf: q.fold })
  */
 export const clockAuthority = (
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	folds: Readonly<Record<string, FoldLike>>,
 	options: { readonly allow?: ReadonlyArray<string> } = {}
 ): ReadonlyArray<ClockAuthority> => {
@@ -337,7 +337,7 @@ export interface SecretField {
  *     DomainLint.secretFields(registry, { allow: ["CountryAdded.code"] })
  */
 export const secretFields = (
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	options: { readonly allow?: ReadonlyArray<string> } = {}
 ): ReadonlyArray<SecretField> => {
 	const allowed = new Set(options.allow ?? [])

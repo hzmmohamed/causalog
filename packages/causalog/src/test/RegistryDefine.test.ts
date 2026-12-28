@@ -10,13 +10,13 @@ import { Effect, Option, Schema as S } from "effect"
 import { describe, expect, it } from "vitest"
 
 import { PersonalCommitmentSchema } from "../EventHash.js"
-import { EventRegistry, type SealedEventRegistry } from "../EventRegistry.js"
+import { EventRegistry, type AnyRegistry } from "../EventRegistry.js"
 import * as Registry from "../Registry.js"
 import * as Access from "../access/Access.js"
 
 const noMigrate = () => Effect.succeed(Option.none())
 /** A registry's definitions with the bookkeeping fields (`agree`, `deprecation`) its per-tag type leaves out. */
-const read = (registry: SealedEventRegistry) => registry.events
+const read = (registry: AnyRegistry) => registry.events
 
 // The shipping company of `examples/company/src/Company.ts`, both ways: the chain as the example wrote it before
 // `Registry.define` (the internal builder `define` adds through, exported by no entry point since PR102), and the

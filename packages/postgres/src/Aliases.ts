@@ -16,7 +16,7 @@ import {
 } from "causalog/internal"
 import type { ReplicatedEventRefused } from "causalog/internal"
 import type { FetchEventResponse } from "causalog/sync-ports"
-import type { SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
 import type { AliasTable, RewriteRecord, SwapRequest, SwapResult } from "causalog/store/authoring"
 import { Cache, Effect, Option } from "effect"
 import type { SqlError } from "effect/sql"
@@ -26,7 +26,7 @@ import type { PgStoreConfig } from "./Config.js"
 import { quoteIdentifier } from "./Schema.js"
 import { describeSqlError } from "./SqlErrors.js"
 
-export const makeAliases = <Reg extends SealedEventRegistry>(
+export const makeAliases = <Reg extends Registry.Any>(
 	config: PgStoreConfig<Reg>,
 	deps: {
 		readonly cache: Caches["cache"]

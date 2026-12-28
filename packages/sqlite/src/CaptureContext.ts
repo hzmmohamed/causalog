@@ -2,14 +2,15 @@
 import { DateTime, Duration, Effect } from "effect"
 import { type StorageFailure } from "causalog"
 import { sequencePosition } from "causalog/store"
-import type { FilterExpr, SealedEventRegistry } from "causalog/store"
+import type { FilterExpr } from "causalog/store"
+import type { Registry } from "causalog"
 import type { CaptureOptions, ReadContext } from "causalog/store/authoring"
 import { storageFailureOf } from "causalog/store/authoring"
 import { ownPositions, seqPositionFor } from "causalog/internal"
 import type { SqliteStoreConfig } from "./Config.js"
 import type { Reads } from "./Read.js"
 
-export const makeCaptureContext = <Reg extends SealedEventRegistry>(
+export const makeCaptureContext = <Reg extends Registry.Any>(
 	config: SqliteStoreConfig<Reg>,
 	deps: {
 		readonly instanceId: string

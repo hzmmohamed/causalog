@@ -58,7 +58,7 @@ import { ID_FORMAT_VERSION } from "./Migrations.js"
 
 import type { EventChain, PersistedEvent } from "./EventChain.js"
 import type { PathAgreementReader } from "./AppendChecks.js"
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 import { pinnedFilters } from "./ReadContext.js"
 import type { CaptureOptions, ReadContext } from "./ReadContext.js"
 import type { StoreInstance } from "./StoreCapabilities.js"
@@ -80,7 +80,7 @@ import type {
 	SequenceNumber,
 } from "./StoreCapabilities.js"
 import type { ReplicationResult } from "./SyncPorts.js"
-import type { EventIdBrand } from "./GraphNode.js"
+import type { EventId } from "./GraphNode.js"
 import type { RawEventRecord, StoredEvent } from "./Event.js"
 import {
 	type FilterExpr,
@@ -228,7 +228,7 @@ const withoutNodes = (state: StoreState, ids: ReadonlySet<string>): StoreState =
  * The tags an expression can select, or `undefined` when it can select any
  * (an `and` of nothing matches every event, so `eventTags` is not a bound).
  */
-const tagBound = <Reg extends SealedEventRegistry>(
+const tagBound = <Reg extends AnyRegistry>(
 	filter: FilterExpr<Reg>
 ): ReadonlySet<string> | undefined => {
 	if (filter._tag === "LineageEventFilter") return new Set([filter.eventTag])
@@ -251,7 +251,7 @@ const tagBound = <Reg extends SealedEventRegistry>(
  * The events a filter can select, in sequence order: the lists of its tags,
  * merged; every event when its tags are not bounded.
  */
-const candidates = <Reg extends SealedEventRegistry>(
+const candidates = <Reg extends AnyRegistry>(
 	state: StoreState,
 	filter: FilterExpr<Reg>
 ): Array<EventNode> => {
@@ -272,7 +272,7 @@ const candidates = <Reg extends SealedEventRegistry>(
  * be one.
  */
 const decodeNode = <
-	Reg extends SealedEventRegistry,
+	Reg extends AnyRegistry,
 	Tag extends keyof Reg["events"] & string = keyof Reg["events"] & string,
 >(
 	registry: Reg,
@@ -308,7 +308,7 @@ const rawOf = (node: EventNode, positionOf: (seq: number) => Position): RawEvent
  * not decode dies with the named defect `StoredPayloadUndecodable`.
  */
 const toStoredEvent = <
-	Reg extends SealedEventRegistry,
+	Reg extends AnyRegistry,
 	Tag extends keyof Reg["events"] & string = keyof Reg["events"] & string,
 >(
 	registry: Reg,
@@ -325,7 +325,7 @@ const toStoredEvent = <
  * ({@link reportUndecodable}).
  */
 const decodeOrReport = <
-	Reg extends SealedEventRegistry,
+	Reg extends AnyRegistry,
 	Tag extends keyof Reg["events"] & string = keyof Reg["events"] & string,
 >(
 	registry: Reg,
@@ -354,7 +354,7 @@ const matchable = (node: EventNode) => ({
 /**
  * Filter events from state by a filter expression (`filterMatcher`).
  */
-const filterEvents = <Reg extends SealedEventRegistry>(
+const filterEvents = <Reg extends AnyRegistry>(
 	state: StoreState,
 	filter: FilterExpr<Reg>,
 	maxSequenceNumber?: number,
@@ -371,7 +371,7 @@ const filterEvents = <Reg extends SealedEventRegistry>(
 }
 
 /** {@link filterEvents} as an effect: a predicate that throws kills the read with the defect `PredicateThrew`. */
-const matching = <Reg extends SealedEventRegistry>(
+const matching = <Reg extends AnyRegistry>(
 	state: StoreState,
 	filter: FilterExpr<Reg>,
 	maxSequenceNumber?: number,
@@ -389,7 +389,7 @@ const matchesNode = (matcher: ReturnType<typeof filterMatcher>, node: EventNode)
 
 type EventStoreService = Context.Service.Shape<typeof EventStore>
 
-export const make = <Reg extends SealedEventRegistry>(
+export const make = <Reg extends AnyRegistry>(
 	eventRegistry: Reg,
 	options?: RetentionOptions
 ): Effect.Effect<StoreInstance, never, never> =>
@@ -710,10 +710,10 @@ export const make = <Reg extends SealedEventRegistry>(
 						return yield* buildPendingChains(
 							pending.map(
 								(event): PersistedEvent => ({
-									id: toWireEventId(event.id as EventIdBrand),
+									id: toWireEventId(event.id as EventId),
 									tag: event.tag,
 									payload: event.payload,
-									backlinks: toWireBacklinks(event.backlinks as Record<string, EventIdBrand>),
+									backlinks: toWireBacklinks(event.backlinks as Record<string, EventId>),
 									occurredAt: event.occurredAt,
 									...(event.rev === undefined ? {} : { rev: event.rev }),
 								})
@@ -959,9 +959,9 @@ export const make = <Reg extends SealedEventRegistry>(
 		// Typed by any registry, not `Reg`: the store's service is untyped
 		// (`EventStore`), and `EventStore.for(registry)` types it once.
 		const append = <Defined extends Record<string, string>, Required extends Record<string, string>>(
-			chain: AppendableChain<SealedEventRegistry, Defined, Required>,
+			chain: AppendableChain<AnyRegistry, Defined, Required>,
 			options?: AppendOptions
-		): Effect.Effect<AppendResult<SealedEventRegistry, Defined>, AppendError> =>
+		): Effect.Effect<AppendResult<AnyRegistry, Defined>, AppendError> =>
 			Effect.gen(function* () {
 				const now = yield* DateTime.now
 				const context = options?.validatedAgainst as ReadContext<Reg> | undefined
@@ -1076,17 +1076,17 @@ export const make = <Reg extends SealedEventRegistry>(
 
 				// Branded-type coercion: event ids are content-addressed strings
 				// (`EventHash.ts`), not schema-validated at this boundary, and
-				// `EventIdBrand<T>`'s brand is a pure compile-time marker (no runtime
+				// `EventId<T>`'s brand is a pure compile-time marker (no runtime
 				// tag to check) — there is nothing to decode. Same as Sqlite/KV's
-				// append (take 5): `Brand.nominal<EventIdBrand<...>>()` doesn't apply
+				// append (take 5): `Brand.nominal<EventId<...>>()` doesn't apply
 				// either, since its `Unbranded<X>` doesn't resolve back to plain
 				// `string` when X's Tag parameter is a union.
 				return {
-					all: ids as unknown as ReadonlyArray<EventIdBrand<string>>,
+					all: ids as unknown as ReadonlyArray<EventId<string>>,
 					ids: byName as {
-						readonly [K in keyof Defined & string]: EventIdBrand<Defined[K]>
+						readonly [K in keyof Defined & string]: EventId<Defined[K]>
 					},
-					appended: insertedIds as unknown as ReadonlyArray<EventIdBrand<string>>,
+					appended: insertedIds as unknown as ReadonlyArray<EventId<string>>,
 					position: positionOf(lastSeq),
 				}
 			})

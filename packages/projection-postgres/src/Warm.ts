@@ -6,7 +6,8 @@ import * as Declaration from "./Declaration.js"
 import type { DeclarationItem } from "./Declaration.js"
 import type { AnyEvent } from "./Lookup.js"
 import type { HandlerSpec, RuntimeSpec } from "./Runtime.js"
-import type { FilterExpr, LineageEventFilter, Position, SealedEventRegistry } from "causalog/store"
+import type { FilterExpr, LineageEventFilter, Position } from "causalog/store"
+import type { Registry } from "causalog"
 import type { Fold, StorageFailure } from "causalog"
 import type { QueryRegistry } from "causalog/store"
 import { Ddl, Intent, ModelTable } from "@causalog/projection"
@@ -60,7 +61,7 @@ interface AnchoredLeaf {
 /** A query kept warm: its tables, the intents an event writes, and how rows become the answer. */
 export interface WarmPlan {
 	readonly query: QueryRegistry.AnyQuery
-	readonly registry: SealedEventRegistry
+	readonly registry: Registry.Any
 	/** The main table. */
 	readonly table: string
 	/** Every table of the plan, main first. */
@@ -102,7 +103,7 @@ const paramNames = (query: QueryRegistry.AnyQuery): ReadonlyArray<string> => {
 }
 
 /** The codec of `selector` over events of `tag`. */
-const codecOf = (registry: SealedEventRegistry, tag: string, selector: string): Codec => {
+const codecOf = (registry: Registry.Any, tag: string, selector: string): Codec => {
 	if (selector === "id" || selector.startsWith("backlinks.")) {
 		return { encode: (v) => JSON.stringify(v), decode: (t) => JSON.parse(t), rankType: "text", rank: (v) => v as string }
 	}
@@ -141,16 +142,16 @@ const tableBase = (query: QueryRegistry.AnyQuery): string => {
 /** The leaves of the sources as anchored leaves, or why they cannot be. */
 const anchorLeaves = (
 	query: QueryRegistry.AnyQuery,
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	params: ReadonlyArray<string>
 ): ReadonlyArray<AnchoredLeaf> => {
-	let expr: FilterExpr<SealedEventRegistry, string>
+	let expr: FilterExpr<Registry.Any, string>
 	try {
-		expr = query.sources(Object.fromEntries(params.map((p) => [p, sentinelOf(p)]))) as FilterExpr<SealedEventRegistry, string>
+		expr = query.sources(Object.fromEntries(params.map((p) => [p, sentinelOf(p)]))) as FilterExpr<Registry.Any, string>
 	} catch (e) {
 		return refuse(`its sources cannot be read with stand-in parameters (${String(e)})`)
 	}
-	const matcherOf = (leaf: LineageEventFilter<SealedEventRegistry, string>): ((event: AnyEvent) => boolean) => {
+	const matcherOf = (leaf: LineageEventFilter<Registry.Any, string>): ((event: AnyEvent) => boolean) => {
 		const predicate = leaf.payloadPredicate as unknown
 		if (predicate !== true && (registry.events[leaf.eventTag]?.revision ?? 0) > 0)
 			refuse(`a payload predicate over ${leaf.eventTag}, whose payload was revised`)
@@ -169,7 +170,7 @@ const anchorLeaves = (
 	}
 	if (params.length === 0) {
 		// A residual role path would match as a superset without `backlink_paths`.
-		const visit = (e: FilterExpr<SealedEventRegistry, string>): void => {
+		const visit = (e: FilterExpr<Registry.Any, string>): void => {
 			if (e._tag !== "LineageEventFilter") return e.filters.forEach(visit)
 			for (const entry of Object.values(e.lineage as Readonly<Record<string, LineageIds | undefined>>))
 				if (entry !== undefined && !isIdList(entry)) refuse(`a lineage by role path or anyRole without a parameter (${e.eventTag})`)
@@ -177,7 +178,7 @@ const anchorLeaves = (
 		visit(expr)
 		const leaves: Array<AnchoredLeaf> = []
 		const tags = new Set<string>()
-		const collect = (e: FilterExpr<SealedEventRegistry, string>): void =>
+		const collect = (e: FilterExpr<Registry.Any, string>): void =>
 			e._tag === "LineageEventFilter" ? void tags.add(e.eventTag) : e.filters.forEach(collect)
 		collect(expr)
 		const all = filterMatcher(expr as never)
@@ -205,7 +206,7 @@ const anchorLeaves = (
 			})
 		return leaves
 	}
-	const leavesOf = (e: FilterExpr<SealedEventRegistry, string>): ReadonlyArray<LineageEventFilter<SealedEventRegistry, string>> => {
+	const leavesOf = (e: FilterExpr<Registry.Any, string>): ReadonlyArray<LineageEventFilter<Registry.Any, string>> => {
 		if (e._tag === "LineageEventFilter") return [e]
 		if (e._tag === "FilterAnd") return refuse("an `and` in parameterised sources")
 		return e.filters.flatMap(leavesOf)
@@ -261,7 +262,7 @@ const plan = (query: QueryRegistry.AnyQuery): WarmPlan => {
 	const spec = fold.spec
 	if (spec === undefined || spec._tag === "List" || tripleOf(fold) === undefined)
 		return refuse("its fold is not a reducer (a list or reduce is kept for one process only, DR-76)")
-	const registry = query.registry as SealedEventRegistry
+	const registry = query.registry as Registry.Any
 	const params = paramNames(query)
 	for (const p of params) if (!IDENTIFIER.test(p)) refuse(`parameter ${p} is not an identifier`)
 	const base = tableBase(query)
@@ -700,7 +701,7 @@ export const handlers = (plans: ReadonlyArray<WarmPlan>): Readonly<Record<string
 export interface WarmOptions {
 	readonly id: string
 	readonly schema: string
-	readonly registry: SealedEventRegistry
+	readonly registry: Registry.Any
 	readonly queries: ReadonlyArray<QueryRegistry.AnyQuery>
 	readonly batchSize?: number
 }

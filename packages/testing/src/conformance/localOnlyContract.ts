@@ -4,7 +4,7 @@ import { Cause, Effect, Exit, Schema as S, Stream } from "effect"
 import { EventStore, Registry } from "causalog"
 import { DraftEventChain, makeLineageEventFilter } from "causalog/store"
 import { pendingIds, SyncQueue, SyncStatus } from "../internal/coreSource.js"
-import type { EventIdBrand } from "causalog"
+import type { EventId } from "causalog"
 
 import type { ConformanceStore } from "./store.js"
 
@@ -57,7 +57,7 @@ const seed = Effect.gen(function* () {
 	return ids
 })
 
-const appendDraft = (item: EventIdBrand<"Item">, answer: string) =>
+const appendDraft = (item: EventId<"Item">, answer: string) =>
 	Effect.flatMap(EventStore, (store) =>
 		store.append(
 			DraftEventChain.make(localOnlyRegistry)

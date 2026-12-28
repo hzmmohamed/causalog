@@ -11,7 +11,8 @@ import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { Api, httpStatusOf } from "@causalog/api"
 import { Postgres } from "@causalog/postgres"
 import type { PostgresStoreOptions } from "@causalog/postgres"
-import type { Position, SealedEventRegistry } from "causalog/store"
+import type { Position } from "causalog/store"
+import type { Registry } from "causalog"
 import { storageFailureOf } from "causalog/store/authoring"
 import type { HttpServerError } from "effect/http"
 import { Hyperdrive } from "./internal/alchemy.js"
@@ -37,7 +38,7 @@ export type WorkerPostgresServices = Layer.Success<ReturnType<typeof storeLayerO
  */
 export type WorkerPostgresError = Layer.Error<ReturnType<typeof storeLayerOf>>
 
-const storeLayerOf = (registry: SealedEventRegistry, options: WorkerPostgresOptions) =>
+const storeLayerOf = (registry: Registry.Any, options: WorkerPostgresOptions) =>
 	Postgres.layerServerless(registry, { ...options, syncQueue: false })
 
 /**
@@ -63,7 +64,7 @@ const storeLayerOf = (registry: SealedEventRegistry, options: WorkerPostgresOpti
  * until the deploy step has applied the layout (`Causalog.StoreSchema`, or `Postgres.migrate`).
  */
 export const layerPostgres = (
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	connection: Hyperdrive.Connection,
 	options: WorkerPostgresOptions = {}
 ): Effect.Effect<

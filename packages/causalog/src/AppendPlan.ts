@@ -37,7 +37,7 @@ import type {
 	DeprecatedEventEmitted,
 	BacklinkTagInvalid,
 } from "./StoreErrors.js"
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 
 /** What the plan reads of a stored parent. */
 export interface StoredParent {
@@ -102,7 +102,7 @@ const missingParent = (
  * an event); one at or after the child contributes nothing.
  */
 const closuresAndPaths = (
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	events: ReadonlyArray<ResolvedEvent>,
 	external: ReadonlyMap<string, StoredParent>,
 	materialisePaths: boolean
@@ -155,7 +155,7 @@ const closuresAndPaths = (
  * conflict check, write and notification. See the module comment for the steps.
  */
 export const planAppend = <EC, EP, EM, ER extends { readonly _tag: string }>(
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	chain: DraftChain,
 	options: AppendPlanOptions<EC, EP, EM, ER>
 ): Effect.Effect<

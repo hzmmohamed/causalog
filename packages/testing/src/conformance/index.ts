@@ -11,7 +11,7 @@ import { Context, Effect, Layer, Option, Schema as S } from "effect"
 import { EventStore, Registry } from "causalog"
 import { Prunable, Sequenced } from "causalog/store"
 import { SyncInbox, SyncQueue, SyncStatus } from "../internal/coreSource.js"
-import type { EventStoreReader, RetentionOptions, SealedEventRegistry } from "causalog/store"
+import type { EventStoreReader, RetentionOptions } from "causalog/store"
 import { describeAdvisoryReadContract } from "./advisoryReadContract.js"
 import { describeAppendContract } from "./appendContract.js"
 import { describeBacklinkTagContract } from "./backlinkTagContract.js"
@@ -121,7 +121,7 @@ const describeCapabilities = (subject: ConformanceStore) =>
 export const runConformance = <Caps extends Capability>(
 	name: string,
 	layer: (
-		registry: SealedEventRegistry,
+		registry: Registry.Any,
 		options?: RetentionOptions
 	) => Layer.Layer<EventStore | EventStoreReader | Caps, unknown>,
 	capabilities: CapabilitiesOf<Caps>,
@@ -130,7 +130,7 @@ export const runConformance = <Caps extends Capability>(
 	options: {
 		readonly live?: boolean
 		/** The store's backing opened under several registries (see `ConformanceReopenFactory`). */
-		readonly reopen?: () => (registry: SealedEventRegistry) => Layer.Layer<EventStore | EventStoreReader | Caps, unknown>
+		readonly reopen?: () => (registry: Registry.Any) => Layer.Layer<EventStore | EventStoreReader | Caps, unknown>
 	} = {}
 ) => {
 	const subject: ConformanceStore = {

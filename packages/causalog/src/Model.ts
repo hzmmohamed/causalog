@@ -58,8 +58,8 @@ import type {
 	RequirementMetadata,
 } from "./CommandRegistry.js"
 import type { EventStoreReader } from "./EventStore.js"
-import type { EventIdBrand } from "./GraphNode.js"
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { EventId } from "./GraphNode.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 import type { Query, QueryKit } from "./Query.js"
 import type { AnyQuery } from "./QueryRegistry.js"
 
@@ -72,7 +72,7 @@ import type { AnyQuery } from "./QueryRegistry.js"
  * `Id` (the query kit), `Command`, `Requirement` and `Rule`. The root exports
  * none of them as a value: definitions come from the kit, running from the root.
  */
-export interface Kit<Reg extends SealedEventRegistry> extends Omit<QueryKit<Reg>, "Id"> {
+export interface Kit<Reg extends AnyRegistry> extends Omit<QueryKit<Reg>, "Id"> {
 	/**
 	 * The schema of an id of a tag: `Id(tag)` is a typed id and looks nothing
 	 * up (for query parameters); `Id.existing(tag)` decodes only if the store
@@ -81,7 +81,7 @@ export interface Kit<Reg extends SealedEventRegistry> extends Omit<QueryKit<Reg>
 	readonly Id: QueryKit<Reg>["Id"] & {
 		readonly existing: <const T extends keyof Reg["events"] & string>(
 			tag: T
-		) => S.Codec<EventIdBrand<T>, string, EventStoreReader>
+		) => S.Codec<EventId<T>, string, EventStoreReader>
 	}
 	readonly Command: {
 		/**
@@ -143,7 +143,7 @@ export interface Kit<Reg extends SealedEventRegistry> extends Omit<QueryKit<Reg>
 }
 
 /** The kit of `registry`: every definition made from it is typed by it. */
-export const kit = <Reg extends SealedEventRegistry>(registry: Reg): Kit<Reg> => {
+export const kit = <Reg extends AnyRegistry>(registry: Reg): Kit<Reg> => {
 	const queries = queryKit(registry)
 	return {
 		...queries,
@@ -314,7 +314,7 @@ export class ModelInvalid extends Data.TaggedError("ModelInvalid")<{
  */
 export interface Model<
 	Name extends string = string,
-	Reg extends SealedEventRegistry = SealedEventRegistry,
+	Reg extends AnyRegistry = AnyRegistry,
 	Commands extends AnyCommands = AnyCommands,
 	Queries extends ReadonlyArray<AnyQuery> = ReadonlyArray<AnyQuery>,
 	Rules extends ReadonlyArray<Rule.AnyRule> = ReadonlyArray<Rule.AnyRule>,
@@ -322,7 +322,7 @@ export interface Model<
 	readonly _tag: "Model"
 	readonly name: Name
 	/** The event registry, given to {@link make} as `events`. */
-	readonly registry: Reg
+	readonly events: Reg
 	/** The commands by name, built from the list given to {@link make}: `Company.commands.AssignPackage`. */
 	readonly commands: Commands
 	/** The queries, as listed. Every one is exposed in 0.1. */
@@ -358,7 +358,7 @@ export interface Model<
  */
 export const make = <
 	const Name extends string,
-	Reg extends SealedEventRegistry,
+	Reg extends AnyRegistry,
 	const Commands extends ReadonlyArray<AnyCommandDefinition>,
 	const Queries extends ReadonlyArray<AnyQuery>,
 	const Rules extends ReadonlyArray<Rule.AnyRule> = readonly [],
@@ -459,7 +459,7 @@ export const make = <
 	return Object.freeze({
 		_tag: "Model",
 		name,
-		registry,
+		events: registry,
 		commands: Object.freeze(commands) as unknown as CommandsByName<Commands>,
 		queries: Object.freeze([...queries]) as unknown as Queries,
 		rules: Object.freeze([...(definition.rules ?? [])]) as unknown as Rules,

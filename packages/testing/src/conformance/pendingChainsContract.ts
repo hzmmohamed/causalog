@@ -21,7 +21,7 @@ import { EventStore, Model, Registry } from "causalog"
 import { DraftEventChain, makeLineageEventFilter, Position } from "causalog/store"
 import { hashEvent } from "causalog/store/authoring"
 import { SyncInbox, SyncQueue, SyncStatus, toWireEventId } from "../internal/coreSource.js"
-import type { EventId, EventIdBrand } from "causalog"
+import type { EventId} from "causalog"
 import type { EventChain } from "causalog/sync-ports"
 import type { FetchEventResponse } from "../internal/coreSource.js"
 
@@ -63,7 +63,7 @@ const appendChild = (root: string, name: string) =>
 					backlinks: { root: ctx.input("root", "Root") },
 					occurredAt: T0,
 				}))
-				.provide({ root: root as EventIdBrand<"Root"> })
+				.provide({ root: root as EventId<"Root"> })
 		)
 	).pipe(Effect.map((r) => String(r.ids.child)))
 
@@ -77,7 +77,7 @@ const appendGrand = (child: string, name: string) =>
 					backlinks: { child: ctx.input("child", "Child") },
 					occurredAt: T0,
 				}))
-				.provide({ child: child as EventIdBrand<"Child"> })
+				.provide({ child: child as EventId<"Child"> })
 		)
 	).pipe(Effect.map((r) => String(r.ids.grand)))
 
@@ -280,10 +280,10 @@ export const describePendingChainsContract = (subject: ConformanceStore) =>
 
 		/** Grand events under root `root`. */
 		const grandsUnder = (root: string) =>
-			makeLineageEventFilter(registry, "Grand", { lineage: { Root: [root as EventIdBrand<"Root">] } })
+			makeLineageEventFilter(registry, "Grand", { lineage: { Root: [root as EventId<"Root">] } })
 		/** Child events under root `root`. */
 		const childrenOf = (root: string) =>
-			makeLineageEventFilter(registry, "Child", { lineage: { Root: [root as EventIdBrand<"Root">] } })
+			makeLineageEventFilter(registry, "Child", { lineage: { Root: [root as EventId<"Root">] } })
 
 		it.effect("a filter selects the pending events it matches, with their pending ancestors", () =>
 			run(

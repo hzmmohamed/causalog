@@ -28,7 +28,8 @@ import type {
 	SyncOutcome,
 } from "causalog/sync-ports"
 import { type StorageFailure } from "causalog"
-import type { EventDeletionRefused, Position, SealedEventRegistry } from "causalog/store"
+import type { EventDeletionRefused, Position } from "causalog/store"
+import type { Registry } from "causalog"
 import type { PendingChainsOptions } from "causalog/store/authoring"
 import { Cache, DateTime, Effect, Option, Result } from "effect"
 import * as Arr from "effect/Array"
@@ -64,7 +65,7 @@ const syncColumnsOf = (authored: AuthoredSyncState | undefined) => {
 	}
 }
 
-export const makeSyncColumns = <Reg extends SealedEventRegistry>(
+export const makeSyncColumns = <Reg extends Registry.Any>(
 	config: SqliteStoreConfig<Reg>,
 	deps: {
 		readonly writes: Writes

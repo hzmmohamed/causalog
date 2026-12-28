@@ -47,7 +47,7 @@ import type {
 	ConformanceViewsFactory,
 } from "@causalog/testing/store"
 import { withAncestors } from "../../../causalog/src/Ancestors.js"
-import type { EventIdBrand } from "../../../causalog/src/GraphNode.js"
+import type { EventId } from "../../../causalog/src/GraphNode.js"
 
 
 /** A Postgres store on its own table, emptied every time the layer builds. */
@@ -1114,9 +1114,9 @@ describePg("#241: a context read through the traces-to-any leaf on Postgres", ()
 				const depotB = yield* depot("B")
 				const depotC = yield* depot("C")
 				const cases = Filter.tag(depotRegistry, "Case")
-				const anyOf = (ids: ReadonlyArray<EventIdBrand<"Depot">>) => cases.tracesToAny(ids, { via: "depot" })
+				const anyOf = (ids: ReadonlyArray<EventId<"Depot">>) => cases.tracesToAny(ids, { via: "depot" })
 				/** Captures the cases under any of `read`, lets a case land under `concurrent`, then appends against the capture. */
-				const appendAfter = (read: ReadonlyArray<EventIdBrand<"Depot">>, concurrent: EventIdBrand<"Depot">) =>
+				const appendAfter = (read: ReadonlyArray<EventId<"Depot">>, concurrent: EventId<"Depot">) =>
 					Effect.gen(function* () {
 						const context = yield* store.captureContext({ cases: anyOf(read) })
 						const label = `${read.join(",")} then ${concurrent}`

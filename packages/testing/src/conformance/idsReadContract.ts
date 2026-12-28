@@ -4,7 +4,7 @@ import { DateTime, Effect, Schema as S, Stream } from "effect"
 import { EventStore, Model, Registry } from "causalog"
 import { DraftEventChain, makeLineageEventFilter } from "causalog/store"
 import { hashEvent } from "causalog/store/authoring"
-import type { EventIdBrand } from "causalog"
+import type { EventId } from "causalog"
 import type { LineageEventFilter } from "causalog/store"
 
 import type { ConformanceStore } from "./store.js"
@@ -30,7 +30,7 @@ type Reg = typeof idsRegistry
 
 const T0 = DateTime.makeUnsafe(1_700_000_000_000)
 
-const item = (network: EventIdBrand<"Network">, name: string) =>
+const item = (network: EventId<"Network">, name: string) =>
 	DraftEventChain.make(idsRegistry).add("item", {
 		tag: "Item",
 		payload: { name },

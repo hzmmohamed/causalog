@@ -46,7 +46,7 @@ const section = (report: string, heading: string): string => {
 const hasRow = (text: string, name: string): boolean => text.split("\n").some((line) => line.startsWith(`| \`${name}\` |`))
 
 describe("#532: the registry's and ids' types", () => {
-	it.fails("#532: the API names one registry bound and one id type, and the old names are gone", () => {
+	it("#532: the API names one registry bound and one id type, and the old names are gone", () => {
 		const report = readFileSync(join(root, "api/causalog.api.md"), "utf8")
 		const rootSection = section(report, "## `.`")
 		const store = section(report, "## `./store`")
@@ -71,9 +71,8 @@ describe("#532: the registry's and ids' types", () => {
 		})
 	})
 
-	it.fails("#532: a model holds its registry as events, the name Model.make takes it by", () => {
+	it("#532: a model holds its registry as events, the name Model.make takes it by", () => {
 		const library = Model.make("Library", { events: libraryRegistry, commands: [LoanBook], queries: [OpenLoans] })
-		// @ts-expect-error #532: not built yet
 		expect(library.events).toBe(libraryRegistry)
 		expect("registry" in library).toBe(false)
 		expect(library.commands).toEqual({ LoanBook })
@@ -81,7 +80,6 @@ describe("#532: the registry's and ids' types", () => {
 
 		// Second set: the company's model, with nothing over it.
 		const companyModel = Model.make("Company", { events: company, commands: [], queries: [] })
-		// @ts-expect-error #532: not built yet
 		expect(companyModel.events).toBe(company)
 		expect("registry" in companyModel).toBe(false)
 	})
@@ -100,7 +98,7 @@ describe("#532: the registry's and ids' types", () => {
 		!path.endsWith(".test.ts") &&
 		!path.endsWith(".test.types.ts")
 
-	it.fails("#532: no shipped file or source names SealedEventRegistry or EventIdBrand", () => {
+	it("#532: no shipped file or source names SealedEventRegistry or EventIdBrand", () => {
 		// The matcher reports planted lines, so an empty result below is not a matcher that matches nothing.
 		expect(
 			matches(OLD_TYPE, [

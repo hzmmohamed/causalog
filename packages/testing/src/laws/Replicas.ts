@@ -53,7 +53,7 @@ import { Sequenced } from "causalog/store"
 import { sequenceOf } from "causalog/internal"
 import { Memory } from "causalog/memory"
 import { SyncInbox } from "../internal/coreSource.js"
-import type { SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
 import type { AnyRule, FetchEventResponse, Kind, UnderMerge } from "../internal/coreSource.js"
 import { Clock, Data, DateTime, Effect, Layer, Stream } from "effect"
 
@@ -102,7 +102,7 @@ export interface Network {
 export interface Transport {
 	/** Names the transport in reports (`"merge"`, `"sync"`). */
 	readonly name: string
-	readonly connect: (registry: SealedEventRegistry, replicas: number) => Effect.Effect<Network, never, Scope.Scope>
+	readonly connect: (registry: Registry.Any, replicas: number) => Effect.Effect<Network, never, Scope.Scope>
 }
 
 /** In-memory merging: `k` memory stores, the events handed over in process, none withheld. */
@@ -270,7 +270,7 @@ interface Held {
 }
 
 /** Every event of the store in context, in sequence order. */
-const heldEvents = (registry: SealedEventRegistry) =>
+const heldEvents = (registry: Registry.Any) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
 		const stream = yield* store.query(Model.kit(registry).Filter.tag(...Object.keys(registry.events)), { decode: false })

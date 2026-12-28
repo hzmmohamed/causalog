@@ -12,7 +12,7 @@ import * as Commands from "../Commands.js"
 import type { CommandDomainError, CommandInfrastructureError } from "../CommandBuilder.js"
 import { DraftEventChain } from "../DraftEventChain.js"
 import { EventStore } from "../EventStore.js"
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 import { Memory } from "../memory.js"
 import * as Model from "../Model.js"
 import * as Requirement from "../Requirement.js"
@@ -69,8 +69,8 @@ describe("Commands.run (AE08)", () => {
 	it.effect("succeeds with ids by name, all in chain order and appended", () =>
 		Effect.gen(function* () {
 			const first = yield* Commands.run(AddBook, { title: "Metis", member: "Mary" })
-			const book: EventIdBrand<"BookAdded"> = first.ids.book
-			const member: EventIdBrand<"MemberRegistered"> = first.ids.member
+			const book: EventId<"BookAdded"> = first.ids.book
+			const member: EventId<"MemberRegistered"> = first.ids.member
 			expect(first.all).toEqual([book, member])
 			expect(first.appended).toEqual([book, member])
 			expect(first.reply).toBeUndefined()
@@ -186,7 +186,7 @@ const storedAsPlanned = (ids: Readonly<Record<string, string>>, all: ReadonlyArr
 		const store = yield* EventStore
 		const nameOf = new Map(Object.entries(ids).map(([name, id]) => [id, name]))
 		return yield* Effect.forEach(all, (id) =>
-			Effect.map(store.getById(id as EventIdBrand<"BookAdded">), (event) => ({
+			Effect.map(store.getById(id as EventId<"BookAdded">), (event) => ({
 				name: nameOf.get(id) ?? null,
 				tag: event.tag,
 				payload: event.payload,

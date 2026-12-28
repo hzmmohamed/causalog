@@ -5,7 +5,8 @@ import { buildEncodedEventNode, getByIdWithTag, leavesOf, lineageIds, pinnedFilt
 import { EventNotFound, type StorageFailure } from "causalog"
 import { ContextChanged } from "causalog/store"
 import type { StoredEvent } from "causalog"
-import type { FilterExpr, Position, QueryBounds, QueryOptions, SealedEventRegistry, TagsOfFilter } from "causalog/store"
+import type { FilterExpr, Position, QueryBounds, QueryOptions, TagsOfFilter } from "causalog/store"
+import type { Registry } from "causalog"
 import type { ReadContext } from "causalog/store/authoring"
 import { allOf, placeholders } from "./FilterSql.js"
 import type { SqlWithParams } from "./FilterSql.js"
@@ -15,7 +16,7 @@ import type { SqliteStoreConfig } from "./Config.js"
 import type { Caches } from "./Caches.js"
 import type { SqliteFilterCompiler } from "./FilterSql.js"
 
-export const makeReads = <Reg extends SealedEventRegistry>(
+export const makeReads = <Reg extends Registry.Any>(
 	config: SqliteStoreConfig<Reg>,
 	deps: {
 		readonly instanceId: string
@@ -31,15 +32,15 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 
 	/** The condition of a read: the expression within the read's sequence bounds. */
 	const readCondition = (
-		expr: FilterExpr<SealedEventRegistry, string>,
+		expr: FilterExpr<Registry.Any, string>,
 		maxSequenceNumber?: number,
 		fromSequenceNumber?: number
 	): SqlWithParams => compileFilter(expr, { from: fromSequenceNumber, to: maxSequenceNumber })
 
 	const checkConflicts = Effect.fn("causalog.sqlite.check_conflicts")(function* <
-		F extends Record<string, FilterExpr<SealedEventRegistry>>,
+		F extends Record<string, FilterExpr<Registry.Any>>,
 	>(
-		context: ReadContext<SealedEventRegistry, F>,
+		context: ReadContext<Registry.Any, F>,
 		/**
 		 * Content-addressed ids of the chain being appended, excluded from
 		 * the scan. If an earlier attempt of this same append already landed
@@ -72,7 +73,7 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 				_tag: "FilterOr",
 				filters: pinned,
 				eventTags: [],
-			} as FilterExpr<SealedEventRegistry, string>,
+			} as FilterExpr<Registry.Any, string>,
 			{ from: atSequence + 1 }
 		)
 		const chainIdExclusion: ReadonlyArray<SqlWithParams> =
@@ -109,7 +110,7 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 
 	/** The stored rows `queryDecoded` and `queryEncoded` return, in sequence order. */
 	const selectMatchingRows = Effect.fnUntraced(function* (
-		filter: FilterExpr<SealedEventRegistry, string>,
+		filter: FilterExpr<Registry.Any, string>,
 		maxSequenceNumber?: number,
 		fromSequenceNumber?: number
 	) {
@@ -143,7 +144,7 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 		const { to: maxSequenceNumber, from: fromSequenceNumber } = yield* Effect.fromResult(
 			sequenceBounds(bounds, instanceId)
 		)
-		const leaves = leavesOf(filter as FilterExpr<SealedEventRegistry, string>)
+		const leaves = leavesOf(filter as FilterExpr<Registry.Any, string>)
 		const allAncestors = leaves.flatMap((f) => lineageIds(f.lineage as never))
 		const allEventTags = leaves.map((f) => f.eventTag)
 
@@ -156,7 +157,7 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 		})
 
 		const rows = yield* selectMatchingRows(
-			filter as FilterExpr<SealedEventRegistry, string>,
+			filter as FilterExpr<Registry.Any, string>,
 			maxSequenceNumber,
 			fromSequenceNumber
 		)
@@ -202,13 +203,13 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 		)
 		yield* Effect.annotateCurrentSpan({
 			"eventstore.operation": "query",
-			"query.event_tag": leavesOf(filter as FilterExpr<SealedEventRegistry, string>).map(
+			"query.event_tag": leavesOf(filter as FilterExpr<Registry.Any, string>).map(
 				(f) => f.eventTag
 			),
 			"query.at_sequence": maxSequenceNumber,
 		})
 		const rows = yield* selectMatchingRows(
-			filter as FilterExpr<SealedEventRegistry, string>,
+			filter as FilterExpr<Registry.Any, string>,
 			maxSequenceNumber,
 			fromSequenceNumber
 		)
@@ -234,7 +235,7 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 		const { to: maxSequenceNumber, from: fromSequenceNumber } = yield* Effect.fromResult(
 			sequenceBounds(bounds, instanceId)
 		)
-		const leaves = leavesOf(filter as FilterExpr<SealedEventRegistry, string>)
+		const leaves = leavesOf(filter as FilterExpr<Registry.Any, string>)
 		const allAncestors = leaves.flatMap((f) => lineageIds(f.lineage as never))
 		const allEventTags = leaves.map((f) => f.eventTag)
 
@@ -247,7 +248,7 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 		})
 
 		const where = readCondition(
-			filter as FilterExpr<SealedEventRegistry, string>,
+			filter as FilterExpr<Registry.Any, string>,
 			maxSequenceNumber,
 			fromSequenceNumber
 		)
@@ -320,7 +321,7 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 
 			// The cache's lookup fails with the driver's `SqlError` too: classified here.
 			const result = yield* (
-				Cache.get(cache, id) as Effect.Effect<StoredEvent<SealedEventRegistry, string>, unknown, never>
+				Cache.get(cache, id) as Effect.Effect<StoredEvent<Registry.Any, string>, unknown, never>
 			).pipe(
 				Effect.mapError((e): StorageFailure | EventNotFound =>
 					e instanceof EventNotFound ? e : storageFailureOf(e)
@@ -365,4 +366,4 @@ export const makeReads = <Reg extends SealedEventRegistry>(
 }
 
 /** A store's {@link makeReads}. */
-export type Reads<Reg extends SealedEventRegistry> = ReturnType<typeof makeReads<Reg>>
+export type Reads<Reg extends Registry.Any> = ReturnType<typeof makeReads<Reg>>

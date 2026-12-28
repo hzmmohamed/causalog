@@ -1,4 +1,4 @@
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 import type { StoredEvent } from "./Event.js"
 import type { FilterExpr, TagsOfFilter } from "./LineageEventFilter.js"
 import type { Position } from "./Position.js"
@@ -11,7 +11,7 @@ import type { Stream } from "effect"
  */
 /* eslint-disable @typescript-eslint/no-explicit-any -- type erasure required for generic filter boundary and conditional type matching */
 export interface ReadContext<
-	Reg extends SealedEventRegistry,
+	Reg extends AnyRegistry,
 	F extends Record<string, FilterExpr<Reg, any>> = Record<string, any>,
 > {
 	/**
@@ -67,7 +67,7 @@ export interface CaptureOptions<F> {
  * store's conflict check scans for these only; a context that pins none
  * conflicts with nothing.
  */
-export const pinnedFilters = <Reg extends SealedEventRegistry>(context: {
+export const pinnedFilters = <Reg extends AnyRegistry>(context: {
 	readonly filters: Readonly<Record<string, FilterExpr<Reg>>>
 	readonly advisory?: Readonly<Record<string, AdvisoryRead | undefined>> | undefined
 }): ReadonlyArray<FilterExpr<Reg>> =>

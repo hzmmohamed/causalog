@@ -35,7 +35,7 @@ import * as Registry from "../Registry.js"
 import { EventStore } from "../EventStore.js"
 import { Memory } from "../memory.js"
 
-import type { SealedEventRegistry } from "../EventRegistry.js"
+import type { AnyRegistry } from "../EventRegistry.js"
 
 // --- registry: the payload features of golden-hashes.test.ts ------------------
 
@@ -84,7 +84,7 @@ interface OldNode {
 }
 
 const oldPlan = (
-	reg: SealedEventRegistry,
+	reg: AnyRegistry,
 	chain: { readonly nodes: ReadonlyArray<OldNode> },
 	now: DateTime.Utc,
 	stored: ReadonlyMap<string, StoredParent>
@@ -194,7 +194,7 @@ const oldPlan = (
 		}
 	})
 
-const Schema_encode = (reg: SealedEventRegistry, tag: string, payload: unknown) =>
+const Schema_encode = (reg: AnyRegistry, tag: string, payload: unknown) =>
 	S.encodeEffect(reg.events[tag].payload)(payload).pipe(
 		Effect.mapError((e) => new DraftPayloadInvalid({ node: tag, message: String(e) }))
 	)

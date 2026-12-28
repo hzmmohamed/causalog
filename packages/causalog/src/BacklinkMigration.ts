@@ -40,10 +40,10 @@ import type {
 	OptionalBacklink,
 	ReadOptionalBacklinkKeys,
 	ReadRequiredBacklinkKeys,
-	SealedEventRegistry,
+	AnyRegistry,
 	UnwrapBacklinkTarget,
 } from "./EventRegistry.js"
-import type { DistributedEventIdBrand, EventIdBrand } from "./GraphNode.js"
+import type { DistributedEventId, EventId } from "./GraphNode.js"
 import type { StoredEvent } from "./Event.js"
 import type { DateTime } from "effect"
 
@@ -87,7 +87,7 @@ export interface ClosureNodeSingle<
 	Events extends ClosureEvents,
 	Tag extends keyof Events & string,
 > {
-	readonly id: EventIdBrand<Tag>
+	readonly id: EventId<Tag>
 	readonly tag: Tag
 	/** Decoded with the registry's read schema (payload revisions applied). */
 	readonly payload: Schema.Schema.Type<Events[Tag]["payload"]>
@@ -97,9 +97,9 @@ export interface ClosureNodeSingle<
 	/** The parent's id each backlink key names, as on a read event; an optional key is absent when not set. */
 	readonly backlinks: {
 		readonly [K in ReadRequiredBacklinkKeys<Events[Tag]["backlinks"]> &
-			string]: DistributedEventIdBrand<BacklinkTargets<Events[Tag]["backlinks"][K]> & string>
+			string]: DistributedEventId<BacklinkTargets<Events[Tag]["backlinks"][K]> & string>
 	} & {
-		readonly [K in ReadOptionalBacklinkKeys<Events[Tag]["backlinks"]> & string]?: DistributedEventIdBrand<
+		readonly [K in ReadOptionalBacklinkKeys<Events[Tag]["backlinks"]> & string]?: DistributedEventId<
 			UnwrapBacklinkTarget<Events[Tag]["backlinks"][K]> & string
 		>
 	}
@@ -144,7 +144,7 @@ export interface BacklinkMigrationSpec {
 
 /** The migrations registered for `tag`, in the order they were added. */
 export const backlinkMigrationsOf = (
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	tag: string
 ): ReadonlyArray<BacklinkMigrationSpec> => {
 	const definition: unknown = registry.events[tag]
@@ -156,7 +156,7 @@ export const backlinkMigrationsOf = (
 
 /** Does any registered migration of `tag` apply to an event stored with `stored` backlinks? */
 export const lacksMigratedKey = (
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	tag: string,
 	stored: Readonly<Record<string, string>>
 ): boolean =>
@@ -188,7 +188,7 @@ export interface BacklinkMigrator {
 	 * (`backlinks`). Identity for events that need nothing — the common case
 	 * costs one registry lookup.
 	 */
-	readonly apply: <N extends StoredEvent<SealedEventRegistry, string>>(
+	readonly apply: <N extends StoredEvent<AnyRegistry, string>>(
 		node: N
 	) => Effect.Effect<N, BacklinkMigrationFailure>
 	/**
@@ -205,7 +205,7 @@ export interface BacklinkMigrator {
 }
 
 /** A stored event, as the migrator needs to read it. */
-type RawNode = StoredEvent<SealedEventRegistry, string>
+type RawNode = StoredEvent<AnyRegistry, string>
 
 /**
  * What the migrator reads of an event: a stored one read decoded and
@@ -254,7 +254,7 @@ const isMigrationFailure = (error: unknown): error is BacklinkMigrationFailure =
 export const DEFAULT_MIGRATION_CACHE_CAPACITY = 10_000
 
 export const makeBacklinkMigrator = (
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	options: {
 		/**
 		 * The stored event, UNmigrated. The migrator follows backlinks with it

@@ -4,7 +4,8 @@
  */
 import { type StorageFailure } from "causalog"
 import { filterMatcher, storageFailureOf } from "causalog/store/authoring"
-import type { FilterExpr, Position, SealedEventRegistry, SubscribeOptions } from "causalog/store"
+import type { FilterExpr, Position, SubscribeOptions } from "causalog/store"
+import type { Registry } from "causalog"
 import type { EventStoreShape } from "causalog/store/authoring"
 import {
 	Filter,
@@ -31,7 +32,7 @@ import { decodeEntry, decodeOrReport } from "./Decode.js"
 import type { PgStoreConfig } from "./Config.js"
 import { type Backlinks } from "./Backlinks.js"
 
-export const startLiveDelivery = <Reg extends SealedEventRegistry>(config: PgStoreConfig<Reg>) =>
+export const startLiveDelivery = <Reg extends Registry.Any>(config: PgStoreConfig<Reg>) =>
 	Effect.gen(function* () {
 		const { sql, table, cycleInterval, livePollInterval, gapTimeout, live } = config
 
@@ -153,9 +154,9 @@ export const startLiveDelivery = <Reg extends SealedEventRegistry>(config: PgSto
 	})
 
 /** A store's {@link startLiveDelivery}. */
-export type LiveDeliveryOf = Effect.Success<ReturnType<typeof startLiveDelivery<SealedEventRegistry>>>
+export type LiveDeliveryOf = Effect.Success<ReturnType<typeof startLiveDelivery<Registry.Any>>>
 
-export const makeSubscribe = <Reg extends SealedEventRegistry>(
+export const makeSubscribe = <Reg extends Registry.Any>(
 	config: PgStoreConfig<Reg>,
 	deps: {
 		readonly instanceId: string
@@ -176,7 +177,7 @@ export const makeSubscribe = <Reg extends SealedEventRegistry>(
 	// `TagsOfFilter<F>`), and one implementation shared by every `F` cannot
 	// return that type without a cast: it decodes by the store's registry.
 	const subscribe = ((
-		filter: FilterExpr<SealedEventRegistry>,
+		filter: FilterExpr<Registry.Any>,
 		options?: SubscribeOptions
 	) =>
 		Effect.gen(function* () {

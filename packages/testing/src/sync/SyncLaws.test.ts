@@ -12,7 +12,7 @@ import * as History from "../laws/History.js"
 import { after, before } from "./revisions.js"
 import { evolutionAcrossReplicas } from "./SyncLaws.js"
 
-import type { SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
 import type { ReplicaPlans, Sides } from "./SyncLaws.js"
 
 const plans: fc.Arbitrary<ReplicaPlans> = fc.record({
@@ -30,7 +30,7 @@ const memory: Sides = {
 }
 
 /** A memory store whose replication drops every event of a tag its registry does not declare. */
-const dropsUnknownTags = (registry: SealedEventRegistry) =>
+const dropsUnknownTags = (registry: Registry.Any) =>
 	Layer.effect(
 		SyncInbox,
 		Effect.map(Effect.service(SyncInbox), (inbox) =>

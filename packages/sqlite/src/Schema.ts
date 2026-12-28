@@ -7,7 +7,7 @@ import { aliasesTableDdl, aliasesTableOf, backlinkPathEntry, hashDdl, knownLayou
 import type { MigrationStep } from "causalog/internal"
 import { devicesRegistryColumns, devicesTableDdl, devicesTableOf } from "./DeviceLedger.js"
 import { quarantineTableDdl, quarantineTableOf } from "./Quarantine.js"
-import type { SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
 import type { SqliteStoreConfig } from "./Config.js"
 
 /** A stored event's tag and `backlink_paths`, as its children's paths need them. */
@@ -29,7 +29,7 @@ export const parsePaths = (value: unknown): Readonly<Record<string, unknown>> =>
  * contributes its id alone.
  */
 export const backlinkPathsOf = (
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	tag: string,
 	backlinks: Readonly<Record<string, unknown>>,
 	parentOf: (id: string) => StoredPaths | undefined
@@ -81,7 +81,7 @@ export const INDEXED_COLUMNS: ReadonlyArray<{ readonly index: string; readonly c
 ]
 
 /** The store's migration steps and the layout they reach. */
-export const makeMigrations = <Reg extends SealedEventRegistry>(config: SqliteStoreConfig<Reg>) => {
+export const makeMigrations = <Reg extends Registry.Any>(config: SqliteStoreConfig<Reg>) => {
 	const { eventRegistry, sql, table, maxBound } = config
 
 	// ================================================================

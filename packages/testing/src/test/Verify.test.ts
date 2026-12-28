@@ -33,7 +33,7 @@ import {
 	setup,
 } from "./libraryModel.js"
 
-import type { SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
 
 // ============================================================================
 // Tests
@@ -357,7 +357,7 @@ describe("Verify (#372)", () => {
 
 				const memoryTest = Memory.layerTest
 				/** Memory.layerTest, but each query's result loses its last event. */
-				const dropsLast = (events: SealedEventRegistry) =>
+				const dropsLast = (events: Registry.Any) =>
 					Layer.effectContext(
 						Effect.gen(function* () {
 							const context = yield* Layer.build(memoryTest(events))

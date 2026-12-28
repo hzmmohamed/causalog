@@ -26,14 +26,14 @@ import { stored } from "../../../causalog/src/test/registryEvolutionFixtures.js"
 import { SyncInbox, SyncQueue } from "../../../causalog/src/SyncPorts.js"
 import { pendingEvents } from "../../../causalog/src/test/pendingEvents.js"
 
-import type { SealedEventRegistry } from "../../../causalog/src/EventRegistry.js"
+import type { AnyRegistry } from "../../../causalog/src/EventRegistry.js"
 import type { RetentionOptions } from "../../../causalog/src/Retention.js"
 
 /**
  * A fresh in-memory SQLite store per layer build. `SqliteClient.layer` can fail
  * with ConfigError, which is why the contract helpers accept a failable layer.
  */
-const sqliteTestLayer = (registry: SealedEventRegistry, options?: RetentionOptions) =>
+const sqliteTestLayer = (registry: AnyRegistry, options?: RetentionOptions) =>
 	Sqlite.layer(registry, options).pipe(
 		Layer.provide(SqliteClient.layer({ filename: ":memory:" }))
 	)
@@ -41,12 +41,12 @@ const sqliteTestLayer = (registry: SealedEventRegistry, options?: RetentionOptio
 /** One SQLite file per call, opened under each registry in turn. */
 const sqliteReopen = () => {
 	const filename = join(mkdtempSync(join(tmpdir(), "causalog-reopen-")), "events.db")
-	return (registry: SealedEventRegistry) =>
+	return (registry: AnyRegistry) =>
 		Sqlite.layer(registry).pipe(Layer.provide(SqliteClient.layer({ filename })))
 }
 
 /** The reader and writer views of the store layer: one instance. */
-const sqliteViews = (registry: SealedEventRegistry) => sqliteTestLayer(registry)
+const sqliteViews = (registry: AnyRegistry) => sqliteTestLayer(registry)
 
 const registry = Registry.define({
 	Test: {

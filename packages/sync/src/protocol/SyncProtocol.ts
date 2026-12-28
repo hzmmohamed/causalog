@@ -15,7 +15,6 @@ import { ID_FORMAT_VERSION } from "causalog/internal"
 import { Registry } from "causalog"
 import { ChainResultSchema, ProtocolTooNew, ProtocolTooOld, SeedFilterSchema } from "causalog/sync-ports"
 
-import type { SealedEventRegistry } from "causalog/store"
 import type { AdmissionBudget, HandshakeRequest, SyncError } from "causalog/sync-ports"
 
 // ============================================================================
@@ -114,7 +113,7 @@ export const parseProtocolHeader = (value: string | undefined): number | undefin
 
 /** A device's handshake for `registry` at this code's protocol and id format versions. */
 export const handshakeRequest = (
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	origin?: string
 ): HandshakeRequest => ({
 	protocolVersion: PROTOCOL_VERSION,

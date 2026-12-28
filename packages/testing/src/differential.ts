@@ -17,10 +17,10 @@ import { Memory } from "causalog/memory"
 import * as History from "./laws/History.js"
 import { libraryRegistry } from "./libraryRegistry.js"
 
-import type { SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
 
 /** A store under the differential test: an empty store of `registry` each time it is built. */
-export type DifferentialLayer<R = never> = (registry: SealedEventRegistry) => Layer.Layer<EventStore, unknown, R>
+export type DifferentialLayer<R = never> = (registry: Registry.Any) => Layer.Layer<EventStore, unknown, R>
 
 /** The store under test held something other than the memory store, or read a child before its parent. */
 export class StoreDifferedFromMemory extends Data.TaggedError("StoreDifferedFromMemory")<{
@@ -32,7 +32,7 @@ export class StoreDifferedFromMemory extends Data.TaggedError("StoreDifferedFrom
 /** Options of {@link differential} and {@link runDifferential}. */
 export interface DifferentialOptions<R = never> {
 	/** The registry the histories are drawn from (default: the library fixture). */
-	readonly registry?: SealedEventRegistry
+	readonly registry?: Registry.Any
 	/** What the store layer needs from outside (a SQL client), built once for the whole run. */
 	readonly outside?: Layer.Layer<R, unknown>
 	/** How many histories (default 50). */
@@ -61,7 +61,7 @@ const canonical = (value: unknown): string =>
 	)
 
 /** Every event the store holds, in the order its read lists them. */
-const readAll = (registry: SealedEventRegistry) =>
+const readAll = (registry: Registry.Any) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
 		const stream = yield* store.query(Model.kit(registry).Filter.tag(...Object.keys(registry.events)), { decode: false })
@@ -119,7 +119,7 @@ const differ = (got: ReadonlyArray<Held>, want: ReadonlyArray<Held>): string | u
 export const compare = <R>(
 	layer: DifferentialLayer<R>,
 	plan: History.HistoryPlan,
-	registry: SealedEventRegistry = libraryRegistry
+	registry: Registry.Any = libraryRegistry
 ): Effect.Effect<void, StoreDifferedFromMemory, R> =>
 	Effect.gen(function* () {
 		const chains = History.realise(registry, plan)

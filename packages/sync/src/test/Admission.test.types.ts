@@ -9,8 +9,8 @@ import * as Registry from "../../../causalog/src/Registry.js"
 import * as Admission from "../hub/Admission.js"
 
 import type * as Actor from "../../../causalog/src/Actor.js"
-import type { EventIdBrand } from "../../../causalog/src/GraphNode.js"
-import type { SealedEventRegistry } from "../../../causalog/src/EventRegistry.js"
+import type { EventId } from "../../../causalog/src/GraphNode.js"
+import type { AnyRegistry } from "../../../causalog/src/EventRegistry.js"
 
 /**
  * Two device tags: Scan declares `isTheCourier` at its `shift` (a ShiftStarted), Ping `ownsDevice` at its `device`
@@ -44,8 +44,8 @@ Admission.make(couriers, { relations: { isTheCourier: holds, ownsDevice: holds }
 // The anchor is the id of the tag the `at` backlink names.
 Admission.make(couriers, {
 	relations: {
-		isTheCourier: (_actor, anchor: EventIdBrand<"ShiftStarted">) => Effect.succeed(anchor.length > 0),
-		ownsDevice: (_actor, anchor: EventIdBrand<"DeviceAdded">) => Effect.succeed(anchor.length > 0),
+		isTheCourier: (_actor, anchor: EventId<"ShiftStarted">) => Effect.succeed(anchor.length > 0),
+		ownsDevice: (_actor, anchor: EventId<"DeviceAdded">) => Effect.succeed(anchor.length > 0),
 	},
 	standing,
 })
@@ -54,7 +54,7 @@ Admission.make(couriers, {
 Admission.make(couriers, {
 	relations: {
 		isTheCourier: (_actor, anchor) => {
-			const shift: EventIdBrand<"ShiftStarted"> = anchor
+			const shift: EventId<"ShiftStarted"> = anchor
 			return Effect.succeed(shift.length > 0)
 		},
 		ownsDevice: holds,
@@ -81,8 +81,8 @@ Admission.make(couriers, { relations: { isTheCourrier: holds, ownsDevice: holds 
 // The wrong anchor: isTheCourier's anchor is a ShiftStarted's id, not a DeviceAdded's.
 Admission.make(couriers, {
 	relations: {
-		// @ts-expect-error the anchor of isTheCourier is an EventIdBrand<"ShiftStarted">
-		isTheCourier: (_actor, anchor: EventIdBrand<"DeviceAdded">) => Effect.succeed(anchor.length > 0),
+		// @ts-expect-error the anchor of isTheCourier is an EventId<"ShiftStarted">
+		isTheCourier: (_actor, anchor: EventId<"DeviceAdded">) => Effect.succeed(anchor.length > 0),
 		ownsDevice: holds,
 	},
 	standing,
@@ -90,7 +90,7 @@ Admission.make(couriers, {
 
 // An application's actor, given explicitly. Alone, it is not a registry type, so the form that would lose the
 // registry's typing (the registry's type parameter falling back to its default) does not compile.
-// @ts-expect-error Actor.Value is not a SealedEventRegistry: the registry's type parameter comes first
+// @ts-expect-error Actor.Value is not a AnyRegistry: the registry's type parameter comes first
 Admission.make<Actor.Value>(couriers, { relations: { isTheCourier: holds, ownsDevice: holds }, standing })
 
 // After the registry's type, the actor keeps the registry's typing: an undeclared relation is still refused.
@@ -124,6 +124,6 @@ Admission.make(plain, { standing })
 Admission.make(plain, { relations: { nope: holds }, standing })
 
 // A registry typed without its literal takes any names: only the run-time check knows them.
-declare const sealed: SealedEventRegistry
+declare const sealed: AnyRegistry
 void courierAdmission
 Admission.make(sealed, { relations: { anything: holds }, standing })

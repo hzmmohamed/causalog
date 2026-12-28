@@ -12,14 +12,14 @@ import * as Model from "../Model.js"
 import * as SourceTemplate from "../SourceTemplate.js"
 import { Filter, shipping } from "./fluentFixture.js"
 
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 import type { MatchableEvent } from "../FilterMatch.js"
 import type { FilterExpr, LineageEventFilter } from "../LineageEventFilter.js"
 
-const pkg1 = "pkg-1" as EventIdBrand<"PackageRegistered">
-const pkg2 = "pkg-2" as EventIdBrand<"PackageRegistered">
-const depot1 = "depot-1" as EventIdBrand<"DepotOpened">
-const depot2 = "depot-2" as EventIdBrand<"DepotOpened">
+const pkg1 = "pkg-1" as EventId<"PackageRegistered">
+const pkg2 = "pkg-2" as EventId<"PackageRegistered">
+const depot1 = "depot-1" as EventId<"DepotOpened">
+const depot2 = "depot-2" as EventId<"DepotOpened">
 
 /** The leaf a one-tag filter is. */
 const leafOf = (filter: unknown): LineageEventFilter<typeof shipping> => {
@@ -109,7 +109,7 @@ describe("#503: several ancestors (FL-3)", () => {
 		for (const depots of [
 			["depot-1"],
 			["depot-1", "depot-2", "depot-3"],
-		] as unknown as ReadonlyArray<ReadonlyArray<EventIdBrand<"DepotOpened">>>) {
+		] as unknown as ReadonlyArray<ReadonlyArray<EventId<"DepotOpened">>>) {
 			const filled = SourceTemplate.fill("ScansUnderDepots", template, { depots })
 			expect(Scans.sources({ depots })).toEqual(filled)
 			expect(leafOf(filled).lineage).toEqual({ DepotOpened: { ids: depots, anyRole: true } })

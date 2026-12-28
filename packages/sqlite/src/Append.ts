@@ -7,8 +7,9 @@ import { DateTime, Duration, Effect, Metric, PubSub, Ref } from "effect"
 import { planAppend, seqPositionFor } from "causalog/internal"
 import type { AppendableChain, AppendError, AppendOptions } from "causalog/internal"
 import type { StorageFailure } from "causalog"
-import type { EventIdBrand } from "causalog"
-import type { AppendResult, SealedEventRegistry } from "causalog/store"
+import type { EventId } from "causalog"
+import type { AppendResult } from "causalog/store"
+import type { Registry } from "causalog"
 import type { SequenceNumber } from "causalog/store/authoring"
 import { SEQUENCE_KEY, parsePaths, chunksOf } from "./Schema.js"
 import { decodeFlatIdsRow, decodeSeqRow } from "./Decode.js"
@@ -17,7 +18,7 @@ import type { Caches } from "./Caches.js"
 import type { Reads } from "./Read.js"
 
 /** The write helpers `append` and the replicated insert share. */
-export const makeWrites = <Reg extends SealedEventRegistry>(
+export const makeWrites = <Reg extends Registry.Any>(
 	config: SqliteStoreConfig<Reg>,
 	deps: {
 		readonly schemaMetaTable: string
@@ -74,9 +75,9 @@ export const makeWrites = <Reg extends SealedEventRegistry>(
 }
 
 /** A store's {@link makeWrites}. */
-export type Writes = ReturnType<typeof makeWrites<SealedEventRegistry>>
+export type Writes = ReturnType<typeof makeWrites<Registry.Any>>
 
-export const makeAppend = <Reg extends SealedEventRegistry>(
+export const makeAppend = <Reg extends Registry.Any>(
 	config: SqliteStoreConfig<Reg>,
 	deps: {
 		readonly instanceId: string
@@ -109,9 +110,9 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 	// Typed by any registry: the service is untyped (`EventStore`),
 	// and `EventStore.for(registry)` types it once.
 	const append = <Defined extends Record<string, string>, Required extends Record<string, string>>(
-		chain: AppendableChain<SealedEventRegistry, Defined, Required>,
+		chain: AppendableChain<Registry.Any, Defined, Required>,
 		options?: AppendOptions
-	): Effect.Effect<AppendResult<SealedEventRegistry, Defined>, AppendError> =>
+	): Effect.Effect<AppendResult<Registry.Any, Defined>, AppendError> =>
 		Effect.gen(function* () {
 			const startTime = yield* DateTime.now
 			const eventTags = chain.nodes.map((n) => n.tag).join(",")
@@ -334,19 +335,19 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 
 			// Branded-type coercion: event ids are content-addressed strings
 			// (`EventHash.ts`), not schema-validated at this boundary, and
-			// `EventIdBrand<T>`'s brand is a pure compile-time marker (no
+			// `EventId<T>`'s brand is a pure compile-time marker (no
 			// runtime tag to check) — there is nothing to decode. Tried
-			// `Brand.nominal<EventIdBrand<...>>()` first; its own `Unbranded<X>`
+			// `Brand.nominal<EventId<...>>()` first; its own `Unbranded<X>`
 			// does not resolve back to plain `string` when `X`'s Tag parameter
 			// is a union (`keyof Reg["events"] & string`), so the library's own
 			// brand constructor does not apply here either (TS2345 on the
 			// constructor call itself, confirmed by trying it).
 			const result = {
-				all: ids as unknown as ReadonlyArray<EventIdBrand<string>>,
+				all: ids as unknown as ReadonlyArray<EventId<string>>,
 				ids: byName as {
-					readonly [K in keyof Defined & string]: EventIdBrand<Defined[K]>
+					readonly [K in keyof Defined & string]: EventId<Defined[K]>
 				},
-				appended: insertedIds as unknown as ReadonlyArray<EventIdBrand<string>>,
+				appended: insertedIds as unknown as ReadonlyArray<EventId<string>>,
 				position: seqPositionFor(instanceId)(lastSequenceNumber),
 			}
 			return { result, insertedRows }

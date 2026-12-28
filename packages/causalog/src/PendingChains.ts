@@ -14,7 +14,7 @@ import { makeUuid7s } from "./Uuid7.js"
 
 import type { EventChain, PersistedEvent } from "./EventChain.js"
 import type { FilterExpr } from "./LineageEventFilter.js"
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 
 /** A chain's event-time span, epoch ms. */
 export interface ChainBounds {
@@ -29,7 +29,7 @@ export interface PendingChainsOptions {
 	 * selector's filter. Each store evaluates it as its reads do. Applied
 	 * before the window and the budget; absent, every pending event.
 	 */
-	readonly filter?: FilterExpr<SealedEventRegistry, string>
+	readonly filter?: FilterExpr<AnyRegistry, string>
 	/**
 	 * Admit a chain by its event-time span. Applied BEFORE the budget, so a
 	 * window never comes back empty just because out-of-window chains filled

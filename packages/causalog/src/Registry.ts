@@ -7,6 +7,7 @@
  * `Registry.actorBacklinks(registry)`, `Registry.lint(registry)`.
  */
 import { hashCanonical, RESERVED_PAYLOAD_MEMBERS } from "./EventHash.js"
+import type { EventId } from "./GraphNode.js"
 import {
 	actorPrincipalsOf,
 	authoringOf,
@@ -18,8 +19,22 @@ import {
 	type AuthoringOption as AuthoringDeclaration,
 	type WriteRelation as DeclaredWriteRelation,
 	type PrincipalKind as Principal,
-	type SealedEventRegistry,
+	type AnyRegistry,
 } from "./EventRegistry.js"
+
+/**
+ * Any registry: the bound of every function that takes one (`Memory.layer(registry: Registry.Any)`). What
+ * `Registry.define` returns is a {@link DefinedRegistry} of its events, and satisfies it; so does a plain
+ * `{ events }` object, such as a domain's slice of a model's registry.
+ */
+export type Any = AnyRegistry
+
+/**
+ * The id of an event of tag `Tag` of registry `R`: `Registry.IdOf<typeof library, "BookAdded">` is
+ * `EventId<"BookAdded">`, and a tag `R` does not have does not compile. For a type-only position; a value's
+ * schema is the kit's `Id("BookAdded")`.
+ */
+export type IdOf<R extends Any, Tag extends keyof R["events"] & string> = EventId<Tag>
 
 /** Who may author a tag: `"device"` or `"hub"` (the default). */
 export type Authoring = AuthoringClass
@@ -107,7 +122,7 @@ export type RegistryDescription = Readonly<Record<string, TagDescription>>
  * Plain JSON data, so a deploy can keep the previous one and compare
  * ({@link evolution}).
  */
-export const describe = (registry: SealedEventRegistry): RegistryDescription =>
+export const describe = (registry: Any): RegistryDescription =>
 	Object.fromEntries(
 		Object.entries(registry.events).map(([tag, definition]) => [
 			tag,
@@ -144,7 +159,7 @@ export interface ActorBacklink {
  * list kept by hand, and what the hub checks against the authenticated caller
  * (`AuthorMismatched`).
  */
-export const actorBacklinks = (registry: SealedEventRegistry): ReadonlyArray<ActorBacklink> =>
+export const actorBacklinks = (registry: Any): ReadonlyArray<ActorBacklink> =>
 	Object.keys(registry.events)
 		.sort()
 		.flatMap((tag) =>
@@ -244,7 +259,7 @@ const unboundedFields = (
  * reading, not an act). A warning is not a refusal: `define` accepts the
  * registry, and a test or a deploy gate decides what to do with it.
  */
-export const lint = (registry: SealedEventRegistry): ReadonlyArray<RegistryWarning> => {
+export const lint = (registry: Any): ReadonlyArray<RegistryWarning> => {
 	const targeted = new Set(
 		Object.values(registry.events).flatMap((definition) =>
 			Object.values(definition.backlinks).flatMap((backlink) => [...backlinkTargets(backlink)])
@@ -294,7 +309,7 @@ export const lint = (registry: SealedEventRegistry): ReadonlyArray<RegistryWarni
  * irrelevant; the value is `hashCanonical` of `{ fingerprint: 1, tags }` (a
  * multibase sha2-256 string), where `1` is the version of this description.
  */
-export const fingerprint = (registry: SealedEventRegistry): string => fingerprintOf(describe(registry))
+export const fingerprint = (registry: Any): string => fingerprintOf(describe(registry))
 
 /**
  * The {@link fingerprint} of the registry a description is of: what a hub

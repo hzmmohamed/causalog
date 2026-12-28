@@ -6,7 +6,7 @@
 // declarations, typed by the local `GroupMetadata` and dropped at run time.
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { EventRegistry } from "../../src/EventRegistry.js"
-import type { SealedEventRegistry } from "../../src/EventRegistry.js"
+import type { AnyRegistry } from "../../src/EventRegistry.js"
 
 /** A module's domain declaration in the prototypes (the registry itself only labels tags). */
 export type GroupMetadata = { readonly label: string; readonly description: string }
@@ -18,7 +18,7 @@ export type EventsOf<R> = R extends EventRegistry<infer E> ? E : R extends { rea
 export type U2I<U> = (U extends unknown ? (k: U) => void : never) extends (k: infer I) => void ? I : never
 export type Flatten<T> = { [K in keyof T]: T[K] } & {}
 export type OrEmpty<T> = [T] extends [never] ? {} : unknown extends T ? {} : T
-export type EventsC = SealedEventRegistry["events"]
+export type EventsC = AnyRegistry["events"]
 export type Cast<T, C> = T extends C ? T : C
 
 // Today's registry holds no schema graph and no groups (T11): the events are the whole state.

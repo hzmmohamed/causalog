@@ -9,7 +9,7 @@ import type * as SqlError from "effect/sql/SqlError"
 import type { Context, Scope } from "effect"
 import * as Runtime from "./Runtime.js"
 import type { BuiltRuntimeProjector, RuntimeSpec } from "./Runtime.js"
-import type { SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
 import type { SequencedPrunableServices } from "causalog/internal"
 import { Memory } from "causalog/memory"
 import { SqlText } from "@causalog/projection/internal"
@@ -196,7 +196,7 @@ export interface Harness {
 
 /** A fresh in-memory store for `registry`, built in the current scope. */
 export const memoryStore = (
-	registry: SealedEventRegistry
+	registry: Registry.Any
 ): Effect.Effect<Context.Context<StoreContext>, never, Scope.Scope> =>
 	Layer.build(Memory.layer(registry))
 

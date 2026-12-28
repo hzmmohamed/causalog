@@ -14,7 +14,7 @@ import { Memory } from "../memory.js"
 import * as Model from "../Model.js"
 import * as Registry from "../Registry.js"
 
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 
 const registry = Registry.define({
 	Identity: {
@@ -189,7 +189,7 @@ describe("The command pipeline fills actor backlinks (I05)", () => {
 					chain.add("assignment", {
 						tag: "CaseAssigned",
 						payload: {},
-						backlinks: { case: input.case as EventIdBrand<"CaseOpened"> },
+						backlinks: { case: input.case as EventId<"CaseOpened"> },
 					}),
 			})
 			const opened = yield* OpenCase.execute({ title: "late" }).pipe(Actor.provide(actorOf({ account: ids.account })))

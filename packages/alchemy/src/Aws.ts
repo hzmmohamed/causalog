@@ -16,7 +16,7 @@ import { Duration, Effect, Layer, Redacted, Schema as S, Sink } from "effect"
 import { Postgres } from "@causalog/postgres"
 import type { PostgresStoreOptions } from "@causalog/postgres"
 import { Wake } from "causalog/store"
-import type { SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
 import { storageFailureOf } from "causalog/store/authoring"
 import type { Model } from "causalog"
 import { RDS, SQS, Stack } from "./internal/alchemy.js"
@@ -64,7 +64,7 @@ export type AwsPostgresError =
 	| Effect.Error<Effect.Success<ReturnType<RDS.Connect["Service"]>>>
 
 const storeLayerOf = (
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	options: Omit<AwsPostgresOptions, "connect" | "tls">,
 	onAppended: Wake["Service"]["notify"]
 ) =>
@@ -99,7 +99,7 @@ const storeLayerOf = (
  * {@link Wake} the Layer is provided.
  */
 export const layerPostgres = (
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	cluster: RDS.ConnectResource,
 	options: AwsPostgresOptions = {}
 ): Effect.Effect<

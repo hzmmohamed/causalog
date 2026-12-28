@@ -3,7 +3,8 @@ import { Effect, Metric, Result } from "effect"
 import * as Schema from "effect/Schema"
 import { EventIdSchema, EventTagSchema } from "causalog/store/authoring"
 import type { StoredEvent } from "causalog"
-import type { Position, SealedEventRegistry, UndecodableEvent } from "causalog/store"
+import type { Position, UndecodableEvent } from "causalog/store"
+import type { Registry } from "causalog"
 import { buildStoredEvent, decodeStoredPayload } from "causalog/internal"
 import type { RawEventRecord } from "causalog/internal"
 
@@ -114,7 +115,7 @@ export const rawOfRow = (row: typeof EntrySql.Type, positionOf: (seq: number) =>
  * why it cannot be one.
  */
 export const decodeStoredEvent = <
-	Reg extends SealedEventRegistry,
+	Reg extends Registry.Any,
 	Tag extends keyof Reg["events"] & string = keyof Reg["events"] & string,
 >(
 	registry: Reg,
@@ -150,7 +151,7 @@ export const decodeStoredEvent = <
  * that does not decode throws the named defect `StoredPayloadUndecodable`.
  */
 export const toStoredEvent = <
-	Reg extends SealedEventRegistry,
+	Reg extends Registry.Any,
 	Tag extends keyof Reg["events"] & string = keyof Reg["events"] & string,
 >(
 	registry: Reg,

@@ -66,7 +66,7 @@ import { defaultConfig as defaultWorkerConfig, drainPending, handshake } from ".
 import type { Scope } from "effect"
 import type { HttpClient } from "effect/http"
 import type { RpcClientError, RpcMiddleware } from "effect/rpc"
-import type { SealedEventRegistry, Store } from "causalog/store"
+import type { Store } from "causalog/store"
 import type { HubService, ProtocolTooNew, ProtocolTooOld, StreamStateKV } from "causalog/sync-ports"
 
 import type { PushSelector } from "./PushScheduler.js"
@@ -246,7 +246,7 @@ const errorMessage = (error: { readonly _tag: string }): string =>
  * with their state in `options.state`, over the device store in context.
  */
 export const layerDevice = <E = never, R = never>(
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	options: DeviceOptions<E, R>
 ): Layer.Layer<Device, E, Store.Device | R> => {
 	const { origin } = options

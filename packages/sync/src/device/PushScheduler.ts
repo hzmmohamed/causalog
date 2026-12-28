@@ -45,7 +45,7 @@ import { SyncQueue } from "causalog/sync-ports"
 import { ADMISSION_BUDGETS } from "../protocol/SyncProtocol.js"
 
 import type { ChainBudgets, EventChain } from "causalog/sync-ports"
-import type { FilterExpr, SealedEventRegistry } from "causalog/store"
+import type { FilterExpr } from "causalog/store"
 import type { ChainBounds, PendingChainsOptions } from "causalog/store/authoring"
 import type { StorageFailure } from "causalog"
 
@@ -114,7 +114,7 @@ export const between = (from: DateTime.Utc, to: DateTime.Utc): PushWindow => ({
 export interface PushSelector {
 	/** Names the selector in logs, on the sync screen and in {@link PushBatch.source}. */
 	readonly name: string
-	readonly filter: FilterExpr<SealedEventRegistry, string>
+	readonly filter: FilterExpr<Registry.Any, string>
 	/** Higher first; selectors of equal priority in the order declared. */
 	readonly priority: number
 	/** Absent: {@link allWindow}. */
@@ -198,7 +198,7 @@ export interface PushSchedulerService {
 	 * ancestors like any selection, so it counts what would actually be sent.
 	 */
 	readonly pendingChains: (
-		filter?: FilterExpr<SealedEventRegistry, string>
+		filter?: FilterExpr<Registry.Any, string>
 	) => Effect.Effect<ReadonlyArray<EventChain>, StorageFailure>
 }
 
@@ -236,7 +236,7 @@ const inWindow = (window: PushWindow, now: number, bounds: ChainBounds): boolean
 interface Candidate {
 	readonly tier: PushTier
 	readonly name: string
-	readonly filter: FilterExpr<SealedEventRegistry, string> | undefined
+	readonly filter: FilterExpr<Registry.Any, string> | undefined
 	readonly window: PushWindow
 }
 
@@ -254,7 +254,7 @@ export const make = (
 		const deadlineRef = yield* Ref.make<Duration.Duration | undefined>(config.deadline)
 		const requestedRef = yield* Ref.make<ReadonlyArray<PushRequest>>([])
 
-		const select = (filter: FilterExpr<SealedEventRegistry, string> | undefined, options?: PendingChainsOptions) =>
+		const select = (filter: FilterExpr<Registry.Any, string> | undefined, options?: PendingChainsOptions) =>
 			queue.getPendingChains(origin, filter === undefined ? options : { ...options, filter })
 
 		/**

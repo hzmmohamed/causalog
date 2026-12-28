@@ -16,12 +16,12 @@ import * as Queries from "../Queries.js"
 import * as Requirement from "../Requirement.js"
 import { BOOK, libraryRegistry, MARY } from "./libraryFixture.js"
 
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 
 const { Query, Filter, Id, Command, Requirement: Requirements } = Model.kit(libraryRegistry)
 
-type BookId = EventIdBrand<"BookAdded">
-type LoanId = EventIdBrand<"BookLoaned">
+type BookId = EventId<"BookAdded">
+type LoanId = EventId<"BookLoaned">
 
 /** A book's loans that have not been returned. */
 const OpenLoans = Query.make("OpenLoans", {
@@ -77,7 +77,7 @@ const seed = Effect.gen(function* () {
 	return ids
 })
 
-const loan = (book: BookId, member: EventIdBrand<"MemberRegistered">) =>
+const loan = (book: BookId, member: EventId<"MemberRegistered">) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
 		return yield* commands.LoanBook.execute({ book, member }).pipe(Effect.provideService(EventStore, store))

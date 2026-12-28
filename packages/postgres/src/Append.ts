@@ -6,8 +6,9 @@ import { lacksMigratedKey, planAppend, seqPositionFor } from "causalog/internal"
 import type { AppendableChain, AppendError, AppendOptions } from "causalog/internal"
 import { describeSqlError } from "./SqlErrors.js"
 import type { StorageFailure } from "causalog"
-import type { EventIdBrand } from "causalog"
-import { sequencePosition, type AppendResult, type SealedEventRegistry } from "causalog/store"
+import type { EventId } from "causalog"
+import { sequencePosition, type AppendResult } from "causalog/store"
+import type { Registry } from "causalog"
 import type { SequenceNumber } from "causalog/store/authoring"
 import type * as SqlError from "effect/sql/SqlError"
 import type * as Statement from "effect/sql/Statement"
@@ -16,7 +17,7 @@ import { type ParentMeta, type Caches } from "./Caches.js"
 import { type Backlinks } from "./Backlinks.js"
 import type { Reads } from "./Read.js"
 
-export const makeAppend = <Reg extends SealedEventRegistry>(
+export const makeAppend = <Reg extends Registry.Any>(
 	config: PgStoreConfig<Reg>,
 	deps: {
 		readonly instanceId: string
@@ -55,9 +56,9 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 	// Typed by any registry: the service is untyped (`EventStore`),
 	// and `EventStore.for(registry)` types it once.
 	const append = <Defined extends Record<string, string>, Required extends Record<string, string>>(
-		chain: AppendableChain<SealedEventRegistry, Defined, Required>,
+		chain: AppendableChain<Registry.Any, Defined, Required>,
 		options?: AppendOptions
-	): Effect.Effect<AppendResult<SealedEventRegistry, Defined>, AppendError> =>
+	): Effect.Effect<AppendResult<Registry.Any, Defined>, AppendError> =>
 		Effect.gen(function* () {
 			const startTime = yield* DateTime.now
 			const eventTags = chain.nodes.map((n) => n.tag).join(",")
@@ -304,13 +305,13 @@ export const makeAppend = <Reg extends SealedEventRegistry>(
 
 			return {
 				// Branded-type coercion: ids are content addresses (`EventHash.ts`);
-				// `EventIdBrand`'s brand is a compile-time marker with nothing to
+				// `EventId`'s brand is a compile-time marker with nothing to
 				// check at run time (as in the SQLite and memory stores' append).
-				all: ids as ReadonlyArray<string> as ReadonlyArray<EventIdBrand<string>>,
+				all: ids as ReadonlyArray<string> as ReadonlyArray<EventId<string>>,
 				ids: byName as {
-					readonly [K in keyof Defined & string]: EventIdBrand<Defined[K]>
+					readonly [K in keyof Defined & string]: EventId<Defined[K]>
 				},
-				appended: insertedIds as ReadonlyArray<string> as ReadonlyArray<EventIdBrand<string>>,
+				appended: insertedIds as ReadonlyArray<string> as ReadonlyArray<EventId<string>>,
 				position: seqPositionFor(instanceId)(lastSequenceNumber),
 				parentsRead: outermost ? parentsRead : [],
 			}

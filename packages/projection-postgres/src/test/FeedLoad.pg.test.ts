@@ -44,7 +44,7 @@ import * as Arr from "effect/Array"
 
 import { pgEnabled, pgLayer } from "../../../postgres/src/test/postgresFixtures.js"
 import { hashEvent } from "../../../causalog/src/EventHash.js"
-import type { SealedEventRegistry } from "../../../causalog/src/EventRegistry.js"
+import type { AnyRegistry } from "../../../causalog/src/EventRegistry.js"
 import * as Registry from "../../../causalog/src/Registry.js"
 import { Postgres } from "../../../postgres/src/index.js"
 import * as Lease from "../Lease.js"
@@ -104,7 +104,7 @@ const payload = S.Struct({
 })
 
 // Generated tags: the domains are built in code, so the literal's type checks are widened here.
-const registry: SealedEventRegistry = Registry.define({
+const registry: AnyRegistry = Registry.define({
 	B: Object.fromEntries(TAGS.map((tag) => [tag, { payload: payload.fields, oneFactPer: [] }])),
 } as never)
 

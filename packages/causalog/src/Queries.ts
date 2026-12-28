@@ -79,7 +79,7 @@ import type { Accelerator } from "./Accelerate.js"
 import type { EventStoreReaderShape } from "./EventStore.js"
 import type { FoldCacheShape } from "./FoldCache.js"
 import type { AnyQuery } from "./QueryRegistry.js"
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 import type { FilterExpr } from "./LineageEventFilter.js"
 import type { DateTime } from "effect"
 import type { Position, PositionAhead, PositionFromAnotherInstance, QueryBounds } from "./Position.js"
@@ -296,7 +296,7 @@ export const shadow = (): Layer.Layer<ShadowRead> => Layer.succeed(ShadowRead, {
  */
 const sourcesAgree = <Q extends Query<string, never, unknown, any>>(query: Q, params: ParamsOf<Q>) =>
 	Effect.suspend(() => {
-		const template = query.template as FilterExpr<SealedEventRegistry> | undefined
+		const template = query.template as FilterExpr<AnyRegistry> | undefined
 		return template === undefined ||
 			sameFilter((query.sources as (p: ParamsOf<Q>) => unknown)(params), () => fill(query.name, template, params))
 			? Effect.void

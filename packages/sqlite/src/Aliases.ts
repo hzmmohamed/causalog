@@ -14,7 +14,7 @@ import {
 	rewriteMetaKey,
 	swapSteps,
 } from "causalog/internal"
-import type { SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
 import type { AliasTable, RewriteRecord, SwapRequest, SwapResult } from "causalog/store/authoring"
 import type { ReplicatedEventRefused } from "causalog/internal"
 import type { FetchEventResponse } from "causalog/sync-ports"
@@ -32,7 +32,7 @@ interface NotifyRow {
 	readonly sequence_number: number
 }
 
-export const makeAliases = <Reg extends SealedEventRegistry>(
+export const makeAliases = <Reg extends Registry.Any>(
 	config: SqliteStoreConfig<Reg>,
 	deps: {
 		readonly writes: Writes

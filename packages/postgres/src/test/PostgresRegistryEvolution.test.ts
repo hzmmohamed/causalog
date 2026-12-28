@@ -21,8 +21,8 @@ import {
 	stored,
 } from "../../../causalog/src/test/registryEvolutionFixtures.js"
 
-import type { SealedEventRegistry } from "../../../causalog/src/EventRegistry.js"
-import type { EventIdBrand } from "../../../causalog/src/GraphNode.js"
+import type { AnyRegistry } from "../../../causalog/src/EventRegistry.js"
+import type { EventId } from "../../../causalog/src/GraphNode.js"
 import type { Trip } from "../../../causalog/src/test/registryEvolutionFixtures.js"
 import { storedFormOf } from "../../../causalog/src/test/storedForm.js"
 
@@ -39,7 +39,7 @@ const clean = Effect.gen(function* () {
 }).pipe(Effect.provide(TestSqlLayer), Effect.orDie)
 
 const storeLayer = (
-	reg: SealedEventRegistry,
+	reg: AnyRegistry,
 	options?: {
 		readonly layout?: "migrate" | "check"
 		readonly backlinkMigrationCacheCapacity?: number
@@ -95,7 +95,7 @@ describePg("Postgres: addBacklink migrations", () => {
 							lineage: {
 								// Reachable directly and through the route (DR-06): any role.
 								NetworkCreated: {
-									ids: [network.id as unknown as EventIdBrand<"NetworkCreated">],
+									ids: [network.id as unknown as EventId<"NetworkCreated">],
 									anyRole: true,
 								},
 							},

@@ -74,10 +74,11 @@ import type {
 import type { BackupSafe } from "./BackupSafe.js"
 import type { Receive, ReceiveVia } from "./Receive.js"
 
-import type { EventIdBrand } from "causalog"
+import type { EventId } from "causalog"
 import type { PathAgreementNode } from "causalog/internal"
 import type { EventChain as EventChainType } from "causalog/sync-ports"
-import type { LineageEventFilter, Position, PositionFromAnotherInstance, QueryBounds, SealedEventRegistry } from "causalog/store"
+import type { LineageEventFilter, Position, PositionFromAnotherInstance, QueryBounds } from "causalog/store"
+import type { Registry } from "causalog"
 import type { EncodedEventNode } from "causalog/store/authoring"
 import type { FetchByFilterRequest, FetchEventRequest, SubmitBatchRequest } from "../protocol/SyncProtocol.js"
 import { clampFetchLimit } from "../protocol/SyncProtocol.js"
@@ -660,7 +661,7 @@ export const make = (options: HubOptions | TrustedHubOptions) => Effect.gen(func
 					onSome: (tag) =>
 						eventStore
 							.query(
-								makeLineageEventFilter(eventStore.registry, tag as never, { lineage: {}, ids: [id as EventIdBrand] }),
+								makeLineageEventFilter(eventStore.registry, tag as never, { lineage: {}, ids: [id as EventId] }),
 								{ decode: false }
 							)
 							.pipe(
@@ -1630,7 +1631,7 @@ export const make = (options: HubOptions | TrustedHubOptions) => Effect.gen(func
 				payload: node.encodedPayload,
 				occurredAt: node.occurredAt,
 				persistedAt: node.stored.persistedAt,
-				backlinks: toWireBacklinks(node.parents as Record<string, EventIdBrand>),
+				backlinks: toWireBacklinks(node.parents as Record<string, EventId>),
 				...(node.rev === undefined ? {} : { rev: node.rev }),
 			} satisfies FetchEventResponse
 		}).pipe(
@@ -1686,7 +1687,7 @@ export const make = (options: HubOptions | TrustedHubOptions) => Effect.gen(func
 			// property 'payloadPredicate' are incompatible… Type '{}' is not
 			// assignable to type 'TypedRulesLogic<any>'," and the two types don't
 			// overlap enough for a direct `as` (TS2352), hence `as unknown as`.
-			type AnyLineageFilters = ReadonlyArray<LineageEventFilter<SealedEventRegistry, string>>
+			type AnyLineageFilters = ReadonlyArray<LineageEventFilter<Registry.Any, string>>
 
 			// 3. Count matching events
 			const totalCount = yield* eventStore
@@ -1742,7 +1743,7 @@ export const make = (options: HubOptions | TrustedHubOptions) => Effect.gen(func
 						payload: node.encodedPayload,
 						occurredAt: node.occurredAt,
 						persistedAt: node.stored.persistedAt,
-						backlinks: toWireBacklinks(node.parents as Record<string, EventIdBrand>),
+						backlinks: toWireBacklinks(node.parents as Record<string, EventId>),
 						...(node.rev === undefined ? {} : { rev: node.rev }),
 					}) satisfies FetchEventResponse
 			)
@@ -1775,7 +1776,7 @@ export const make = (options: HubOptions | TrustedHubOptions) => Effect.gen(func
 				events,
 				totalCount,
 				nextCursor,
-				ancestorIds: toWireEventIds(ancestorIds as Iterable<EventIdBrand>),
+				ancestorIds: toWireEventIds(ancestorIds as Iterable<EventId>),
 			}
 		}).pipe(
 			// A storage failure keeps its tag, and a defect stays a defect.

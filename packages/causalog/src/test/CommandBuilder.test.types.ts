@@ -20,7 +20,7 @@ import type { CommandSuccess } from "../CommandBuilder.js"
 import type { FactReader, RequirementDescription } from "../CommandRegistry.js"
 import type { StoredEvent } from "../Event.js"
 import type { EventStore } from "../EventStore.js"
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 import type { Position } from "../Position.js"
 
 const registry = stressRegistry
@@ -70,7 +70,7 @@ declare const success: Extract<
 		: never,
 	{ _tag: "Success" }
 >["success"]
-const orgId: EventIdBrand<"Organization"> = success.ids.org
+const orgId: EventId<"Organization"> = success.ids.org
 const position: Position = success.position
 const noReply: undefined = success.reply
 // @ts-expect-error -- the chain names no "project" node
@@ -180,7 +180,7 @@ void withoutQuery
 // T34: `handle`'s reads are typed by their filters, under their keys.
 const postsOf = (org: string) =>
 	makeLineageEventFilter(stressRegistry, "Post", {
-		lineage: { Organization: [org as EventIdBrand<"Organization">] },
+		lineage: { Organization: [org as EventId<"Organization">] },
 	})
 Command.make("ReadsTyped", {
 	description: "Reads an organization's posts.",

@@ -5,7 +5,7 @@
  * tag. Every command file's commands go into the one model's `commands` list
  * that the entry point makes (`../library-loans.ts`).
  */
-import type { EventIdBrand } from "../../src/GraphNode.js"
+import type { EventId } from "../../src/GraphNode.js"
 import * as Model from "../../src/Model.js"
 import { libraryRegistry } from "./registry.js"
 
@@ -20,7 +20,7 @@ export const OpenLoans = Query.make("OpenLoans", {
 	params: { book: Id("BookAdded") },
 	sources: ({ book }) => Filter.tag("BookLoaned", "BookReturned").tracesTo(book, { anyRole: "BookAdded" }),
 	fold: (f) =>
-		f.reduce<ReadonlyArray<EventIdBrand<"BookLoaned">>>([], (open, event) =>
+		f.reduce<ReadonlyArray<EventId<"BookLoaned">>>([], (open, event) =>
 			event.tag === "BookLoaned"
 				? [...open, event.id]
 				: open.filter((loan) => loan !== event.backlinks.loan)

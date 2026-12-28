@@ -11,7 +11,7 @@ import * as QueryRegistry from "../QueryRegistry.js"
 import { libraryRegistry } from "./libraryFixture.js"
 import { stressRegistry } from "./fixtures.js"
 
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 import type { AnswerOf, ParamsOf, QueryName, QueryOf } from "../QueryRegistry.js"
 
 /** `true` only when `A` and `B` are the same type. */
@@ -50,7 +50,7 @@ void openCount
 // Parameters and answer by name.
 const openCountParams: Mutual<
 	ParamsOf<typeof queries, "OpenCount">,
-	{ readonly book: EventIdBrand<"BookAdded"> }
+	{ readonly book: EventId<"BookAdded"> }
 > = true
 const openCountAnswer: Equals<AnswerOf<typeof queries, "OpenCount">, number> = true
 const titlesParams: Mutual<ParamsOf<typeof queries, "Titles">, {}> = true
@@ -63,7 +63,7 @@ void titlesAnswer
 // The single-query form gives the same types (an answer of `never` would
 // pass an assignment check, so these compare exactly).
 const single: Equals<AnswerOf<typeof OpenCount>, number> = true
-const singleParams: Mutual<ParamsOf<typeof OpenCount>, { readonly book: EventIdBrand<"BookAdded"> }> =
+const singleParams: Mutual<ParamsOf<typeof OpenCount>, { readonly book: EventId<"BookAdded"> }> =
 	true
 void single
 void singleParams

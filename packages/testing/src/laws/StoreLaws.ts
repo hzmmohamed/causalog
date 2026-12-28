@@ -52,7 +52,8 @@ import { backlinkTargets, filterMatcher } from "causalog/store/authoring"
 import { backlinkPathEntry } from "causalog/internal"
 import { Memory } from "causalog/memory"
 import { deprecationOf, resolveChain, SyncInbox } from "../internal/coreSource.js"
-import type { FilterExpr, Position, RetentionOptions, SealedEventRegistry, SubscribeFrom } from "causalog/store"
+import type { FilterExpr, Position, RetentionOptions, SubscribeFrom } from "causalog/store"
+import type { Registry } from "causalog"
 import type { MatchableEvent } from "causalog/store/authoring"
 import type { ResolvedEvent } from "../internal/coreSource.js"
 import * as History from "./History.js"
@@ -68,7 +69,7 @@ import * as Orders from "./Orders.js"
  * every time it is built, with its `SyncInbox` (the laws that receive
  * events use it). `R` is what it needs from outside (a SQL client).
  */
-export type StoreLayer<R = never> = (registry: SealedEventRegistry) => Layer.Layer<EventStore | SyncInbox, unknown, R>
+export type StoreLayer<R = never> = (registry: Registry.Any) => Layer.Layer<EventStore | SyncInbox, unknown, R>
 
 /** A law broken: which law, in which order of the plan, and what differed. */
 export class StoreLawViolated extends Data.TaggedError("StoreLawViolated")<{
@@ -108,7 +109,7 @@ export interface ResolvedHistory {
 const NOW = DateTime.makeUnsafe(0)
 
 /** Resolves `plan`'s events: realised as `History.realise` does, each id computed as the stores compute it. */
-export const resolve = (registry: SealedEventRegistry, plan: History.HistoryPlan): ResolvedHistory => {
+export const resolve = (registry: Registry.Any, plan: History.HistoryPlan): ResolvedHistory => {
 	const chains = History.realise(registry, plan)
 	const events: Array<ResolvedEvent> = []
 	for (const { events: indices, chain } of chains) {
@@ -162,7 +163,7 @@ const sortById = (events: ReadonlyArray<StoredEvent>): ReadonlyArray<StoredEvent
 // ============================================================================
 
 /** Every event the store holds, as the laws compare them, sorted by id. */
-const snapshot = (registry: SealedEventRegistry) =>
+const snapshot = (registry: Registry.Any) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
 		const stream = yield* store.query(Model.kit(registry).Filter.tag(...Object.keys(registry.events)), { decode: false })
@@ -182,11 +183,11 @@ const snapshot = (registry: SealedEventRegistry) =>
 type AddNode = (
 	name: string,
 	fn: () => object
-) => DraftEventChain<SealedEventRegistry>
+) => DraftEventChain<Registry.Any>
 
 /** The events `indices`, in that order, as one chain whose backlinks are ids given as is. */
-const chainOf = (registry: SealedEventRegistry, history: ResolvedHistory, indices: ReadonlyArray<number>) => {
-	let chain: DraftEventChain<SealedEventRegistry> = DraftEventChain.make(registry)
+const chainOf = (registry: Registry.Any, history: ResolvedHistory, indices: ReadonlyArray<number>) => {
+	let chain: DraftEventChain<Registry.Any> = DraftEventChain.make(registry)
 	for (const i of indices) {
 		const event = history.events[i]
 		const add = chain.add as unknown as AddNode
@@ -201,7 +202,7 @@ const chainOf = (registry: SealedEventRegistry, history: ResolvedHistory, indice
 }
 
 /** Appends one chain; the failure, if any, is returned rather than raised. */
-const tryAppend = (chain: DraftEventChain<SealedEventRegistry>) =>
+const tryAppend = (chain: DraftEventChain<Registry.Any>) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
 		return yield* Effect.result(store.append(chain))
@@ -209,7 +210,7 @@ const tryAppend = (chain: DraftEventChain<SealedEventRegistry>) =>
 
 /** Runs `body` on a fresh store built from `layer`. */
 const onFreshStore = <A, E, R>(
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	layer: StoreLayer<R>,
 	body: Effect.Effect<A, E, EventStore | SyncInbox>
 ): Effect.Effect<A, E, R> =>
@@ -261,7 +262,7 @@ const describeFailure = (error: unknown): string =>
  * events afterwards.
  */
 export const idempotence = <R>(
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	layer: StoreLayer<R>,
 	plan: History.HistoryPlan
 ): Effect.Effect<void, StoreLawViolated, R> => {
@@ -302,7 +303,7 @@ export const idempotence = <R>(
  * ancestor closures. Returns what it covered.
  */
 export const order = <R>(
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	layer: StoreLayer<R>,
 	plan: History.HistoryPlan,
 	options: Orders.ChooseOptions = {}
@@ -389,7 +390,7 @@ export const nonExtensions = (plan: History.HistoryPlan, n: number, seed: number
  * Returns how many orders it tried.
  */
 export const missingParent = <R>(
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	layer: StoreLayer<R>,
 	plan: History.HistoryPlan,
 	options: MissingParentOptions = {}
@@ -496,13 +497,13 @@ const prng = (seed: number) => {
 }
 type Rng = ReturnType<typeof prng>
 
-type Expr = FilterExpr<SealedEventRegistry, string>
+type Expr = FilterExpr<Registry.Any, string>
 
 /**
  * The plan's events as `filterMatcher` sees them, one per id: encoded payload,
  * ancestor closure and `backlink_paths` built as the stores build them.
  */
-export const matchables = (registry: SealedEventRegistry, history: ResolvedHistory): ReadonlyArray<MatchableEvent> => {
+export const matchables = (registry: Registry.Any, history: ResolvedHistory): ReadonlyArray<MatchableEvent> => {
 	const paths: Array<Record<string, unknown>> = []
 	const byId = new Map<string, MatchableEvent>()
 	history.plan.events.forEach((planned, i) => {
@@ -538,7 +539,7 @@ interface Route {
 }
 
 /** Backlink paths from `tag`, up to `depth` steps; `cyclic` when some path meets a tag twice. */
-const routesFrom = (registry: SealedEventRegistry, tag: string, depth = 4) => {
+const routesFrom = (registry: Registry.Any, tag: string, depth = 4) => {
 	const routes: Array<Route> = []
 	let cyclic = false
 	const walk = (current: string, via: ReadonlyArray<string>, onPath: ReadonlySet<string>) => {
@@ -567,7 +568,7 @@ const SAFE_FIELD = /^[A-Za-z_][A-Za-z0-9_]*$/
  * event of the tag has (path-free when one path reaches it, else `via` or
  * `anyRole`).
  */
-const randomLeaf = (registry: SealedEventRegistry, rng: Rng, events: ReadonlyArray<MatchableEvent>): Expr => {
+const randomLeaf = (registry: Registry.Any, rng: Rng, events: ReadonlyArray<MatchableEvent>): Expr => {
 	const declared = Object.keys(registry.events).filter((t) => Option.isNone(deprecationOf(registry, t)))
 	const held = [...new Set(events.map((e) => e.tag))]
 	const tag = held.length > 0 && rng.chance(0.85) ? rng.pick(held) : rng.pick(declared)
@@ -626,7 +627,7 @@ const randomLeaf = (registry: SealedEventRegistry, rng: Rng, events: ReadonlyArr
 	return makeLineageEventFilter(registry, tag, options as never) as Expr
 }
 
-const randomExpr = (registry: SealedEventRegistry, rng: Rng, events: ReadonlyArray<MatchableEvent>, depth: number): Expr => {
+const randomExpr = (registry: Registry.Any, rng: Rng, events: ReadonlyArray<MatchableEvent>, depth: number): Expr => {
 	if (depth <= 0 || rng.chance(0.4)) return randomLeaf(registry, rng, events)
 	const parts = Array.from({ length: 2 + rng.int(2) }, () => randomExpr(registry, rng, events, depth - 1))
 	return (rng.chance(0.6) ? Model.kit(registry).Filter.or(...parts) : Model.kit(registry).Filter.and(...parts)) as Expr
@@ -703,7 +704,7 @@ export interface FilterCoverage {
 
 /** Identities of `or`/`and` over `a`, `b`, `c` (filters of `registry`): each pair of sides must read the same. */
 const identities = (
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	a: Expr,
 	b: Expr,
 	c: Expr
@@ -733,7 +734,7 @@ const identities = (
  *   the same history.
  */
 export const filters = <R>(
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	layer: StoreLayer<R>,
 	plan: History.HistoryPlan,
 	check: FilterCheck,
@@ -796,7 +797,7 @@ export const filters = <R>(
 						const read = events.filter((e) => matches(e)).map((e) => e.id).sort()
 						return { read, count: read.length, subscribed: until === undefined ? [] : read }
 					})
-				: (yield* answers(((r: SealedEventRegistry) => Memory.layer(r)) as StoreLayer<never>)).map(([a]) => a)
+				: (yield* answers(((r: Registry.Any) => Memory.layer(r)) as StoreLayer<never>)).map(([a]) => a)
 		for (const [k, { sides: [expr] }] of exprs.entries()) {
 			const [mine] = got[k]
 			if (want[k].read.length > 0) nonEmpty++
@@ -830,7 +831,7 @@ export interface ConvergenceOptions {
  * the plan's ids and ancestor closures.
  */
 export const convergence = <R>(
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	layer: StoreLayer<R>,
 	plan: History.HistoryPlan,
 	options: ConvergenceOptions = {}
@@ -948,7 +949,7 @@ interface Resume {
  * `seed` (backlog and tail). Returns what it covered.
  */
 export const positions = <R>(
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	layer: StoreLayer<R>,
 	plan: History.HistoryPlan,
 	options: PositionsOptions = {}
@@ -1095,14 +1096,14 @@ export interface EvolutionCoverage {
 }
 
 /** Whether any tag of `registry` other than `tag` backlinks to `tag`. */
-const isTargeted = (registry: SealedEventRegistry, tag: string): boolean =>
+const isTargeted = (registry: Registry.Any, tag: string): boolean =>
 	Object.entries(registry.events).some(
 		([name, definition]) =>
 			name !== tag && Object.values(definition.backlinks).some((backlink) => backlinkTargets(backlink).includes(tag))
 	)
 
 /** `registry` without `tag`: a build that has not learned it. */
-const withoutTag = (registry: SealedEventRegistry, tag: string): SealedEventRegistry => ({
+const withoutTag = (registry: Registry.Any, tag: string): Registry.Any => ({
 	...registry,
 	events: Object.fromEntries(Object.entries(registry.events).filter(([name]) => name !== tag)),
 })
@@ -1135,8 +1136,8 @@ const backlinkIds = (value: unknown): ReadonlyArray<string> =>
  * decodes every other event. Returns what it covered.
  */
 export const evolution = <R>(
-	before: SealedEventRegistry,
-	after: SealedEventRegistry,
+	before: Registry.Any,
+	after: Registry.Any,
 	layer: StoreLayer<R>,
 	plan: History.HistoryPlan
 ): Effect.Effect<EvolutionCoverage, StoreLawViolated, R> => {
@@ -1289,7 +1290,7 @@ export const evolution = <R>(
  * retention options the law gives it, and `Prunable`.
  */
 export type PruningStoreLayer<R = never> = (
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	options: RetentionOptions
 ) => Layer.Layer<EventStore | Prunable | SyncInbox, unknown, R>
 
@@ -1328,7 +1329,7 @@ export interface PruningCoverage {
  * nothing, so the law needs nothing of it.
  */
 export const pruning = <R>(
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	layer: PruningStoreLayer<R>,
 	plan: History.HistoryPlan,
 	options: PruningOptions
@@ -1353,7 +1354,7 @@ export const pruning = <R>(
 		Effect.mapError((e) => violation(`the check failed: ${describeFailure(e)}`))
 	)
 
-	const layerOf = (r: SealedEventRegistry) => layer(r, { negatingTags: options.negatingTags })
+	const layerOf = (r: Registry.Any) => layer(r, { negatingTags: options.negatingTags })
 	return Effect.gen(function* () {
 		const inbox = yield* SyncInbox
 		const prunable = yield* Prunable

@@ -480,7 +480,7 @@ command needs; requirements never see it.
 ```typescript
 import { Actor } from "causalog"
 
-const AppActor = Actor.Service<{ readonly accountId: EventIdBrand<"UserAccountCreated"> }>()
+const AppActor = Actor.Service<{ readonly accountId: EventId<"UserAccountCreated"> }>()
 
 // The host, per request:
 command.execute(input).pipe(Effect.provideService(AppActor, { accountId }))

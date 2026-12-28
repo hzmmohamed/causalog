@@ -13,7 +13,7 @@ import { Memory } from "../memory.js"
 import { makeLineageEventFilter } from "../LineageEventFilter.js"
 import { stressRegistry } from "./fixtures.js"
 
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 
 const { Command } = Model.kit(stressRegistry)
 
@@ -32,7 +32,7 @@ describe("A model's commands (T35, AE07)", () => {
 		const model = Model.make("Orgs", { events: stressRegistry, commands: [command], queries: [] })
 		expect(model.commands.OpenOrg).toBe(command)
 		expect(Object.keys(model.commands)).toEqual(["OpenOrg"])
-		expect(model.registry).toBe(stressRegistry)
+		expect(model.events).toBe(stressRegistry)
 		expect(Object.isFrozen(model.commands)).toBe(true)
 	})
 
@@ -85,7 +85,7 @@ describe("A requirement of another registry (R04)", () => {
 		params: { issue: S.String },
 		sources: ({ issue }) =>
 			makeLineageEventFilter(assets, "DeviceReturned", {
-				lineage: { DeviceIssued: [issue as EventIdBrand<"DeviceIssued">] },
+				lineage: { DeviceIssued: [issue as EventId<"DeviceIssued">] },
 			}),
 		fold: (f) => f.reduce(0, (count) => count + 1),
 	})
@@ -116,7 +116,7 @@ describe("A requirement of another registry (R04)", () => {
 			chain.add("return", {
 				tag: "DeviceReturned",
 				payload: {},
-				backlinks: { issue: input.issue as EventIdBrand<"DeviceIssued"> },
+				backlinks: { issue: input.issue as EventId<"DeviceIssued"> },
 			}),
 	})
 
@@ -131,7 +131,7 @@ describe("A requirement of another registry (R04)", () => {
 			chain.add("scan", {
 				tag: "PackageScanned",
 				payload: { at: input.at },
-				backlinks: { deviceIssue: input.deviceIssue as EventIdBrand<"DeviceIssued"> },
+				backlinks: { deviceIssue: input.deviceIssue as EventId<"DeviceIssued"> },
 			}),
 	})
 

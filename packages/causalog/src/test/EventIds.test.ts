@@ -43,63 +43,53 @@ const thrownBy = (f: () => unknown): unknown => {
 /** An `InputInvalid`'s fields, read from an unknown value. */
 const invalid = (value: unknown) => value as Causalog.InputInvalid
 
-it.effect.fails("#532: Id(tag).parse checks an id's form and fails as InputInvalid, reading no store", () =>
+it.effect("#532: Id(tag).parse checks an id's form and fails as InputInvalid, reading no store", () =>
 	Effect.gen(function* () {
 		const { book, member } = yield* seedLibrary
 		const { Id } = Model.kit(libraryRegistry)
 
 		// Each parse runs outside any layer, so it reads no store.
-		// @ts-expect-error #532: not built yet
 		const parsedBook = Effect.runSyncExit(Id("BookAdded").parse(book))
 		expect(successOf(parsedBook)).toBe(book)
 
 		// The form is checked, not the tag: Id.existing checks the store.
-		// @ts-expect-error #532: not built yet
 		const memberAsBook = Effect.runSyncExit(Id("BookAdded").parse(member))
 		expect(successOf(memberAsBook)).toBe(member)
 
-		// @ts-expect-error #532: not built yet
 		const notAnId = failureOf(Effect.runSyncExit(Id("BookAdded").parse("not-an-id")))
 		expect(invalid(notAnId)._tag).toBe("InputInvalid")
 		expect(invalid(notAnId).path).toEqual([])
 		expect(invalid(notAnId).message).toContain("BookAdded")
 
-		// @ts-expect-error #532: not built yet
 		const aNumber = failureOf(Effect.runSyncExit(Id("BookAdded").parse(42)))
 		expect(invalid(aNumber)._tag).toBe("InputInvalid")
 		expect(invalid(aNumber).path).toEqual([])
 		expect(invalid(aNumber).message).toContain("BookAdded")
 
 		// Second set: another tag.
-		// @ts-expect-error #532: not built yet
 		const parsedMember = Effect.runSyncExit(Id("MemberRegistered").parse(member))
 		expect(successOf(parsedMember)).toBe(member)
 
-		// @ts-expect-error #532: not built yet
 		const nope = failureOf(Effect.runSyncExit(Id("MemberRegistered").parse("bnope!")))
 		expect(invalid(nope)._tag).toBe("InputInvalid")
 		expect(invalid(nope).message).toContain("MemberRegistered")
 	}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 )
 
-it.effect.fails("#532: Id(tag).parseSync returns the id or throws InputInvalid", () =>
+it.effect("#532: Id(tag).parseSync returns the id or throws InputInvalid", () =>
 	Effect.gen(function* () {
 		const { book, member } = yield* seedLibrary
 		const { Id } = Model.kit(libraryRegistry)
 
-		// @ts-expect-error #532: not built yet
 		expect(Id("BookAdded").parseSync(book)).toBe(book)
 
-		// @ts-expect-error #532: not built yet
 		const notAnId = thrownBy(() => Id("BookAdded").parseSync("not-an-id"))
 		expect(invalid(notAnId)._tag).toBe("InputInvalid")
 		expect(invalid(notAnId).message).toContain("BookAdded")
 
 		// Second set: another tag.
-		// @ts-expect-error #532: not built yet
 		expect(Id("MemberRegistered").parseSync(member)).toBe(member)
 
-		// @ts-expect-error #532: not built yet
 		const aNumber = thrownBy(() => Id("MemberRegistered").parseSync(42))
 		expect(invalid(aNumber)._tag).toBe("InputInvalid")
 		expect(invalid(aNumber).message).toContain("MemberRegistered")

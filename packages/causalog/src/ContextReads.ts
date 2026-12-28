@@ -21,7 +21,7 @@ import { Array as Arr, DateTime, Effect, Option, Ref, Stream } from "effect"
 import { canonicalStringify } from "./EventHash.js"
 import { lineageConditions } from "./FilterLeaves.js"
 
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 import type { AdvisoryRead, CaptureOptions, ReadContext } from "./ReadContext.js"
 import type { ReadFailure } from "./StoreErrors.js"
 import type { FilterExpr, LineageIds, OccurredAtWindow } from "./LineageEventFilter.js"
@@ -215,7 +215,7 @@ export const memoizeContextStream = <A>(
 	)
 
 /** A captured context whose streams are keyed as declared, each read deduplicated and memoized. */
-export interface ContextReads<Reg extends SealedEventRegistry> {
+export interface ContextReads<Reg extends AnyRegistry> {
 	/** The store's context over the distinct reads: what `append` checks conflicts against. */
 	readonly context: ReadContext<Reg, Record<string, FilterExpr<Reg>>>
 	/** One stream per declared key; keys that read the same events share one memo. */
@@ -236,7 +236,7 @@ export interface ReadContextOptions {
  * Captures `filters` through `capture` (a store's `captureContext`), reading
  * each distinct filter once and each read at most once, within the row budget.
  */
-export const readContext = <Reg extends SealedEventRegistry>(
+export const readContext = <Reg extends AnyRegistry>(
 	capture: (
 		filters: Record<string, FilterExpr<Reg>>,
 		options: CaptureOptions<Record<string, FilterExpr<Reg>>>

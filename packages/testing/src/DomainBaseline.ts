@@ -7,7 +7,7 @@
  */
 import { DomainLint, DomainMap } from "causalog"
 
-import type { SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
 
 /** The environment variable that makes {@link expectDomainMap} write the baseline instead of checking it. */
 export const UPDATE_DOMAIN_BASELINE_ENV = "GES_UPDATE_DOMAIN_BASELINE"
@@ -29,7 +29,7 @@ export interface ExpectDomainMapOptions extends DomainMap.DomainMapOptions {
  *     await expectDomainMap(registry, { baselinePath: "src/domains.baseline" })
  */
 export const expectDomainMap = async (
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	options: ExpectDomainMapOptions
 ): Promise<DomainMap.DomainMap> => {
 	const fs = await import("node:fs/promises")

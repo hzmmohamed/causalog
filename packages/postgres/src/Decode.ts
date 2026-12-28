@@ -4,7 +4,8 @@ import * as Schema from "effect/Schema"
 import { UndecodableEvent } from "causalog/store"
 import { EventIdSchema, EventTagSchema } from "causalog/store/authoring"
 import type { StoredEvent } from "causalog"
-import type { OnUndecodable, Position, SealedEventRegistry } from "causalog/store"
+import type { OnUndecodable, Position } from "causalog/store"
+import type { Registry } from "causalog"
 import { buildStoredEvent, decodeStoredPayload, reportUndecodable } from "causalog/internal"
 import type { RawEventRecord } from "causalog/internal"
 
@@ -62,7 +63,7 @@ export const decodeReplicateRow = Schema.decodeUnknownSync(ReplicateRowSql)
  * ({@link reportUndecodable}).
  */
 export const decodeOrReport = <
-	Reg extends SealedEventRegistry,
+	Reg extends Registry.Any,
 	Tag extends keyof Reg["events"] & string = keyof Reg["events"] & string,
 >(
 	registry: Reg,
@@ -94,7 +95,7 @@ export const rawOfRow = (row: typeof EntrySql.Type, positionOf: (seq: number) =>
  * store). Pure apart from the node-creation metric.
  */
 export const decodeStoredEvent = <
-	Reg extends SealedEventRegistry,
+	Reg extends Registry.Any,
 	Tag extends keyof Reg["events"] & string = keyof Reg["events"] & string,
 >(
 	registry: Reg,
@@ -130,7 +131,7 @@ export const decodeStoredEvent = <
  * that does not decode is the named defect `StoredPayloadUndecodable`.
  */
 export const toStoredEvent = <
-	Reg extends SealedEventRegistry,
+	Reg extends Registry.Any,
 	Tag extends keyof Reg["events"] & string = keyof Reg["events"] & string,
 >(
 	registry: Reg,

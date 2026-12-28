@@ -30,7 +30,7 @@ import {
 import { makeLineageEventFilter } from "../LineageEventFilter.js"
 import { MemoryTestLayer, stressRegistry } from "./fixtures.js"
 
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 
 // Use the stressRegistry from fixtures which has proper versioned events
 const { Command, Filter, Id } = Model.kit(stressRegistry)
@@ -285,7 +285,7 @@ describe("The command pipeline - execution (T34)", () => {
 
 	const postsOf = (org: string) =>
 		makeLineageEventFilter(stressRegistry, "Post", {
-			lineage: { Organization: [org as EventIdBrand<"Organization">] },
+			lineage: { Organization: [org as EventId<"Organization">] },
 		})
 
 	/** A requirement whose outcome is `outcome`, after `yields` turns of the scheduler. */
@@ -605,7 +605,7 @@ describe("The command pipeline - execution (T34)", () => {
 			handle: (input, chain) =>
 				Effect.gen(function* () {
 					runs.count += 1
-					const org = input.org as EventIdBrand<"Organization">
+					const org = input.org as EventId<"Organization">
 					if (runs.count <= injections) {
 						const store = yield* EventStore
 						yield* Effect.orDie(

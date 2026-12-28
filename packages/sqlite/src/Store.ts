@@ -10,7 +10,7 @@ import type { StoreInstance } from "causalog/internal"
 import { storageFailureOf } from "causalog/store/authoring"
 import { EventStore, type StorageFailure } from "causalog"
 import { StoreLayoutTooNew } from "causalog/store"
-import type { SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
 import { makeSqliteFilterCompiler } from "./FilterSql.js"
 import type { Context } from "effect"
 import type { SqliteStoreOptions } from "./Options.js"
@@ -27,7 +27,7 @@ import { makeSubscribe } from "./Subscribe.js"
 import { makeCaptureContext } from "./CaptureContext.js"
 import { makeSqliteReducerSql } from "./ReducerSql.js"
 
-export const make = <Reg extends SealedEventRegistry>(
+export const make = <Reg extends Registry.Any>(
 	eventRegistry: Reg,
 	options?: SqliteStoreOptions
 ): Effect.Effect<

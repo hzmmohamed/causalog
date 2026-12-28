@@ -62,7 +62,8 @@ import type { Escape, Migration, SetupOutcome } from "./Setup.js"
 import * as Undecodable from "./Undecodable.js"
 import type { EventNotFound, ReadFailure, StorageFailure } from "causalog"
 import { Combine, Freshness, ReadRange, type Ddl, type LeaseLost } from "@causalog/projection"
-import { EventStoreReader, Sequenced, UndecodableEvent, makeLineageEventFilter, sequencePosition, type SealedEventRegistry } from "causalog/store"
+import { EventStoreReader, Sequenced, UndecodableEvent, makeLineageEventFilter, sequencePosition } from "causalog/store"
+import type { Registry } from "causalog"
 import { Model } from "causalog"
 import { SqlText } from "@causalog/projection/internal"
 import { isTransientError, ownPositions, retryTransient, sequenceOf, sequenceRange } from "causalog/internal"
@@ -103,7 +104,7 @@ export interface RuntimeSpec {
 	readonly name: string
 	readonly description?: string
 	readonly schema: string
-	readonly registry: SealedEventRegistry
+	readonly registry: Registry.Any
 	readonly declaration: ReadonlyArray<DeclarationItem>
 	/** One handler per subscribed tag. */
 	readonly handlers: Readonly<Record<string, HandlerSpec>>

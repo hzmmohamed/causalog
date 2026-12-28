@@ -10,7 +10,7 @@ import { Effect, Schema as S, Stream } from "effect"
 
 import { EventStore, Model, Registry } from "causalog"
 import { DraftEventChain, makeLineageEventFilter } from "causalog/store"
-import type { EventIdBrand } from "causalog"
+import type { EventId } from "causalog"
 import type { FilterExpr } from "causalog/store"
 import { itEffectUnless, itLiveSubscribingUnless } from "./store.js"
 
@@ -61,7 +61,7 @@ const seed = Effect.gen(function* () {
 			),
 			(r) => r.ids.root
 		)
-	const item = (network: EventIdBrand<"Network">, name: string) =>
+	const item = (network: EventId<"Network">, name: string) =>
 		store.append(
 			DraftEventChain.make(multiRegistry).add({
 				tag: "Item",
@@ -73,7 +73,7 @@ const seed = Effect.gen(function* () {
 		store.append(
 			DraftEventChain.make(multiRegistry).add({ tag: "Note", payload: { name }, backlinks: {} })
 		)
-	const shift = (courier: EventIdBrand<"Account">, actor: EventIdBrand<"Account">, name: string) =>
+	const shift = (courier: EventId<"Account">, actor: EventId<"Account">, name: string) =>
 		store.append(
 			DraftEventChain.make(multiRegistry).add({
 				tag: "Shift",
@@ -181,7 +181,7 @@ export const describeMultiFilterContract = (subject: ConformanceStore) =>
 			() =>
 				Effect.gen(function* () {
 					const { dispatcher, courier } = yield* seed
-					const shiftsOf = (account: EventIdBrand<"Account">) =>
+					const shiftsOf = (account: EventId<"Account">) =>
 						makeLineageEventFilter(multiRegistry, "Shift", {
 							lineage: { Account: { ids: [account], anyRole: true } },
 						})

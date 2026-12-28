@@ -4,7 +4,8 @@ import { Cache, Context, Duration, Effect, Exit, Result, Metric, Option, Request
 import * as Schema from "effect/Schema"
 import { EventNotFound } from "causalog"
 import type { StoredEvent } from "causalog"
-import type { Position, SealedEventRegistry } from "causalog/store"
+import type { Position } from "causalog/store"
+import type { Registry } from "causalog"
 import * as SqlClient from "effect/sql/SqlClient"
 import * as SqlResolver from "effect/sql/SqlResolver"
 import type * as SqlError from "effect/sql/SqlError"
@@ -31,7 +32,7 @@ const EVENT_CACHE_TIME_TO_LIVE = Duration.minutes(5)
  * or in another transaction. Rows are decoded per entry: an id not stored fails
  * as `EventNotFound`, a row that does not decode dies for that entry only.
  */
-const makeCachedLookup = <Reg extends SealedEventRegistry>(
+const makeCachedLookup = <Reg extends Registry.Any>(
 	registry: Reg,
 	sql: PgClient.PgClient,
 	table: string,
@@ -55,7 +56,7 @@ const makeCachedLookup = <Reg extends SealedEventRegistry>(
 		/** A miss: counted, then read with the misses requested alongside it (in the caller's transaction, if any). */
 		const lookup = (
 			id: string
-		): Effect.Effect<StoredEvent<SealedEventRegistry, string>, SqlError.SqlError | EventNotFound> =>
+		): Effect.Effect<StoredEvent<Registry.Any, string>, SqlError.SqlError | EventNotFound> =>
 			Metric.update(cacheMissesTotal, 1).pipe(
 				Effect.andThen(SqlResolver.request(id, resolver)),
 				Effect.catchTags({
@@ -104,7 +105,7 @@ const makeCachedLookup = <Reg extends SealedEventRegistry>(
 		const get = (
 			id: string
 		): Effect.Effect<
-			readonly [StoredEvent<SealedEventRegistry, string>, hit: boolean],
+			readonly [StoredEvent<Registry.Any, string>, hit: boolean],
 			SqlError.SqlError | EventNotFound
 		> =>
 			Effect.flatMap(
@@ -139,7 +140,7 @@ export interface ParentMeta {
 const PARENT_META_CACHE_CAPACITY = 50_000
 
 /** The store's two caches, built in this order. */
-export const makeCaches = <Reg extends SealedEventRegistry>(
+export const makeCaches = <Reg extends Registry.Any>(
 	config: PgStoreConfig<Reg>,
 	deps: { readonly eventPosition: (seq: number) => Position }
 ) =>
@@ -177,4 +178,4 @@ export const makeCaches = <Reg extends SealedEventRegistry>(
 	})
 
 /** A store's {@link makeCaches}. */
-export type Caches = Effect.Success<ReturnType<typeof makeCaches<SealedEventRegistry>>>
+export type Caches = Effect.Success<ReturnType<typeof makeCaches<Registry.Any>>>

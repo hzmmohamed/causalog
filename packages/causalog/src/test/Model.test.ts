@@ -93,7 +93,7 @@ describe("Model.make (MD01)", () => {
 		})
 		expect(model._tag).toBe("Model")
 		expect(model.name).toBe("Company")
-		expect(model.registry).toBe(company)
+		expect(model.events).toBe(company)
 		expect(model.commands).toEqual({ RegisterDevice })
 		expect(model.queries).toEqual([DeviceHolder, ScanTags])
 		expect(model.rules).toEqual(rules)

@@ -8,7 +8,8 @@ import * as Arr from "effect/Array"
 import { type ReadFailure } from "causalog"
 import { sequencePosition } from "causalog/store"
 import type { StoredEvent } from "causalog"
-import type { FilterExpr, Position, SealedEventRegistry } from "causalog/store"
+import type { FilterExpr, Position } from "causalog/store"
+import type { Registry } from "causalog"
 import type { CaptureOptions, ReadContext } from "causalog/store/authoring"
 import { ownPositions, seqPositionFor } from "causalog/internal"
 import { decodeEntry, decodeOrReport } from "./Decode.js"
@@ -18,7 +19,7 @@ import type { Reads } from "./Read.js"
 import { storageError } from "./SqlErrors.js"
 import type { PostgresFilterCompiler } from "./FilterSql.js"
 
-export const makeCaptureContext = <Reg extends SealedEventRegistry>(
+export const makeCaptureContext = <Reg extends Registry.Any>(
 	config: PgStoreConfig<Reg>,
 	deps: {
 		readonly instanceId: string
@@ -143,7 +144,7 @@ export const makeCaptureContext = <Reg extends SealedEventRegistry>(
 					// Postgres: the row's membership, exactly as each member's
 					// unbatched read would select it.
 					const conditions = members.map(([, f]) =>
-						compileFilter(f as FilterExpr<SealedEventRegistry, string>, { to: maxSeq })
+						compileFilter(f as FilterExpr<Registry.Any, string>, { to: maxSeq })
 					)
 					const memberFlags = conditions
 						.slice(1)

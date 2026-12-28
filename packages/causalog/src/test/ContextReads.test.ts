@@ -17,9 +17,9 @@ import { Memory } from "../memory.js"
 import { makeLineageEventFilter } from "../LineageEventFilter.js"
 import { MemoryTestLayer, stressRegistry } from "./fixtures.js"
 
-import type { SealedEventRegistry } from "../EventRegistry.js"
+import type { AnyRegistry } from "../EventRegistry.js"
 import type { CaptureOptions, ReadContext } from "../ReadContext.js"
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 import type { FilterExpr, LineageEventFilter } from "../LineageEventFilter.js"
 
 type Reg = typeof stressRegistry
@@ -43,7 +43,7 @@ const countingStore = (captured: Captured) =>
 		const store = yield* EventStore
 		const counted: typeof store = {
 			...store,
-			captureContext: <const F extends Record<string, FilterExpr<SealedEventRegistry>>>(filters: F) =>
+			captureContext: <const F extends Record<string, FilterExpr<AnyRegistry>>>(filters: F) =>
 				Effect.map(store.captureContext(filters), (context) => {
 					captured.filters += Object.keys(filters).length
 					return {
@@ -98,12 +98,12 @@ const seedPosts = (posts: number) =>
 		return byName.org
 	})
 
-const posts = (org: EventIdBrand<"Organization">) =>
+const posts = (org: EventId<"Organization">) =>
 	makeLineageEventFilter(stressRegistry, "Post", { lineage: { Organization: [org] } })
 
 describe("contextReadKey", () => {
-	const org = "org-1" as EventIdBrand<"Organization">
-	const other = "org-2" as EventIdBrand<"Organization">
+	const org = "org-1" as EventId<"Organization">
+	const other = "org-2" as EventId<"Organization">
 	const key = (filter: Parameters<typeof contextReadKey>[0]) => contextReadKey(filter)
 	const base = {
 		_tag: "LineageEventFilter" as const,
@@ -154,7 +154,7 @@ describe("contextReadKey", () => {
 })
 
 describe("dedupeContextFilters", () => {
-	const org = "org-1" as EventIdBrand<"Organization">
+	const org = "org-1" as EventId<"Organization">
 
 	it("reads equal filters once, under the first key, and maps every key to it", () => {
 		const { distinct, readOf } = dedupeContextFilters<AnyFilter>({
@@ -351,7 +351,7 @@ const { Command, Query } = Model.kit(stressRegistry)
 const OrgPosts = Query.make("OrgPosts", {
 	description: "How many posts an organization has.",
 	params: { org: S.String },
-	sources: ({ org }) => posts(org as EventIdBrand<"Organization">),
+	sources: ({ org }) => posts(org as EventId<"Organization">),
 	fold: (f) => f.reduce(0, (count) => count + 1),
 })
 
@@ -380,7 +380,7 @@ describe("A command's context reads", () => {
 					offline: true,
 					input: { org: S.String },
 					requires: (input) => [first.for({ org: input.org }), second.for({ org: input.org })],
-					reads: (input) => ({ posts: posts(input.org as EventIdBrand<"Organization">) }),
+					reads: (input) => ({ posts: posts(input.org as EventId<"Organization">) }),
 					emits: ["Video"],
 					handle: (input, chain, { reads }) =>
 						Effect.map(Stream.runCollect(reads.posts), (rows) => {
@@ -388,7 +388,7 @@ describe("A command's context reads", () => {
 							return chain.add({
 								tag: "Video",
 								payload: { url: "v" },
-								backlinks: { org: input.org as EventIdBrand<"Organization"> },
+								backlinks: { org: input.org as EventId<"Organization"> },
 							})
 						}),
 				})
@@ -432,9 +432,9 @@ describe("#241: a context read through the traces-to-any leaf", () => {
 				const depotB = yield* depot("B")
 				const depotC = yield* depot("C")
 				const cases = Filter.tag(depotRegistry, "Case")
-				const anyOf = (ids: ReadonlyArray<EventIdBrand<"Depot">>) => cases.tracesToAny(ids, { via: "depot" })
+				const anyOf = (ids: ReadonlyArray<EventId<"Depot">>) => cases.tracesToAny(ids, { via: "depot" })
 				/** Captures the cases under any of `read`, lets a case land under `concurrent`, then appends against the capture. */
-				const appendAfter = (read: ReadonlyArray<EventIdBrand<"Depot">>, concurrent: EventIdBrand<"Depot">) =>
+				const appendAfter = (read: ReadonlyArray<EventId<"Depot">>, concurrent: EventId<"Depot">) =>
 					Effect.gen(function* () {
 						const context = yield* store.captureContext({ cases: anyOf(read) })
 						const label = `${read.join(",")} then ${concurrent}`

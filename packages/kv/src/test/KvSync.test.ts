@@ -9,7 +9,7 @@ import { Context, DateTime, Effect, Exit, Layer, Option, Schema as S } from "eff
 
 import { EventStore, Registry } from "causalog"
 import { DraftEventChain, makeLineageEventFilter } from "causalog/store"
-import type { EventIdBrand } from "causalog"
+import type { EventId } from "causalog"
 // The sync ports' keys and the stream state store are in no published entry yet (DR-15; they move with the
 // sync package, PR132): read from the core's sources, as the SQLite tests do.
 import { layerKv, StreamStateStore } from "../../../sync/src/device/StreamState.js"
@@ -47,7 +47,7 @@ const appendPart = (thing: string, name: string) =>
 					backlinks: { thing: ctx.input("thing", "Thing") },
 					occurredAt: at("2026-01-05T00:00:00Z"),
 				}))
-				.provide({ thing: thing as EventIdBrand<"Thing"> })
+				.provide({ thing: thing as EventId<"Thing"> })
 		)
 	).pipe(Effect.map((result) => String(result.ids.part)))
 

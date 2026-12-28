@@ -12,7 +12,7 @@ import { DateTime, Effect, Result, Scheduler, Schema as S, Stream } from "effect
 import { EventStore, Registry } from "causalog"
 import { DraftEventChain, makeLineageEventFilter } from "causalog/store"
 import { hashEvent } from "causalog/store/authoring"
-import type { EventIdBrand } from "causalog"
+import type { EventId } from "causalog"
 import { BOOK, libraryRegistry, MARY, seedLibrary } from "../libraryRegistry.js"
 import { itEffectUnless } from "./store.js"
 
@@ -72,7 +72,7 @@ export const describeAppendContract = (subject: ConformanceStore) =>
 						payload: { title: "Never stored", isbn: "0" },
 						occurredAt: at(T0),
 						backlinks: {},
-					}) as EventIdBrand<"BookAdded">
+					}) as EventId<"BookAdded">
 					const result = yield* store
 						.append(
 							DraftEventChain.make(libraryRegistry).add("loan", {

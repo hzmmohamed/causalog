@@ -7,7 +7,7 @@ import * as Arr from "effect/Array"
 import * as Schema from "effect/Schema"
 import { EventNotFound, type ReadFailure } from "causalog"
 import { backlinkMigrationsOf } from "causalog/store/authoring"
-import type { SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
 import { makeBacklinkMigrator, presentBacklinks } from "causalog/internal"
 import type { PathAgreementReader } from "causalog/internal"
 import * as SqlResolver from "effect/sql/SqlResolver"
@@ -27,7 +27,7 @@ const MigratedRow = Schema.Struct({
 	target_id: Schema.NullOr(Schema.String),
 })
 
-export const makeBacklinks = <Reg extends SealedEventRegistry>(
+export const makeBacklinks = <Reg extends Registry.Any>(
 	config: PgStoreConfig<Reg>,
 	deps: { readonly getCached: Caches["getCached"] }
 ) =>
@@ -169,10 +169,10 @@ export const makeBacklinks = <Reg extends SealedEventRegistry>(
 	})
 
 /** A store's {@link makeBacklinks}. */
-export type Backlinks<Reg extends SealedEventRegistry> = Effect.Success<ReturnType<typeof makeBacklinks<Reg>>>
+export type Backlinks<Reg extends Registry.Any> = Effect.Success<ReturnType<typeof makeBacklinks<Reg>>>
 
 /** The backlink-migration backfill, run (or forked) as the store starts. */
-export const runBacklinkBackfill = <Reg extends SealedEventRegistry>(
+export const runBacklinkBackfill = <Reg extends Registry.Any>(
 	config: PgStoreConfig<Reg>,
 	deps: {
 		readonly schemaMetaTable: string

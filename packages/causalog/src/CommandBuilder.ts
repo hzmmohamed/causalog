@@ -31,7 +31,7 @@ import type {
 } from "./CommandRegistry.js"
 import type { ChainResolutionFailure } from "./ChainResolution.js"
 import type * as Requirement from "./Requirement.js"
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 import type { AdvisoryRead, ReadContext } from "./ReadContext.js"
 import type { AppendResult, EventStoreReaderShape } from "./EventStore.js"
 import type {
@@ -182,7 +182,7 @@ export class ActorBacklinkMismatched extends S.TaggedError<ActorBacklinkMismatch
  * produced for a command that declares `reply`; `undefined` otherwise.
  */
 export interface CommandSuccess<
-	EReg extends SealedEventRegistry,
+	EReg extends AnyRegistry,
 	Named extends DraftEventChain.Defined = DraftEventChain.Defined,
 	Reply = unknown,
 > {
@@ -197,7 +197,7 @@ export interface CommandSuccess<
 }
 
 export interface CommandDefinition<
-	EReg extends SealedEventRegistry,
+	EReg extends AnyRegistry,
 	Input extends S.Top = S.Top,
 	Named extends DraftEventChain.Defined = DraftEventChain.Defined,
 	Reply = unknown,
@@ -372,7 +372,7 @@ const positiveInteger = (command: string, option: string, value: number, min: nu
 }
 
 /** A requirement with its input computed and its filters resolved. */
-interface ResolvedRequirement<EReg extends SealedEventRegistry> {
+interface ResolvedRequirement<EReg extends AnyRegistry> {
 	readonly key: string
 	readonly input: unknown
 	readonly rule: {
@@ -388,7 +388,7 @@ interface ResolvedRequirement<EReg extends SealedEventRegistry> {
 }
 
 /** Resolves requirement inputs and rules, in declaration order. */
-const resolveRequirements = <EReg extends SealedEventRegistry>(
+const resolveRequirements = <EReg extends AnyRegistry>(
 	requirements: Record<string, AnyBoundRequirement>,
 	payload: unknown,
 	facts: FactReader<EReg>,
@@ -413,7 +413,7 @@ const resolveRequirements = <EReg extends SealedEventRegistry>(
 	)
 
 /** The reader a requirement's `resolve` gets: events by id and their backlinks (B-14). */
-const makeFactReader = <EReg extends SealedEventRegistry>(
+const makeFactReader = <EReg extends AnyRegistry>(
 	reader: EventStoreReaderShape<EReg>
 ): FactReader<EReg> => {
 	return {
@@ -438,7 +438,7 @@ type ReadSlot =
 	| { readonly _tag: "Query"; readonly key: string }
 	| { readonly _tag: "Requirement"; readonly requirement: number; readonly key: string }
 
-type ContextStream<EReg extends SealedEventRegistry> = Stream.Stream<StoredEvent<EReg>>
+type ContextStream<EReg extends AnyRegistry> = Stream.Stream<StoredEvent<EReg>>
 
 /**
  * Runs a requirement's effect in a context without the `Actor` (DR-29):
@@ -448,7 +448,7 @@ const withoutActor = <A, E>(self: Effect.Effect<A, E>): Effect.Effect<A, E> =>
 	Effect.updateContext(self, (context: Context.Context<never>) => Context.omit(Actor.Host.Any)(context))
 
 /** A chain with every input slot filled: one a handler may return. */
-export type SatisfiedChain<EReg extends SealedEventRegistry> = DraftEventChain<
+export type SatisfiedChain<EReg extends AnyRegistry> = DraftEventChain<
 	EReg,
 	DraftEventChain.Defined,
 	{},
@@ -475,7 +475,7 @@ export type EmitsWithin<C, Emits extends string> = [Exclude<ChainTags<C>, Emits>
  * answers its requirements were checked against (by requirement name), and
  * returning `{ chain, reply }`.
  */
-export type PipelineHandler<EReg extends SealedEventRegistry> = (
+export type PipelineHandler<EReg extends AnyRegistry> = (
 	input: {
 		readonly payload: unknown
 		readonly reads: Readonly<Record<string, Stream.Stream<StoredEvent<EReg>>>>
@@ -489,7 +489,7 @@ export type PipelineHandler<EReg extends SealedEventRegistry> = (
  * chain that assembled it before 0.1 is gone (DR-68), and nothing outside
  * the core builds one.
  */
-export interface CommandSpec<EReg extends SealedEventRegistry> {
+export interface CommandSpec<EReg extends AnyRegistry> {
 	readonly name: string
 	readonly metadata: CommandMetadata
 	/** The input's struct; an `Id.existing` field reads the store as it decodes. */
@@ -514,7 +514,7 @@ export interface CommandSpec<EReg extends SealedEventRegistry> {
  * retry on a conflict when asked). Internal: `Command.make` is the only
  * caller.
  */
-export const buildCommand = <EReg extends SealedEventRegistry>(
+export const buildCommand = <EReg extends AnyRegistry>(
 	eventRegistry: EReg,
 	spec: CommandSpec<EReg>
 ): CommandDefinition<EReg> => {

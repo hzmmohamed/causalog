@@ -14,7 +14,7 @@ import { runConformance } from "@causalog/testing/store"
 import type { CapabilitiesOf } from "@causalog/testing/store"
 import type { RetentionOptions } from "../../../causalog/src/Retention.js"
 import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
-import type { SealedEventRegistry } from "../../../causalog/src/EventRegistry.js"
+import type { AnyRegistry } from "../../../causalog/src/EventRegistry.js"
 import { EventStore } from "../../../causalog/src/EventStore.js"
 import { makeLineageEventFilter } from "../../../causalog/src/LineageEventFilter.js"
 import type { Prunable } from "../../../causalog/src/StoreCapabilities.js"
@@ -41,7 +41,7 @@ const LocalHyperdrive = Layer.succeed(Hyperdrive.Connect, () => {
 const connection = {} as Hyperdrive.Connection
 
 /** The Worker's Layer of `registry`, with the stand-in binding and the runtime's context. */
-const workerLayer = ({ registry, ...options }: WorkerPostgresOptions & { readonly registry: SealedEventRegistry }) =>
+const workerLayer = ({ registry, ...options }: WorkerPostgresOptions & { readonly registry: AnyRegistry }) =>
 	Layer.unwrap(layerPostgres(registry, connection, options)).pipe(
 		Layer.provide(LocalHyperdrive),
 		Layer.provide(RuntimeContext.phantom)
@@ -63,7 +63,7 @@ const deployed = (tableName: string) =>
 /** A fresh Worker store per case, on one table. */
 const workerStore =
 	(tableName: string) =>
-	(registry: SealedEventRegistry, localOnly: RetentionOptions = {}) =>
+	(registry: AnyRegistry, localOnly: RetentionOptions = {}) =>
 		workerLayer({ registry, tableName, ...localOnly }).pipe(Layer.provide(deployed(tableName)))
 
 /** What the Worker's store provides: no outbound queue (`Postgres.layerQueue` is a long-lived host's). */
@@ -92,7 +92,7 @@ describePg("GraphCloudflare.postgres", () => {
 				const options = { registry: stressRegistry, tableName: "worker_never_migrated_events" }
 				// The type refuses them; a cast past the type is still refused at run time.
 				const exit = yield* Effect.exit(
-					Layer.build(workerLayer({ ...options, layout: "migrate" } as unknown as WorkerPostgresOptions & { readonly registry: SealedEventRegistry }))
+					Layer.build(workerLayer({ ...options, layout: "migrate" } as unknown as WorkerPostgresOptions & { readonly registry: AnyRegistry }))
 				)
 				expect(Exit.isFailure(exit) && Option.getOrUndefined(Exit.findErrorOption(exit))).toMatchObject({
 					_tag: "StoreLayoutNotMigrated",

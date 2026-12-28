@@ -34,7 +34,7 @@ import {
 import type { DateTime, Effect, Option } from "effect"
 
 import type { EventChain } from "./EventChain.js"
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 import type { LineageEventFilter } from "./LineageEventFilter.js"
 import type { PendingChainsOptions } from "./PendingChains.js"
 import type { ReplicatedEventRefused } from "./Replication.js"
@@ -692,7 +692,7 @@ export interface ParkedEvent {
  * its GPS trail only by when it happened.
  */
 export interface SelectionSelector {
-	readonly selection: ReadonlyArray<LineageEventFilter<SealedEventRegistry>>
+	readonly selection: ReadonlyArray<LineageEventFilter<AnyRegistry>>
 	/** Epoch millis, inclusive. Omit for no lower bound. */
 	readonly from?: number
 	/** Epoch millis, inclusive. Omit for no upper bound. */

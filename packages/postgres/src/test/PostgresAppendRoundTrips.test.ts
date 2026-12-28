@@ -21,7 +21,7 @@ import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Postgres } from "../index.js"
 import { makeLineageEventFilter } from "../../../causalog/src/LineageEventFilter.js"
 import { decodePosition } from "../../../causalog/src/Position.js"
-import type { EventIdBrand } from "../../../causalog/src/GraphNode.js"
+import type { EventId } from "../../../causalog/src/GraphNode.js"
 import type { Position } from "../../../causalog/src/Position.js"
 import { stressRegistry } from "../../../causalog/src/test/fixtures.js"
 import { describePg, TestSqlLayer } from "./postgresFixtures.js"
@@ -54,7 +54,7 @@ const orgAndProject = DraftEventChain.make(stressRegistry)
 		occurredAt: at(1),
 	}))
 
-const trip = (project: EventIdBrand<"Project">, minute: number) =>
+const trip = (project: EventId<"Project">, minute: number) =>
 	DraftEventChain.make(stressRegistry).add("trip", {
 		tag: "Trip",
 		payload: {},

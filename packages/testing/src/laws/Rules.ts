@@ -53,7 +53,8 @@ import { makeLineageEventFilter } from "causalog/store"
 import { sequenceOf } from "causalog/internal"
 import { eventIdFields, Footprint, paramsFor } from "../internal/coreSource.js"
 import type { StoredEvent } from "causalog"
-import type { FilterExpr, SealedEventRegistry } from "causalog/store"
+import type { FilterExpr } from "causalog/store"
+import type { Registry } from "causalog"
 import type { AnyRule, Kind } from "../internal/coreSource.js"
 import { Data, DateTime, Effect, Schema, Stream } from "effect"
 
@@ -290,7 +291,7 @@ const coneOf = (model: RuleModel, footprints: Footprints, options: CheckOptions)
 // One history
 // ============================================================================
 
-type StoredNode = StoredEvent<SealedEventRegistry>
+type StoredNode = StoredEvent<Registry.Any>
 
 /** A history as the checker reads it: its events in sequence order, as a DAG. */
 interface HistoryView {
@@ -298,7 +299,7 @@ interface HistoryView {
 	readonly dag: Orders.Dag
 }
 
-const readHistory = (registry: SealedEventRegistry) =>
+const readHistory = (registry: Registry.Any) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
 		const nodes = (yield* Effect.forEach(Object.keys(registry.events), (tag) =>
@@ -345,7 +346,7 @@ const instancesOf = (rule: AnyRule, view: HistoryView) =>
 		return yield* Effect.forEach(ids, (id) =>
 			Effect.gen(function* () {
 				const params = paramsFor(rule, id)
-				const sources = rule.over.sources(params) as FilterExpr<SealedEventRegistry>
+				const sources = rule.over.sources(params) as FilterExpr<Registry.Any>
 				const read = Array.from(yield* Effect.orDie(Effect.flatMap(store.query(sources), Stream.runCollect)))
 				const sorted = (read as ReadonlyArray<StoredNode>).slice().sort(byOccurredAtThenId)
 				return { id, params, sources: sorted.map((node) => index.get(node.id as string)!) } satisfies Instance
@@ -456,7 +457,7 @@ const checkView = (tracker: Tracker, view: HistoryView, downSets: ReadonlyArray<
  */
 export const failuresHere = (
 	rules: ReadonlyArray<AnyRule>,
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	options: { readonly downSets?: number } = {}
 ): Effect.Effect<ReadonlyArray<Failure | undefined>, never, EventStore> =>
 	Effect.gen(function* () {
@@ -476,7 +477,7 @@ export const failuresHere = (
 export const answerHere = (rule: AnyRule, params: unknown): Effect.Effect<unknown, never, EventStore> =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
-		const sources = rule.over.sources(params) as FilterExpr<SealedEventRegistry>
+		const sources = rule.over.sources(params) as FilterExpr<Registry.Any>
 		const read = Array.from(yield* Effect.orDie(Effect.flatMap(store.query(sources), Stream.runCollect)))
 		return rule.over.fold.run((read as ReadonlyArray<StoredNode>).slice().sort(byOccurredAtThenId))
 	})

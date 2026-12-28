@@ -19,7 +19,7 @@ import { DateTime } from "effect"
 import { backlinkTargets } from "./EventRegistry.js"
 import { isIdList } from "./FilterLeaves.js"
 
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 import type { Fold } from "./Fold.js"
 import type { FoldSpec, ReducerSpec } from "./Reducer.js"
 import type { FilterExpr, LineageEventFilter, LineageIds } from "./LineageEventFilter.js"
@@ -27,9 +27,9 @@ import type { FilterExpr, LineageEventFilter, LineageIds } from "./LineageEventF
 /** What `describe` reads of a query: structural, so any query of any registry is accepted. */
 export interface Describable {
 	readonly name: string
-	readonly registry: SealedEventRegistry
+	readonly registry: AnyRegistry
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the parameters' type varies per query
-	readonly sources: (params: any) => FilterExpr<SealedEventRegistry, string>
+	readonly sources: (params: any) => FilterExpr<AnyRegistry, string>
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the event type varies per query
 	readonly fold: Fold<unknown, any>
 }
@@ -158,13 +158,13 @@ const splitPredicate = (
 // Sources as MATCH
 // ============================================================================
 
-type Leaf = LineageEventFilter<SealedEventRegistry, string>
+type Leaf = LineageEventFilter<AnyRegistry, string>
 
 /**
  * The expression as a union of conjunctions: each conjunction is the leaves an event must all match, of
  * one tag (`Filter.and` of leaves of different tags selects nothing, and is dropped).
  */
-const conjunctions = (expr: FilterExpr<SealedEventRegistry, string>): ReadonlyArray<ReadonlyArray<Leaf>> => {
+const conjunctions = (expr: FilterExpr<AnyRegistry, string>): ReadonlyArray<ReadonlyArray<Leaf>> => {
 	switch (expr._tag) {
 		case "LineageEventFilter":
 			return [[expr as Leaf]]
@@ -186,7 +186,7 @@ const conjunctions = (expr: FilterExpr<SealedEventRegistry, string>): ReadonlyAr
 }
 
 /** The labels of the nodes a role path passes through, hop by hop (`A|B` across a union backlink). */
-const hopLabels = (registry: SealedEventRegistry, tag: string, via: ReadonlyArray<string>): ReadonlyArray<string> => {
+const hopLabels = (registry: AnyRegistry, tag: string, via: ReadonlyArray<string>): ReadonlyArray<string> => {
 	const labels: Array<string> = []
 	let current: ReadonlyArray<string> = [tag]
 	for (const key of via) {
@@ -197,7 +197,7 @@ const hopLabels = (registry: SealedEventRegistry, tag: string, via: ReadonlyArra
 }
 
 /** One lineage leg: the edges from `e` to an anchor, without the leading `(e…)`. */
-const leg = (registry: SealedEventRegistry, tag: string, target: string, entry: LineageIds, id: string): string => {
+const leg = (registry: AnyRegistry, tag: string, target: string, entry: LineageIds, id: string): string => {
 	const anchor = (label: string) => `(:${label}${properties([["id", value(id)]])})`
 	if (isIdList(entry)) {
 		// A plain id list: the one path the registry has from the tag to the target, if it has one.
@@ -208,7 +208,7 @@ const leg = (registry: SealedEventRegistry, tag: string, target: string, entry: 
 }
 
 const viaLeg = (
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	tag: string,
 	via: ReadonlyArray<string>,
 	anchor: (label: string) => string
@@ -220,7 +220,7 @@ const viaLeg = (
 }
 
 /** The single backlink path from `tag` to `target`, if there is exactly one. */
-const onlyPath = (registry: SealedEventRegistry, tag: string, target: string): ReadonlyArray<string> | undefined => {
+const onlyPath = (registry: AnyRegistry, tag: string, target: string): ReadonlyArray<string> | undefined => {
 	const found: Array<ReadonlyArray<string>> = []
 	const walk = (current: string, path: ReadonlyArray<string>, seen: ReadonlySet<string>): void => {
 		for (const [key, definition] of Object.entries(registry.events?.[current]?.backlinks ?? {}))
@@ -236,7 +236,7 @@ const onlyPath = (registry: SealedEventRegistry, tag: string, target: string): R
 }
 
 /** One conjunction (leaves of one tag) as `MATCH <pattern> [WHERE <conditions>]`. */
-const matchClause = (registry: SealedEventRegistry, leaves: ReadonlyArray<Leaf>, extra: ReadonlyArray<string> = []): string => {
+const matchClause = (registry: AnyRegistry, leaves: ReadonlyArray<Leaf>, extra: ReadonlyArray<string> = []): string => {
 	const tag = leaves[0]!.eventTag
 	const props: Array<readonly [string, string]> = []
 	const where: Array<string> = []
@@ -276,8 +276,8 @@ const matchClause = (registry: SealedEventRegistry, leaves: ReadonlyArray<Leaf>,
  * `OPTIONAL MATCH` lines after the `CALL`.
  */
 const sourcesClause = (
-	registry: SealedEventRegistry,
-	expr: FilterExpr<SealedEventRegistry, string>,
+	registry: AnyRegistry,
+	expr: FilterExpr<AnyRegistry, string>,
 	legs: ReadonlyArray<string> = []
 ): string => {
 	const parts = conjunctions(expr)
@@ -288,7 +288,7 @@ const sourcesClause = (
 }
 
 /** The one tag the sources select, when they are a single `MATCH`. */
-const singleTag = (expr: FilterExpr<SealedEventRegistry, string>): string | undefined => {
+const singleTag = (expr: FilterExpr<AnyRegistry, string>): string | undefined => {
 	const parts = conjunctions(expr)
 	return parts.length === 1 ? parts[0]![0]!.eventTag : undefined
 }
@@ -301,7 +301,7 @@ const ORDER = "e.occurredAt, e.id"
 
 /** What printing a reducer needs: the registry, and the one tag of a single `MATCH` (no `CASE` for it). */
 interface ReturnContext {
-	readonly registry: SealedEventRegistry
+	readonly registry: AnyRegistry
 	readonly single: string | undefined
 }
 
@@ -384,14 +384,14 @@ const usesLatestOrFirst = (spec: FoldSpec): boolean =>
 const LEGEND = "// latest(x), first(x): x of the row with the greatest, least (e.occurredAt, e.id)"
 
 /** A role path from `tag` as a leg ending at `(<variable>:<target>)`. */
-const keyLeg = (registry: SealedEventRegistry, tag: string, path: string, variable: string, target: string): string => {
+const keyLeg = (registry: AnyRegistry, tag: string, path: string, variable: string, target: string): string => {
 	const via = path.split(".")
 	const labels = hopLabels(registry, tag, via)
 	return via.map((key, i) => `-[:${key}]->${i === via.length - 1 ? `(${variable}:${target})` : `(:${labels[i]})`}`).join("")
 }
 
 /** The query as Cypher/GQL text, its sources applied to stand-ins. */
-const printed = (query: Describable, sources: FilterExpr<SealedEventRegistry, string>): string => {
+const printed = (query: Describable, sources: FilterExpr<AnyRegistry, string>): string => {
 	const fold = query.fold
 	const spec = fold.spec
 	if (spec === undefined) return `${sourcesClause(query.registry, sources)}\n${returnClause(fold)}`
@@ -454,7 +454,7 @@ const returnClause = (fold: Fold<unknown, unknown>): string => {
  * fold as the `RETURN`. Sources that cannot be applied to stand-in parameters print as a comment.
  */
 export const describe = (query: Describable): string => {
-	let sources: FilterExpr<SealedEventRegistry, string>
+	let sources: FilterExpr<AnyRegistry, string>
 	try {
 		sources = query.sources(standIns())
 	} catch {

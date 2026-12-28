@@ -18,7 +18,7 @@ import type {
 	WriteOptionalBacklinkKeys,
 	WriteRequiredBacklinkKeys,
 } from "../EventRegistry.js"
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 
 const company = Registry.define({
 	Org: {
@@ -79,10 +79,10 @@ parts.add("courier", (ctx) => ({
 
 // A reader's `backlinks.device` is optional: an old event lacks it.
 declare const read: StoredEventSingle<typeof zoomed, "CourierOnboarded">
-export const readDevice: EventIdBrand<"DeviceReceived"> | undefined = read.backlinks.device
+export const readDevice: EventId<"DeviceReceived"> | undefined = read.backlinks.device
 // @ts-expect-error not always there
-export const alwaysThere: EventIdBrand<"DeviceReceived"> = read.backlinks.device
-export const readDepot: EventIdBrand<"DepotOpened"> = read.backlinks.depot
+export const alwaysThere: EventId<"DeviceReceived"> = read.backlinks.device
+export const readDepot: EventId<"DepotOpened"> = read.backlinks.depot
 
 // Test 4: `Command.record` of the tag requires the key in its input.
 const { Command } = Model.kit(zoomed)
@@ -90,8 +90,8 @@ export const Onboard = Command.record("CourierOnboarded", { offline: true })
 type OnboardInput = InputOf<{ readonly Onboard: typeof Onboard }, "Onboard">
 export const withDevice: OnboardInput = {
 	name: "Ada",
-	depot: null as unknown as EventIdBrand<"DepotOpened">,
-	device: null as unknown as EventIdBrand<"DeviceReceived">,
+	depot: null as unknown as EventId<"DepotOpened">,
+	device: null as unknown as EventId<"DeviceReceived">,
 }
 // @ts-expect-error the input requires `device`
-export const withoutDevice: OnboardInput = { name: "Ada", depot: null as unknown as EventIdBrand<"DepotOpened"> }
+export const withoutDevice: OnboardInput = { name: "Ada", depot: null as unknown as EventId<"DepotOpened"> }

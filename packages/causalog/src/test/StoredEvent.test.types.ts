@@ -10,7 +10,7 @@ import { Position } from "../Position.js"
 
 import type { StoredEvent, StoredEventSingle } from "../Event.js"
 import type { EncodedEventNode } from "../EventStore.js"
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 
 const registry = Registry.define({
 	Test: {
@@ -44,11 +44,11 @@ void asStruct
 void S.encodeSync(Loan)(loan)
 
 // `backlinks`: a required key is the parent's id; an optional key may be absent.
-const book: EventIdBrand<"BookAdded"> = loan.backlinks.book
-const member: EventIdBrand<"MemberRegistered"> | undefined = loan.backlinks.member
+const book: EventId<"BookAdded"> = loan.backlinks.book
+const member: EventId<"MemberRegistered"> | undefined = loan.backlinks.member
 void [book, member]
 // @ts-expect-error -- an optional parent may be absent
-const bareMember: EventIdBrand<"MemberRegistered"> = loan.backlinks.member
+const bareMember: EventId<"MemberRegistered"> = loan.backlinks.member
 void bareMember
 
 // The fields the plain event no longer carries.

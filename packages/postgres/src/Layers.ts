@@ -16,7 +16,8 @@ import {
 	StoreLayoutTooNew,
 } from "causalog/store"
 import { projectLayer, readerOf, ReducerSql, writerOf } from "causalog/store/authoring"
-import type { SealedEventRegistry, Store } from "causalog/store"
+import type { Store } from "causalog/store"
+import type { Registry } from "causalog"
 import type { StorageFailure } from "causalog"
 import type * as SqlError from "effect/sql/SqlError"
 import { longRunning } from "./Config.js"
@@ -42,7 +43,7 @@ export type LayerError = StorageFailure | StoreLayoutNotMigrated | StoreLayoutTo
 /** The services of a store layer without the outbound queue: `SyncInbox` and `SyncStatus`, no `SyncQueue`. */
 const hubPorts = { queue: false, inbox: true, status: true } as const
 
-const hubLayer = (registry: SealedEventRegistry, options: PostgresStoreOptions | undefined, start: StoreStart) =>
+const hubLayer = (registry: Registry.Any, options: PostgresStoreOptions | undefined, start: StoreStart) =>
 	storeLayer<Store.Hub, LayerError, PgClient.PgClient | Scope.Scope>(make(registry, options, start), hubPorts)
 
 /**
@@ -70,7 +71,7 @@ export const options = <const O extends PostgresStoreOptions>(
  * {@link migrate}; it runs the live machinery (the LISTEN connection, the frontier's poll) for `subscribe`.
  */
 export const layer = (
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	options?: PostgresLayerOptions
 ): Layer.Layer<Store.Hub, LayerError, PgClient.PgClient> => hubLayer(registry, options, longRunning(options?.layout))
 
@@ -91,7 +92,7 @@ type KeepsQueue<O> = O extends { readonly syncQueue: true } ? unknown : never
  * fails, since the `<table>_sync_status` side table it writes is missing.
  */
 export const layerQueue = <const O extends PostgresLayerOptions>(
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	options: O & KeepsQueue<O>
 ): Layer.Layer<Store.Hub | SyncQueue, LayerError, PgClient.PgClient> =>
 	storeLayer<Store.Hub | SyncQueue, LayerError, PgClient.PgClient | Scope.Scope>(
@@ -108,7 +109,7 @@ export const layerQueue = <const O extends PostgresLayerOptions>(
  * frontier), its `changes` emitting it once.
  */
 export const layerServerless = (
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	options?: PostgresStoreOptions & { readonly layout?: never }
 ): Layer.Layer<Store.Hub, LayerError, PgClient.PgClient> =>
 	hubLayer(registry, options, { liveMachinery: false, layout: "trust", backfill: false })
@@ -120,7 +121,7 @@ export const layerServerless = (
  * Use {@link layer} instead when reads and writes coexist in one process.
  */
 export const layerReader = (
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	options?: PostgresLayerOptions
 ): Layer.Layer<EventStoreReader | Sequenced, LayerError, PgClient.PgClient> =>
 	Layer.effectContext(
@@ -142,7 +143,7 @@ export const layerReader = (
  * Use {@link layer} instead when reads and writes coexist in one process.
  */
 export const layerWriter = (
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	options?: PostgresLayerOptions
 ): Layer.Layer<EventStoreWriter, LayerError, PgClient.PgClient> =>
 	projectLayer(
@@ -161,9 +162,9 @@ export const layerWriter = (
  */
 export const layerTest = (
 	options: PostgresLayerOptions & { readonly tableName: string }
-): ((registry: SealedEventRegistry) => Layer.Layer<Store.Hub, LayerError, PgClient.PgClient>) & { readonly storeName: string } =>
+): ((registry: Registry.Any) => Layer.Layer<Store.Hub, LayerError, PgClient.PgClient>) & { readonly storeName: string } =>
 	Object.assign(
-		(registry: SealedEventRegistry) =>
+		(registry: Registry.Any) =>
 			layer(registry, options).pipe(
 				Layer.tap(() =>
 					Effect.gen(function* () {
@@ -202,7 +203,7 @@ export const layout = (options?: LayoutOptions): Effect.Effect<StoredLayout, Sql
  */
 export const migrate = (
 	options?: PostgresStoreOptions,
-	steps?: { readonly backfill?: SealedEventRegistry }
+	steps?: { readonly backfill?: Registry.Any }
 ): Effect.Effect<Migrated, SqlError.SqlError | LayerError, PgClient.PgClient> =>
 	Effect.gen(function* () {
 		const migrated = yield* applyLayout(options)

@@ -32,7 +32,7 @@ import { Sqlite } from "@causalog/sqlite"
 import { makeLineageEventFilter } from "../../../causalog/src/LineageEventFilter.js"
 import { describePg, pgEnabled, TestSqlLayer } from "./postgresFixtures.js"
 
-import type { SealedEventRegistry } from "../../../causalog/src/EventRegistry.js"
+import type { AnyRegistry } from "../../../causalog/src/EventRegistry.js"
 import type { MatchableEvent } from "../../../causalog/src/FilterMatch.js"
 import type { FilterExpr } from "../../../causalog/src/LineageEventFilter.js"
 
@@ -386,16 +386,16 @@ const differential = (layer: () => Layer.Layer<EventStore, unknown>, anyOf?: Any
 		return { checked, nonEmpty, anyLeaves }
 	})
 
-const memoryLayer = () => Memory.layer(registry as unknown as SealedEventRegistry)
+const memoryLayer = () => Memory.layer(registry as unknown as AnyRegistry)
 
 /** A fresh in-memory database per dataset. */
 const sqliteLayer = () =>
-	Sqlite.layer(registry as unknown as SealedEventRegistry).pipe(
+	Sqlite.layer(registry as unknown as AnyRegistry).pipe(
 		Layer.provide(SqliteClient.layer({ filename: ":memory:" }))
 	)
 
 const postgresLayer = () =>
-	Postgres.layer(registry as unknown as SealedEventRegistry, {
+	Postgres.layer(registry as unknown as AnyRegistry, {
 		tableName: "filter_differential_events",
 	}).pipe(
 		Layer.provideMerge(TestSqlLayer),

@@ -4,7 +4,7 @@ import { DraftEventChain } from "../DraftEventChain.js"
 
 import type { EventRegistry, SchemaNoContext } from "../EventRegistry.js"
 import type { EventStore } from "../EventStore.js"
-import type { EventIdBrand } from "../GraphNode.js"
+import type { EventId } from "../GraphNode.js"
 import type { Schema } from "effect"
 
 // Assume we have a registry with these events defined
@@ -49,7 +49,7 @@ declare const store: typeof EventStore.Service
 // ============================================================================
 // Example 1: Self-contained chain (no external inputs)
 // ============================================================================
-declare const existingUserId: EventIdBrand<"PersonHired">
+declare const existingUserId: EventId<"PersonHired">
 
 const selfContainedChain = DraftEventChain.make(registry)
 	.add("org", {
@@ -69,7 +69,7 @@ const selfContainedChain = DraftEventChain.make(registry)
 
 // Append directly - no inputs required
 store.append(selfContainedChain)
-// result.ids.org: EventIdBrand<"OrganizationCreated">
+// result.ids.org: EventId<"OrganizationCreated">
 
 // ============================================================================
 // Example 2: Chain with input requirements (cannot append alone)
@@ -109,7 +109,7 @@ store.append(zoneChain).pipe
 // ============================================================================
 
 // If you already have an existing project ID
-declare const existingProjectId: EventIdBrand<"ProjectCreated">
+declare const existingProjectId: EventId<"ProjectCreated">
 
 const satisfiedChain = zoneChain.provide({
 	projectId: existingProjectId,
@@ -118,8 +118,8 @@ const satisfiedChain = zoneChain.provide({
 
 // Now it can be appended
 store.append(satisfiedChain)
-// result.ids.zone: EventIdBrand<"ZoneCreated">
-// result.ids.segment: EventIdBrand<"SegmentAdded">
+// result.ids.zone: EventId<"ZoneCreated">
+// result.ids.segment: EventId<"SegmentAdded">
 
 // ============================================================================
 // Example 4: Composing chains to satisfy inputs
@@ -149,10 +149,10 @@ const fullChain = projectChain
 
 // fullChain has NO unsatisfied inputs - it can be appended
 store.append(fullChain)
-// result.ids.org: EventIdBrand<"OrganizationCreated">
-// result.ids.project: EventIdBrand<"ProjectCreated">
-// result.ids.zone: EventIdBrand<"ZoneCreated">
-// result.ids.segment: EventIdBrand<"SegmentAdded">
+// result.ids.org: EventId<"OrganizationCreated">
+// result.ids.project: EventId<"ProjectCreated">
+// result.ids.zone: EventId<"ZoneCreated">
+// result.ids.segment: EventId<"SegmentAdded">
 
 // ============================================================================
 // Example 5: Reusable "template" chains
@@ -224,7 +224,7 @@ const anonymousProject = DraftEventChain.make(registry).add({
 	payload: { name: "Anonymous" },
 	backlinks: { organization: existingOrgId, createdBy: existingUserId },
 })
-declare const existingOrgId: EventIdBrand<"OrganizationCreated">
+declare const existingOrgId: EventId<"OrganizationCreated">
 declare const namedChains: ReadonlyArray<typeof orgChain>
 declare const anonymousChains: ReadonlyArray<typeof anonymousOrg>
 
@@ -373,6 +373,6 @@ export type IndexedDefined = Expect<
 export type IndexedNamedIds = Expect<
 	Equal<
 		DraftEventChain.ExecutionResult<typeof indexedBatch>["0:project"],
-		EventIdBrand<"ProjectCreated">
+		EventId<"ProjectCreated">
 	>
 >

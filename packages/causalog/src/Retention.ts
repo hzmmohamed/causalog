@@ -1,7 +1,7 @@
 import { Effect } from "effect"
 
 import type { LocalOnlyOptions } from "./LocalOnly.js"
-import type { SealedEventRegistry } from "./EventRegistry.js"
+import type { AnyRegistry } from "./EventRegistry.js"
 
 /**
  * What a store keeps and what it may let go: its local-only tags
@@ -36,7 +36,7 @@ export interface RetentionOptions extends LocalOnlyOptions {
  * silently let a revocation be pruned while its grant stays.
  */
 export const resolveNegatingTags = (
-	registry: SealedEventRegistry,
+	registry: AnyRegistry,
 	options: RetentionOptions | undefined
 ): Effect.Effect<ReadonlySet<string>> => {
 	const tags = new Set(options?.negatingTags ?? [])

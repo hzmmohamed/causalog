@@ -11,7 +11,8 @@ import { DateTime } from "effect"
 import * as JsonLogic from "json-logic-effect/JsonLogic"
 
 import { backlinkTargets, isUnionBacklink } from "causalog/store/authoring"
-import type { FilterExpr, LineageEventFilter, SealedEventRegistry } from "causalog/store"
+import type { FilterExpr, LineageEventFilter } from "causalog/store"
+import type { Registry } from "causalog"
 import { lineageConditions } from "causalog/internal"
 import type { LineageCondition } from "causalog/internal"
 
@@ -60,7 +61,7 @@ export interface SequenceBounds {
  * form of the reference matcher's `reachedThrough`.
  */
 export const rolePathShapes = (
-	registry: SealedEventRegistry,
+	registry: Registry.Any,
 	tag: string,
 	target: string,
 	via: ReadonlyArray<string>,
@@ -90,7 +91,7 @@ export const rolePathShapes = (
  */
 export const makePostgresFilterCompiler = (
 	sql: SqlClient.SqlClient,
-	registry: SealedEventRegistry
+	registry: Registry.Any
 ) => {
 	const typeMaps = new Map<string, FieldTypeMap>()
 	const typeMapOf = (tag: string): FieldTypeMap => {
@@ -98,7 +99,7 @@ export const makePostgresFilterCompiler = (
 		if (cached !== undefined) return cached
 		// A tag this registry does not declare (a row a newer build wrote, kept
 		// encoded: `evolution.md` §2 rule 2) has no payload fields to type.
-		const definition = (registry.events as Partial<SealedEventRegistry["events"]>)[tag]
+		const definition = (registry.events as Partial<Registry.Any["events"]>)[tag]
 		const typeMap: FieldTypeMap = definition === undefined ? new Map() : JsonLogic.introspect(definition.payload)
 		typeMaps.set(tag, typeMap)
 		return typeMap
@@ -125,7 +126,7 @@ export const makePostgresFilterCompiler = (
 	 * ancestor it names, whatever the path, goes into one probe of the
 	 * (tag, ancestor) index; a role path then narrows on `backlink_paths`.
 	 */
-	const compileLeaf = (leaf: LineageEventFilter<SealedEventRegistry, string>) => {
+	const compileLeaf = (leaf: LineageEventFilter<Registry.Any, string>) => {
 		const tag = leaf.eventTag
 		const parts: Array<Statement.Fragment> = [
 			sql`tag = ${tag}`,
@@ -155,14 +156,14 @@ export const makePostgresFilterCompiler = (
 		return sql`(${joined(parts, "AND")})`
 	}
 
-	const compileExpr = (expr: FilterExpr<SealedEventRegistry, string>): Statement.Fragment =>
+	const compileExpr = (expr: FilterExpr<Registry.Any, string>): Statement.Fragment =>
 		expr._tag === "LineageEventFilter"
 			? compileLeaf(expr)
 			: sql`(${joined(expr.filters.map(compileExpr), expr._tag === "FilterOr" ? "OR" : "AND")})`
 
 	/** The WHERE clause (no `WHERE`) of the events `expr` selects within `bounds`. */
 	const compileFilter = (
-		expr: FilterExpr<SealedEventRegistry, string>,
+		expr: FilterExpr<Registry.Any, string>,
 		bounds: SequenceBounds = {}
 	): Statement.Fragment => {
 		const parts = [compileExpr(expr)]

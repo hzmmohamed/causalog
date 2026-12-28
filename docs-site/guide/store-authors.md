@@ -30,11 +30,11 @@ build; `storeName` is optional and names the store in the report:
 import { SqliteClient } from "@effect/sql-sqlite-node"
 import { Layer } from "effect"
 import { Sqlite } from "@causalog/sqlite"
-import type { SealedEventRegistry } from "causalog/store"
+import type { Registry } from "causalog"
 
 /** What `Verify.stores` takes, like `Sqlite.layerTest`: a new, empty store every time the layer is built. */
 export const layerTest = Object.assign(
-	(registry: SealedEventRegistry) =>
+	(registry: Registry.Any) =>
 		Layer.suspend(() =>
 			Sqlite.layer(registry, { tableName: "shipping_events" }).pipe(
 				Layer.provide(SqliteClient.layer({ filename: ":memory:" }))

@@ -20,14 +20,14 @@ import * as SourceTemplate from "../SourceTemplate.js"
 import { libraryRegistry, seedLibrary } from "./libraryFixture.js"
 
 import type { FilterExpr } from "../LineageEventFilter.js"
-import type { SealedEventRegistry } from "../EventRegistry.js"
+import type { AnyRegistry } from "../EventRegistry.js"
 
 const registry = libraryRegistry
 const { Command, Query, Filter, Id, Requirement } = Model.kit(registry)
 
 /** The slot names of a query's template, or undefined without one. */
 const slotNamesOf = (template: unknown): ReadonlyArray<string> | undefined =>
-	template === undefined ? undefined : SourceTemplate.slotNames(template as FilterExpr<SealedEventRegistry>)
+	template === undefined ? undefined : SourceTemplate.slotNames(template as FilterExpr<AnyRegistry>)
 
 /** `Query.make` as untyped code calls it: a cast, so a form the types refuse reaches the run-time check. */
 const untypedMake = Query.make as unknown as (name: string, definition: Record<string, unknown>) => unknown
