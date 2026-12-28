@@ -12,15 +12,18 @@ import { Authentication } from "causalog"
 import { Oidc } from "../index.js"
 import { audience, claimsFor, endpoint, issuer, jwksUrl, keySetClient, makeKey } from "./fixture.js"
 
+/** A credential a request presents. */
+type Credential = Authentication.BearerCredential | Authentication.CookieCredential | Authentication.ServiceKeyCredential
+
 /** A provider over a remote key set: `authenticate` needs an `HttpClient`. */
 type Remote<Claims> = {
 	readonly authenticate: (
-		credential: Authentication.Credential
+		credential: Credential
 	) => Effect.Effect<Authentication.Authenticated<Claims>, Authentication.AuthenticationError, HttpClient.HttpClient>
 }
 
-const bearer = (token: string): Authentication.Credential => ({ _tag: "Bearer", token: Redacted.make(token) })
-const cookie = (value: string): Authentication.Credential => ({ _tag: "Cookie", value: Redacted.make(value) })
+const bearer = (token: string): Credential => ({ _tag: "Bearer", token: Redacted.make(token) })
+const cookie = (value: string): Credential => ({ _tag: "Cookie", value: Redacted.make(value) })
 
 const tagOf = <A, E extends { readonly _tag: string }, R>(effect: Effect.Effect<A, E, R>) =>
 	Effect.map(Effect.flip(effect), (error) => error._tag)
