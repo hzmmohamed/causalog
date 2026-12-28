@@ -328,7 +328,7 @@ describe("#506: serve and the Api's request context", () => {
 
 	it.fails("#506: serve takes no request context of its own", () => {
 		// The check, on planted lines and on its controls.
-		expect(servesOwnContext("const fromHeader: WorkerRequestContext<Actor.Identifier> = ")).toHaveLength(1)
+		expect(servesOwnContext("const fromHeader: WorkerRequestContext<Actor.Actor> = ")).toHaveLength(1)
 		expect(servesOwnContext("const api = yield* serve(CompanyApi, { store, context: fromHeader })")).toHaveLength(1)
 		expect(servesOwnContext("\treadonly context?: Context")).toHaveLength(1)
 		expect(servesOwnContext("const api = Api.withRequestContext(CompanyApi, f)")).toEqual([])
