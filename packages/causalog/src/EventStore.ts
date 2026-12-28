@@ -131,16 +131,6 @@ export interface QueryOptions extends QueryBounds {
 }
 
 /**
- * What a read's bounds add to its failures: {@link PositionFromAnotherInstance}
- * when they may hold one (`from` or `upTo`; `From` and `UpTo` are the types of
- * the bounds a call passes, inferred), which another store instance may have
- * issued, and nothing when they hold none.
- */
-export type BoundsFailure<From, UpTo> = [Exclude<From | UpTo, undefined>] extends [never]
-	? never
-	: PositionFromAnotherInstance
-
-/**
  * A stored event as `queryEncoded` returns it: identity, timing,
  * the payload and backlinks exactly as stored (never decoded by the registry),
  * its ancestor closure and what the store recorded about holding it.
@@ -365,7 +355,7 @@ export interface EventStoreShape<Reg extends AnyRegistry = AnyRegistry> {
 	 * within the options' bounds when given (after `from`, up to and
 	 * including `upTo`); a bound another store instance issued fails
 	 * {@link PositionFromAnotherInstance}, which a read without bounds cannot
-	 * fail ({@link BoundsFailure}).
+	 * fail: its error carries it only when its options may hold a bound.
 	 *
 	 * A `Stream` that reads the store each time it runs: built once, it can
 	 * be run again and then answers what the store holds by then. Decoded by
@@ -377,11 +367,16 @@ export interface EventStoreShape<Reg extends AnyRegistry = AnyRegistry> {
 	 */
 	readonly query: <
 		F extends FilterExpr<Reg>,
-		From extends Position | undefined = undefined, UpTo extends Position | undefined = undefined,
+		From extends Position | undefined = undefined,
+		UpTo extends Position | undefined = undefined,
 	>(
 		filter: F,
 		options?: QueryOptions & { readonly from?: From; readonly upTo?: UpTo }
-	) => Stream.Stream<StoredEvent<ReadRegistry<Reg, F>, TagsOfFilter<F>>, ReadFailure | BoundsFailure<From, UpTo>>
+	) => Stream.Stream<
+		StoredEvent<ReadRegistry<Reg, F>, TagsOfFilter<F>>,
+		// PositionFromAnotherInstance only when the options may hold a bound.
+		ReadFailure | ([Exclude<From | UpTo, undefined>] extends [never] ? never : PositionFromAnotherInstance)
+	>
 
 	/**
 	 * The events `query` would read, each as stored ({@link EncodedEventNode}):
@@ -390,11 +385,15 @@ export interface EventStoreShape<Reg extends AnyRegistry = AnyRegistry> {
 	 */
 	readonly queryEncoded: <
 		F extends FilterExpr<Reg>,
-		From extends Position | undefined = undefined, UpTo extends Position | undefined = undefined,
+		From extends Position | undefined = undefined,
+		UpTo extends Position | undefined = undefined,
 	>(
 		filter: F,
 		options?: QueryBounds & { readonly from?: From; readonly upTo?: UpTo }
-	) => Stream.Stream<EncodedEventNode<TagsOfFilter<F>>, StorageFailure | BoundsFailure<From, UpTo>>
+	) => Stream.Stream<
+		EncodedEventNode<TagsOfFilter<F>>,
+		StorageFailure | ([Exclude<From | UpTo, undefined>] extends [never] ? never : PositionFromAnotherInstance)
+	>
 
 	/**
 	 * How many events `query` would return for the same filter and
@@ -402,11 +401,15 @@ export interface EventStoreShape<Reg extends AnyRegistry = AnyRegistry> {
 	 */
 	readonly count: <
 		F extends FilterExpr<Reg>,
-		From extends Position | undefined = undefined, UpTo extends Position | undefined = undefined,
+		From extends Position | undefined = undefined,
+		UpTo extends Position | undefined = undefined,
 	>(
 		filter: F,
 		options?: QueryBounds & { readonly from?: From; readonly upTo?: UpTo }
-	) => Effect.Effect<number, StorageFailure | BoundsFailure<From, UpTo>>
+	) => Effect.Effect<
+		number,
+		StorageFailure | ([Exclude<From | UpTo, undefined>] extends [never] ? never : PositionFromAnotherInstance)
+	>
 }
 
 /** The members of {@link EventStoreShape} a reader sees: reads and subscriptions. */

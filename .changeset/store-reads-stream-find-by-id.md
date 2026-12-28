@@ -18,4 +18,3 @@ Breaking, and how to move:
 - **The decode flag is gone.** `store.query(f, { decode: false })` is `store.queryEncoded(f)`, and `{ ...bounds, decode: false }` is `queryEncoded(f, bounds)`. `QueryOptions` has no `decode` member.
 - **`EncodedQueryOptions` is gone** from `causalog/store/authoring`: `queryEncoded` takes `QueryBounds`. The store kit adds `FindById` (`findById`'s type).
 - **A store implemented outside this repository** that builds `query` by hand returns a `Stream` from it now (`Stream.unwrap` over a read that was an Effect of a stream), and adds `queryEncoded` for the stored form. `queryOf(decoded, encoded)` (`causalog/internal`) builds both from the store's two reads, `{ query, queryEncoded }`, for the store to spread into its service.
-- **`BoundsFailure<From, UpTo>`** (`causalog/store`) names what a read's bounds add to its error: `PositionFromAnotherInstance` when they may hold one, nothing otherwise.

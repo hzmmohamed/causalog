@@ -20,7 +20,7 @@
 
 // The reader and writer services.
 export { EventStoreReader, EventStoreWriter, UndecodableEvent } from "./EventStore.js"
-export type { AppendResult, BoundsFailure, OnUndecodable, QueryOptions, UndecodableReason } from "./EventStore.js"
+export type { AppendResult, OnUndecodable, QueryOptions, UndecodableReason } from "./EventStore.js"
 
 // Positions and subscriptions.
 export {
