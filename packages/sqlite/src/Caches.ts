@@ -31,7 +31,7 @@ const makeCachedLookup = <Reg extends Registry.Any>(
 		`.pipe(
 			Effect.flatMap((rows) =>
 				rows[0] === undefined
-					? Effect.logWarning("Event not found in database", { id }).pipe(
+					? Effect.logDebug("Event not found in database", { id }).pipe(
 							Effect.andThen(Effect.fail(new EventNotFound({ id })))
 						)
 					: Effect.sync(() =>

@@ -61,7 +61,7 @@ const makeCachedLookup = <Reg extends Registry.Any>(
 				Effect.andThen(SqlResolver.request(id, resolver)),
 				Effect.catchTags({
 					NoSuchElementError: () =>
-						Effect.logWarning("Event not found in database", { id }).pipe(
+						Effect.logDebug("Event not found in database", { id }).pipe(
 							Effect.andThen(Effect.fail(new EventNotFound({ id })))
 						),
 					// `Schema.String` ids and `Schema.Unknown` rows: cannot fail.
