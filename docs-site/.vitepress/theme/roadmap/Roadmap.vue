@@ -116,7 +116,7 @@ const kindColour: Record<(typeof kinds)[number], string> = {
 	docs: "var(--vp-c-danger-1)",
 }
 
-/** The last eight weeks, each seven days ending on the day the data was fetched, oldest first. */
+/** Up to the last eight weeks, each seven days ending on the day the data was fetched, oldest first. */
 const weeks = computed(() => {
 	if (!data.available) return []
 	const dayMs = 86_400_000
@@ -139,8 +139,11 @@ const weeks = computed(() => {
 				: `${day(first)} – ${day(last)}`
 		return { label, total: inWeek.length, counts }
 	})
-	const max = Math.max(1, ...rows.map((r) => r.total))
-	return rows.map((r) => ({ ...r, max }))
+	// Weeks before the first one that closed anything are left out, so a young history shows no empty rows.
+	const firstBusy = rows.findIndex((r) => r.total > 0)
+	const shown = firstBusy === -1 ? [] : rows.slice(firstBusy)
+	const max = Math.max(1, ...shown.map((r) => r.total))
+	return shown.map((r) => ({ ...r, max }))
 })
 </script>
 
