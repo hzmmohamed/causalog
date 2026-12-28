@@ -74,6 +74,7 @@ import { Effect, Layer } from "effect"
 import { FetchHttpClient } from "effect/http"
 import { Memory } from "causalog/memory"
 import { Sync } from "@causalog/sync/device"
+import type { Registry } from "causalog"
 
 declare const registry: Registry.Any
 declare const token: string

@@ -102,7 +102,14 @@ export const openLoans = (book: BookId) =>
 		Effect.map((answer) => answer.value.open),
 		Effect.provide(Queries.FoldCache.layerMemory())
 	)
+
+/** The same, for a book's id as text (a request's parameter): `BookId.parse` turns it into an id. */
+export const openLoansOf = (text: string) => BookId.parse(text).pipe(Effect.flatMap(openLoans))
 ```
+
+`BookId.parse(text)` checks that the text has an event id's form and gives it typed as a book's id, or fails with
+`InputInvalid` naming the tag; `BookId.parseSync(text)` returns the id or throws that error. Neither reads the
+store, so a member's id passes too: a command's input that must name a stored book is `Id.existing("BookAdded")`.
 
 After a book is loaned twice and returned once, `BookLoans` answers `{ loans: 2, open: [<the second loan's id>],
 lastBorrower: Option.some(<the member's id>) }`, and `LoansPerBook` answers `{ <the book's id>: 2 }`. On the wire

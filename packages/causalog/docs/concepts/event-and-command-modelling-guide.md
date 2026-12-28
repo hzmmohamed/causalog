@@ -478,9 +478,9 @@ reads it with `yield*` (or `Effect.service`), which adds it to what running the
 command needs; requirements never see it.
 
 ```typescript
-import { Actor } from "causalog"
+import { Actor, type Registry } from "causalog"
 
-const AppActor = Actor.Service<{ readonly accountId: EventId<"UserAccountCreated"> }>()
+const AppActor = Actor.Service<{ readonly accountId: Registry.IdOf<typeof registry, "UserAccountCreated"> }>()
 
 // The host, per request:
 command.execute(input).pipe(Effect.provideService(AppActor, { accountId }))
