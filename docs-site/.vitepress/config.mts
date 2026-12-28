@@ -71,7 +71,7 @@ const llmsSections = (): ReadonlyArray<LlmsSection> => {
 		{ title: "Ideas", links: links(ideas.items ?? []) },
 		{ title: "In practice", links: links(inPractice.items ?? []) },
 		{ title: "Reference", links: ["reference/", ...links(referenceSidebar)] },
-		{ title: "Optional", links: ["contributing"] },
+		{ title: "Optional", links: ["roadmap", "contributing"] },
 	]
 }
 
@@ -111,6 +111,7 @@ export default defineConfig({
 				guides,
 				ideas,
 				inPractice,
+				{ text: "Roadmap", link: "/roadmap" },
 				{ text: "Contributing to the docs", link: "/contributing" },
 			],
 		},

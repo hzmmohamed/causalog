@@ -34,8 +34,9 @@
 		"bench:runtime": "pnpm --filter causalog bench",
 		"docs:reference": "node scripts/docs-site.ts reference",
 		"docs:examples": "node scripts/docs-site.ts examples",
-		"docs:build": "node scripts/docs-site.ts reference && vitepress build docs-site",
-		"docs:dev": "node scripts/docs-site.ts reference && vitepress dev docs-site"
+		"docs:build": "node scripts/docs-site.ts reference && node scripts/roadmap-data.ts && vitepress build docs-site",
+		"docs:dev": "node scripts/docs-site.ts reference && node scripts/roadmap-data.ts && vitepress dev docs-site",
+		"roadmap-data": "node scripts/roadmap-data.ts"
 	},
 	"devDependencies": {
 		"@changesets/cli": "^3.1.0",

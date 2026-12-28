@@ -9,6 +9,9 @@ on:
 
 permissions:
   contents: read
+  # The roadmap page (docs-site/roadmap.md) reads the issues and the open pull requests that close them.
+  issues: read
+  pull-requests: read
   pages: write
   id-token: write
 
@@ -34,6 +37,8 @@ jobs:
       # The demo imports the library by its package names, which resolve to dist.
       - run: pnpm build
       - run: pnpm docs:build
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
