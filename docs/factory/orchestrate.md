@@ -1,6 +1,6 @@
 # The orchestrator's rules
 
-**Status:** version 3, 2026-12-28 (questions follow [questions.md](questions.md)) · **Used by:** the thread that runs the factory: it starts the delegates, talks to
+**Status:** version 4, 2026-12-28 (thread titles in plain words) · **Used by:** the thread that runs the factory: it starts the delegates, talks to
 the owner, and merges · **Why:** a review of batches 1 to 3 (2026-12-16 to 2026-12-22), which measured where an
 issue's time went
 
@@ -20,6 +20,31 @@ on the owner, on a limit, on a question asked at the wrong moment. These rules a
   claims to check.
 - Model: round-2 reviews, and pull requests of under about 50 changed lines, may run on Sonnet. Criteria-test
   writers, implementers and round-1 reviews run on the strongest model.
+
+## Thread titles
+
+The owner sees the delegates as a list of titles, and a title is often the only thing they read. On 2026-12-28
+the list read `#537 G6f implementation`, `Review #602 round 2 (Sonnet)` and `Review #599 (#538 criteria tests)`.
+None of them says what the work does, and a review gives only a PR number, so it can't be matched to its issue.
+
+A delegate's title (`delegate_task`'s `title`) is written in this order:
+
+1. **What the work does, in plain words.** Take the issue's title without its codes (the `API G6f ·` prefix and
+   the codes in brackets). If what is left is still only code names, say what it changes for a user instead.
+   Every thread of one issue uses the same words, so they read as one piece of work in the list.
+2. **The stage, after a dash.** Use one of `criteria draft`, `criteria tests`, `build`, `fix`,
+   `review of criteria tests`, `review of build`, with `, round 2` when it is one.
+3. **The codes last, in brackets.** The plan code and the issue, then the pull request for a review:
+   `(G6d #505, PR #602)`.
+
+The model is not in the title. A thread for no issue gets a plain title the same way ("Roadmap page on the docs
+site"). A discussion thread's title is set in [discuss.md](discuss.md).
+
+| Was | Is |
+|---|---|
+| `#537 G6f implementation` | `The store reads: query as a stream, find by id — build (G6f #537)` |
+| `Review #602 round 2 (Sonnet)` | `Evolution methods, findings and conformance options — review of build, round 2 (G6d #505, PR #602)` |
+| `Review #599 (#538 criteria tests)` | `The actor class and auth providers — review of criteria tests (G6g #538, PR #599)` |
 
 ## Questions to the owner
 
