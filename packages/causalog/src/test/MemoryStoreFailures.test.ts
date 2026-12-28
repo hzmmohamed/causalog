@@ -74,10 +74,7 @@ const migrationFailure = (migrate: () => Effect.Effect<unknown, unknown>) =>
 	}).pipe(
 		Effect.provide(
 			Memory.layer(
-				libraryRegistry.addBacklink("BookReturned", {
-					key: "book",
-					target: "BookAdded",
-					required: true,
+				libraryRegistry.addBacklink("BookReturned", { book: "BookAdded" }, {
 					migrate: migrate as never,
 				})
 			)

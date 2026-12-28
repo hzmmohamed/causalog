@@ -75,15 +75,10 @@ base.agree("Reassigned", (path, same) => [
 const legacy = base
 
 const evolved = legacy
-	.addBacklink("Legacy", {
-		key: "direction",
-		target: DIRECTION,
-		required: true,
+	.addBacklink("Legacy", { direction: DIRECTION }, {
 		migrate: (event) => Effect.succeed(event.backlinks.route),
 	})
-	.addBacklink("Legacy", {
-		key: "maybeDirection",
-		target: DIRECTION,
+	.addBacklink("Legacy", { maybeDirection: Registry.optional(DIRECTION) }, {
 		migrate: (event) => Effect.succeed(Option.some(event.backlinks.direction)),
 	})
 
@@ -99,19 +94,14 @@ evolved.agree("Child", (path, same) => [
 		same(path.legacy.maybeDirection, path.legacy.route),
 ])
 
-legacy.addBacklink("Legacy", {
-	key: "direction",
-	target: DIRECTION,
-	required: true,
+legacy.addBacklink("Legacy", { direction: DIRECTION }, {
 	migrate: (event) =>
 		// @ts-expect-error -- migrate returns an id of a member, not of another tag
 		event.follow.route.pipe(Effect.map((route) => route.backlinks.org)),
 })
 
-legacy.addBacklink("Legacy", {
-	key: "direction",
-	target: DIRECTION,
-	// @ts-expect-error -- an optional union migration returns an Option
+// @ts-expect-error -- an optional union migration returns an Option
+legacy.addBacklink("Legacy", { direction: Registry.optional(DIRECTION) }, {
 	migrate: (event) => Effect.succeed(event.backlinks.route),
 })
 

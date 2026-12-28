@@ -1,6 +1,6 @@
 /**
  * #502 (API G4f, DP-4): one pair of names for the deployed and the wanted side of a deploy, `previous` and
- * `next`, as `Registry.evolution` already says, across `Deployment.diff` and `Deployment.evolutionOf`; and the
+ * `next`, as `Registry.incompatibilities` says, across `Deployment.diff` and `Deployment.evolutionOf`; and the
  * direction each of them runs in, which the names do not change.
  */
 import { describe, expect, it } from "@effect/vitest"
@@ -21,8 +21,8 @@ describe("#502: the deployment's names", () => {
 		expect({
 			diff: PAIR.test(String(Deployment.diff)),
 			evolutionOf: PAIR.test(String(Deployment.evolutionOf)),
-			evolution: PAIR.test(String(Registry.evolution)),
-		}).toEqual({ diff: true, evolutionOf: true, evolution: true })
+			incompatibilities: PAIR.test(String(Registry.incompatibilities)),
+		}).toEqual({ diff: true, evolutionOf: true, incompatibilities: true })
 	})
 
 	it("#502: a deploy's changes and incompatibilities still run from the deployed side to the wanted side", () => {

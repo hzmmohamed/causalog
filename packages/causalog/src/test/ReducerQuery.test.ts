@@ -96,7 +96,7 @@ describe("fingerprints of reducer folds (DR-76)", () => {
 
 	it("hashes the revision count of each tag the sources read", () => {
 		const revised = shipping.revisePayload("PackageScanned", {
-			payload: S.Struct({ at: S.String, by: S.String, note: S.optional(S.String) }),
+			payload: { at: S.String, by: S.String, note: S.optional(S.String) },
 			upcast: (old) => old,
 		})
 		const kit = queryKit(revised)

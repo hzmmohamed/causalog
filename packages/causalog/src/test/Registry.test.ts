@@ -54,7 +54,7 @@ describe("Registry.fingerprint", () => {
 
 	it("changes with a payload revision", () => {
 		const revised = abFirst().revisePayload("A", {
-			payload: S.Struct({ a: S.String, n: S.Number }),
+			payload: { a: S.String, n: S.Number },
 			upcast: (old) => ({ ...old, n: 0 }),
 		})
 		expect(revised.events.A.revision).toBe(1)
@@ -62,7 +62,7 @@ describe("Registry.fingerprint", () => {
 	})
 
 	it("changes with a backlink", () => {
-		const added = abFirst().addBacklink("B", { key: "a", target: "A", migrate: noMigrate })
+		const added = abFirst().addBacklink("B", { a: Registry.optional("A") }, { migrate: noMigrate })
 		expect(Registry.fingerprint(added)).not.toBe(base)
 		// Required or optional, single or union: each is a different backlink.
 		const required = Registry.define({
@@ -134,21 +134,21 @@ describe("Registry.describe", () => {
 	})
 })
 
-describe("Registry.evolution", () => {
+describe("Registry.incompatibilities", () => {
 	const base = Registry.describe(abFirst())
-	const tags = (next: Registry.RegistryDescription) => Registry.evolution(base, next).map((i) => i._tag)
+	const tags = (next: Registry.RegistryDescription) => Registry.incompatibilities(base, next).map((i) => i._tag)
 
 	it("accepts the same registry, an added tag, a revision, an added backlink and a deprecation", () => {
-		expect(Registry.evolution(base, base)).toEqual([])
+		expect(Registry.incompatibilities(base, base)).toEqual([])
 		expect(tags(Registry.describe(withD()))).toEqual([])
 		expect(
 			tags(
 				Registry.describe(
-					abFirst().revisePayload("A", { payload: S.Struct({ a: S.String, n: S.Number }), upcast: (old) => ({ ...old, n: 0 }) })
+					abFirst().revisePayload("A", { payload: { a: S.String, n: S.Number }, upcast: (old) => ({ ...old, n: 0 }) })
 				)
 			)
 		).toEqual([])
-		expect(tags(Registry.describe(abFirst().addBacklink("B", { key: "a", target: "A", migrate: noMigrate })))).toEqual([])
+		expect(tags(Registry.describe(abFirst().addBacklink("B", { a: Registry.optional("A") }, { migrate: noMigrate })))).toEqual([])
 		expect(tags(Registry.describe(abFirst().deprecate("C", { reason: "gone" })))).toEqual([])
 	})
 
@@ -159,12 +159,12 @@ describe("Registry.evolution", () => {
 				B: { payload: { b: S.String }, oneFactPer: ["b"] },
 			},
 		})
-		expect(Registry.evolution(base, Registry.describe(withoutC))).toMatchObject([{ _tag: "TagRemoved", tag: "C" }])
+		expect(Registry.incompatibilities(base, Registry.describe(withoutC))).toMatchObject([{ _tag: "TagRemoved", tag: "C" }])
 
 		const revised = Registry.describe(
-			abFirst().revisePayload("A", { payload: S.Struct({ a: S.String, n: S.Number }), upcast: (old) => ({ ...old, n: 0 }) })
+			abFirst().revisePayload("A", { payload: { a: S.String, n: S.Number }, upcast: (old) => ({ ...old, n: 0 }) })
 		)
-		const [lowered] = Registry.evolution(revised, base)
+		const [lowered] = Registry.incompatibilities(revised, base)
 		expect(lowered).toMatchObject({ _tag: "RevisionLowered", tag: "A", from: 1, to: 0 })
 		expect(lowered!.message).toContain("revision 0, below the deployed 1")
 
@@ -175,7 +175,7 @@ describe("Registry.evolution", () => {
 				C: { payload: {}, backlinks: { either: ["A"] }, oneFactPer: ["either"] },
 			},
 		})
-		expect(Registry.evolution(base, Registry.describe(narrower))).toMatchObject([
+		expect(Registry.incompatibilities(base, Registry.describe(narrower))).toMatchObject([
 			{ _tag: "BacklinkRemoved", tag: "C", key: "a" },
 			{ _tag: "BacklinkTargetRemoved", tag: "C", key: "either", target: "B" },
 		])
@@ -187,7 +187,7 @@ describe("Registry.evolution", () => {
 // ============================================================================
 
 describe("#505: Registry.incompatibilities", () => {
-	it.fails("#505: Registry.incompatibilities takes registries or descriptions, from the deployed side to the next", async () => {
+	it("#505: Registry.incompatibilities takes registries or descriptions, from the deployed side to the next", async () => {
 		// The registries of "refuses a removed tag, …" above: C removed, and C's either narrowed to A (its a removed).
 		const withoutC = Registry.define({
 			Test: {
@@ -203,13 +203,9 @@ describe("#505: Registry.incompatibilities", () => {
 			},
 		})
 		const forms = (previous: Registry.Any, next: Registry.Any) => [
-			// @ts-expect-error #505: not built yet
 			Registry.incompatibilities(previous, next),
-			// @ts-expect-error #505: not built yet
 			Registry.incompatibilities(Registry.describe(previous), Registry.describe(next)),
-			// @ts-expect-error #505: not built yet
 			Registry.incompatibilities(previous, Registry.describe(next)),
-			// @ts-expect-error #505: not built yet
 			Registry.incompatibilities(Registry.describe(previous), next),
 		]
 		const messagesOf = (found: ReadonlyArray<{ readonly message: unknown }>) => found.map((i) => i.message)
@@ -229,7 +225,6 @@ describe("#505: Registry.incompatibilities", () => {
 			])
 			for (const message of messagesOf(found)) expect(typeof message === "string" && message.length > 0).toBe(true)
 		}
-		// @ts-expect-error #505: not built yet
 		expect(Registry.incompatibilities(abFirst(), abFirst())).toEqual([])
 
 		// The module and the root entry name it so, and the old name is gone.
@@ -239,7 +234,6 @@ describe("#505: Registry.incompatibilities", () => {
 			expect(keys).not.toContain("evolution")
 		}
 		// G4f's DP-4: the deployed side first, the wanted side next.
-		// @ts-expect-error #505: not built yet
 		expect(String(Registry.incompatibilities)).toMatch(/^(function\s*\w*\s*)?\(previous, next\)/)
 	})
 })

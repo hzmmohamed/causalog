@@ -142,9 +142,9 @@ describe("Model.make (MD01)", () => {
 		}
 		expect(error).toBeInstanceOf(Model.ModelInvalid)
 		expect((error as Model.ModelInvalid).problems).toEqual([
-			{ _tag: "QuerySelectsUnknownTag", query: "DeviceHolder", tag: "DeviceReturned" },
-			{ _tag: "DuplicateQueryName", query: "DeviceHolder" },
-			{ _tag: "QuerySelectsUnknownTag", query: "DeviceHolder", tag: "DeviceReturned" },
+			{ _tag: "QuerySelectsUnknownTag", query: "DeviceHolder", tag: "DeviceReturned", message: 'query "DeviceHolder" selects "DeviceReturned", which is not in the registry' },
+			{ _tag: "DuplicateQueryName", query: "DeviceHolder", message: 'query "DeviceHolder" is listed more than once' },
+			{ _tag: "QuerySelectsUnknownTag", query: "DeviceHolder", tag: "DeviceReturned", message: 'query "DeviceHolder" selects "DeviceReturned", which is not in the registry' },
 		])
 	})
 
@@ -231,15 +231,16 @@ describe("Model.make (MD01)", () => {
 		}
 		expect(error).toBeInstanceOf(Model.ModelInvalid)
 		expect((error as Model.ModelInvalid).problems).toEqual([
-			{ _tag: "RuleSelectsUnknownTag", rule: "Returns", query: "DeviceHolder", tag: "DeviceReturned" },
-			{ _tag: "DuplicateRuleName", rule: "Returns" },
-			{ _tag: "RuleSelectsUnknownTag", rule: "Returns", query: "DeviceHolder", tag: "DeviceReturned" },
+			{ _tag: "RuleSelectsUnknownTag", rule: "Returns", query: "DeviceHolder", tag: "DeviceReturned", message: 'rule "Returns": its query "DeviceHolder" selects "DeviceReturned", which is not in the registry' },
+			{ _tag: "DuplicateRuleName", rule: "Returns", message: 'rule "Returns" is listed more than once' },
+			{ _tag: "RuleSelectsUnknownTag", rule: "Returns", query: "DeviceHolder", tag: "DeviceReturned", message: 'rule "Returns": its query "DeviceHolder" selects "DeviceReturned", which is not in the registry' },
 			{
 				_tag: "RuleParamUnbound",
 				rule: "PairStable",
 				reason: 'its query "Pair" has 2 parameters: name the one forEach fills with `param`',
+				message: 'rule "PairStable": forEach fills no parameter: its query "Pair" has 2 parameters: name the one forEach fills with `param`',
 			},
-			{ _tag: "RuleParamUnbound", rule: "PairNamed", reason: 'its query "Pair" has no parameter "c"' },
+			{ _tag: "RuleParamUnbound", rule: "PairNamed", reason: 'its query "Pair" has no parameter "c"', message: 'rule "PairNamed": forEach fills no parameter: its query "Pair" has no parameter "c"' },
 		])
 		// DeviceIssued is in Shipping's registry, so only the queries' tags were refused; on Assets all of it is known.
 		const untyped = Model.make as (name: string, definition: unknown) => unknown
@@ -291,12 +292,11 @@ describe("#505: model problems", () => {
 		throw new Error("expected Model.ModelInvalid, and nothing was thrown")
 	}
 
-	it.fails("#505: every problem a refused model lists carries its message", () => {
+	it("#505: every problem a refused model lists carries its message", () => {
 		// Shipping alone, the assets query listed twice, as "refuses a query selecting a tag not in the registry" does.
 		const shippingError = refusal(() => Model.make("Shipping", { events: shipping, commands: [], queries: [DeviceHolder, DeviceHolder] }))
 		const problems = shippingError.problems
 		expect(problems).toHaveLength(3)
-		// @ts-expect-error #505: not built yet
 		const messages = problems.map((problem) => problem.message)
 		for (const message of messages) expect(typeof message === "string" && message.length > 0).toBe(true)
 		expect(messages[0]).toBe('query "DeviceHolder" selects "DeviceReturned", which is not in the registry')
@@ -320,7 +320,6 @@ describe("#505: model problems", () => {
 		const fleetCommands = [RegisterVehicle]
 		const companyError = refusal(() => Model.make("Company", { events: company, commands: fleetCommands, queries: [] }))
 		expect(companyError.problems).toHaveLength(1)
-		// @ts-expect-error #505: not built yet
 		expect(companyError.problems[0]!.message).toBe('command "RegisterVehicle" emits "VehicleRegistered", which is not in the registry')
 	})
 })

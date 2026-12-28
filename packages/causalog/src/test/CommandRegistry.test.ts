@@ -43,7 +43,9 @@ describe("A model's commands (T35, AE07)", () => {
 		try {
 			make()
 		} catch (error) {
-			expect((error as Model.ModelInvalid).problems).toEqual([{ _tag: "DuplicateCommandName", command: "OpenOrg" }])
+			expect((error as Model.ModelInvalid).problems).toEqual([
+				{ _tag: "DuplicateCommandName", command: "OpenOrg", message: 'command "OpenOrg" is listed more than once' },
+			])
 		}
 	})
 })

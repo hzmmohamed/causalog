@@ -104,7 +104,7 @@ const TagDescription = Schema.Struct({
 export const RegistryManifest = Schema.Struct({
 	/** `Registry.fingerprint` of the model's registry: independent of registration order. */
 	fingerprint: Schema.String,
-	/** `Registry.describe` of the model's registry: what `Registry.evolution` compares. */
+	/** `Registry.describe` of the model's registry: what `Registry.incompatibilities` compares. */
 	description: Schema.Record(Schema.String, TagDescription),
 })
 export type RegistryManifest = typeof RegistryManifest.Type

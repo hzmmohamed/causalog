@@ -106,7 +106,7 @@ describe("the Secret guard", () => {
 		const registry = Registry.define({ Identity: { KeySet: { payload: { label: S.String }, oneFactPer: "occurrence" } } })
 		expect(() =>
 			registry.revisePayload("KeySet", {
-				payload: S.Struct({ label: S.String, key: Access.Secret }),
+				payload: { label: S.String, key: Access.Secret },
 				upcast: (old) => ({ ...old, key: "" as Access.Secret }),
 			})
 		).toThrow(/^revisePayload: "KeySet"'s payload holds a secret at "key" \(a Secret\)/)

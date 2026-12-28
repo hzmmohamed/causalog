@@ -19,9 +19,7 @@ const registry = Registry.define({
 		BookLoaned: { payload: { days: S.Number }, backlinks: { book: "BookAdded" }, oneFactPer: ["days", "book"] },
 	},
 })
-	.addBacklink("BookLoaned", {
-		key: "member",
-		target: "MemberRegistered",
+	.addBacklink("BookLoaned", { member: Registry.optional("MemberRegistered") }, {
 		migrate: () => Effect.succeed(Option.none()),
 	})
 

@@ -7,14 +7,21 @@
  */
 import { Data, Schema as S } from "effect"
 
-import { addBacklinkTo, EventRegistry, optionalBacklink, personalUnderContent, sealRegistry } from "./EventRegistry.js"
+import {
+	addBacklinkTo,
+	EventRegistry,
+	isOptionalBacklink,
+	isRequiredFromNow,
+	optionalBacklink,
+	personalUnderContent,
+	sealRegistry,
+} from "./EventRegistry.js"
 
 import type { AgreeOption } from "./PathAgreement.js"
 import type {
 	AddBacklinkOptions,
 	Authoring,
 	AuthoringOption,
-	AddFromNowBacklinkOptions,
 	DeprecateOptions,
 	IdentityMode,
 	OptionalBacklink,
@@ -193,46 +200,102 @@ export type EventsOf<D extends DomainsDefinition> = {
 		: never
 }
 
+/** One tag of `Events`, or a union's tags: a backlink's target as `define` writes it. */
+type TargetOf<Events> = (keyof Events & string) | readonly (keyof Events & string)[]
+
+type IsUnion<T, U = T> = T extends unknown ? ([U] extends [T] ? false : true) : never
+
+/** `addBacklink` adds one backlink a call: a literal with two keys does not compile. */
+type OneBacklink<Key extends string> = true extends IsUnion<Key> ? { readonly "addBacklink adds one backlink a call": never } : unknown
+
+/**
+ * The options of `revisePayload`: the new payload as plain `Schema` fields, as `define` takes them, and `upcast`,
+ * which turns a stored payload of the previous revision into the new shape.
+ */
+export interface RevisePayloadDefinition<
+	Events extends RegistryEvents,
+	Tag extends keyof Events & string,
+	Fields extends { readonly [field: string]: SchemaNoContext },
+> {
+	/** The event's fields after the revision (`{ title: S.String, pages: S.Number }`); `revisePayload` makes the struct. */
+	readonly payload: Fields
+	readonly upcast: RevisePayloadOptions<Events, Tag, S.Struct<Fields>>["upcast"]
+}
+
 /**
  * A registry made by {@link define}: a sealed registry (stores, chains,
  * filters and the kit take it as they take any), with its evolution as
  * methods. Each returns a new registry; the one it is called on is unchanged.
+ * They take `define`'s shapes: a payload as plain fields, a backlink as
+ * `{ key: target }`, `Registry.optional(…)` making it optional.
  */
 export interface DefinedRegistry<Events extends RegistryEvents> {
 	readonly events: Events
-	/** A new payload revision of `tag`; stored events decode through `upcast` (`EventRegistry.revisePayload`). */
-	revisePayload<Tag extends keyof Events & string, NewPayload extends S.Struct<S.Struct.Fields>>(
+	/**
+	 * A new payload revision of `tag`, its fields written as `define` writes them; stored events decode through
+	 * `upcast`. A schema in place of the fields (`S.Struct({ … })`) is refused, with {@link RegistryInvalid}.
+	 *
+	 * ```ts
+	 * registry.revisePayload("BookAdded", {
+	 *   payload: { title: S.String, pages: S.Number },
+	 *   upcast: (old) => ({ ...old, pages: 0 }),
+	 * })
+	 * ```
+	 */
+	revisePayload<Tag extends keyof Events & string, Fields extends { readonly [field: string]: SchemaNoContext }>(
 		tag: Tag,
-		options: RevisePayloadOptions<Events, Tag, NewPayload>
-	): DefinedRegistry<RevisedEvents<Events, Tag, NewPayload>>
+		options: RevisePayloadDefinition<Events, Tag, Fields>
+	): DefinedRegistry<RevisedEvents<Events, Tag, S.Struct<Fields>>>
 	/**
 	 * A backlink required of events written from now on and absent on old ones
-	 * (`required: "from-now"`, `docs/architecture/required-backlinks.md`): the
+	 * (`{ requiredFrom: "now" }`, `docs/architecture/required-backlinks.md`): the
 	 * tag's revision goes up by one and the key is required from it. No
-	 * `migrate`; writers must supply the key, readers find it optional.
+	 * `migrate`; writers must supply the key, readers find it optional. An
+	 * optional target does not compile here.
+	 *
+	 * ```ts
+	 * registry.addBacklink("PackageScanned", { depot: "DepotOpened" }, { requiredFrom: "now" })
+	 * ```
 	 */
-	addBacklink<
-		Tag extends keyof Events & string,
-		Key extends string,
-		const Target extends (keyof Events & string) | readonly (keyof Events & string)[],
-	>(
+	addBacklink<Tag extends keyof Events & string, Key extends string, const Target extends TargetOf<Events>>(
 		tag: Tag,
-		options: AddFromNowBacklinkOptions<Events, Key, Target>
+		backlink: { readonly [K in Key]: Target } & OneBacklink<Key>,
+		options: { readonly requiredFrom: "now"; readonly migrate?: never }
 	): DefinedRegistry<WithBacklink<Events, Tag, Key, Target, "from-now">>
 	/**
-	 * A backlink added to `tag`; stored events get it from `migrate` at read
-	 * time (`EventRegistry.addBacklink`). A target that already traces back
-	 * to `tag` is refused, naming the cycle.
+	 * An optional backlink added to `tag` (`Registry.optional(…)`); stored
+	 * events get it from `migrate` at read time, which answers an `Option`
+	 * (`none` leaves it absent).
+	 *
+	 * ```ts
+	 * registry.addBacklink("PackageRegistered", { depot: Registry.optional("DepotOpened") }, { migrate })
+	 * ```
 	 */
-	addBacklink<
-		Tag extends keyof Events & string,
-		Key extends string,
-		const Target extends (keyof Events & string) | readonly (keyof Events & string)[],
-		Req extends boolean = false,
-	>(
+	addBacklink<Tag extends keyof Events & string, Key extends string, const Target extends keyof Events & string>(
 		tag: Tag,
-		options: AddBacklinkOptions<Events, Tag, Key, Target, Req>
-	): DefinedRegistry<WithBacklink<Events, Tag, Key, Target, Req>>
+		backlink: { readonly [K in Key]: OptionalBacklink<Target> } & OneBacklink<Key>,
+		options: {
+			readonly migrate: AddBacklinkOptions<Events, Tag, Key, Target, false>["migrate"]
+			readonly requiredFrom?: never
+		}
+	): DefinedRegistry<WithBacklink<Events, Tag, Key, Target, false>>
+	/**
+	 * A backlink added to `tag`, required; stored events get it from `migrate`
+	 * at read time, which answers the id. A target that already traces back to
+	 * `tag` is refused, naming the cycle.
+	 *
+	 * ```ts
+	 * registry.addBacklink("PackageRegistered", { depot: "DepotOpened" }, { migrate })
+	 * ```
+	 */
+	addBacklink<Tag extends keyof Events & string, Key extends string, const Target extends TargetOf<Events>>(
+		tag: Tag,
+		backlink: { readonly [K in Key]: Target } & OneBacklink<Key>,
+		options: {
+			readonly migrate: AddBacklinkOptions<Events, Tag, Key, Target, true>["migrate"]
+			readonly requiredFrom?: never
+		}
+	): DefinedRegistry<WithBacklink<Events, Tag, Key, Target, true>>
 	/** Path agreements on `tag`, checked on append (`EventRegistry.agree`). */
 	agree<Tag extends keyof Events & string>(
 		tag: Tag,
@@ -302,12 +365,72 @@ const defined = <Events extends RegistryEvents>(registry: AnyRegistry): DefinedR
 	const sealed = sealRegistry(registry)
 	const result: DefinedRegistry<RegistryEvents> = {
 		events: sealed.events,
-		revisePayload: (tag, options) => defined(registry.revisePayload(tag, options as never)),
-		addBacklink: ((tag: string, options: never) => defined(addBacklinkTo(registry, tag, options, "acyclic"))) as never,
+		revisePayload: (tag, options) => defined(registry.revisePayload(tag, revisionOf(tag, options) as never)),
+		addBacklink: ((tag: string, backlink: unknown, options: unknown) =>
+			defined(addBacklinkTo(registry, tag, backlinkOf(tag, backlink, options) as never, "acyclic"))) as never,
 		agree: (tag, agree) => defined(registry.agree(tag, agree as never)),
 		deprecate: (tag, options) => defined(registry.deprecate(tag, options)),
 	}
 	return Object.freeze(result) as unknown as DefinedRegistry<Events>
+}
+
+const refuse = (tag: string, message: string): never => {
+	throw new RegistryInvalid({ problems: [{ tag, message }] })
+}
+
+const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
+	typeof value === "object" && value !== null && !Array.isArray(value)
+
+/** `revisePayload`'s options as the builder takes them: the fields made a struct, a schema in their place refused. */
+const revisionOf = (tag: string, options: unknown) => {
+	const payload = isRecord(options) ? options["payload"] : undefined
+	if (!isRecord(options) || !isRecord(payload) || S.isSchema(payload))
+		return refuse(
+			tag,
+			`revisePayload("${tag}"): payload takes plain fields, as define does ({ title: S.String }), not a schema such as S.Struct({ … })`
+		)
+	return { payload: S.Struct(payload as { readonly [field: string]: SchemaNoContext }), upcast: options["upcast"] }
+}
+
+/** A backlink's target as `define` writes it: one tag, a union's tags, or `optional(…)` of either. */
+const isTarget = (value: unknown): boolean =>
+	typeof value === "string" ||
+	(Array.isArray(value) && value.length > 0 && value.every((tag) => typeof tag === "string")) ||
+	(isOptionalBacklink(value) && !isRequiredFromNow(value))
+
+/**
+ * `addBacklink`'s backlink and options as the builder takes them (`{ key, target, required, migrate }`): one key,
+ * as `define` writes it, and either `{ requiredFrom: "now" }` (a required target) or `{ migrate }`.
+ */
+const backlinkOf = (tag: string, backlink: unknown, options: unknown) => {
+	const shape = `addBacklink("${tag}", { key: "Target" }, { requiredFrom: "now" } or { migrate })`
+	const keys = isRecord(backlink) && !isOptionalBacklink(backlink) ? Object.keys(backlink) : []
+	if (keys.length !== 1)
+		return refuse(
+			tag,
+			`${shape} adds one backlink, written as define writes it; got ${
+				keys.length === 0 ? "no backlink" : `${keys.length} keys (${keys.join(", ")})`
+			}`
+		)
+	const key = keys[0]!
+	const target = (backlink as Readonly<Record<string, unknown>>)[key]
+	if (!isTarget(target))
+		return refuse(tag, `${shape}: "${tag}".${key} names no target (a tag, a list of tags, or Registry.optional(…))`)
+	const optional = isOptionalBacklink(target)
+	const tags = optional ? target.target : target
+	if (isRecord(options) && options["requiredFrom"] === "now") {
+		if (options["migrate"] !== undefined)
+			return refuse(tag, `${shape}: "${tag}".${key} is required from now, so old events lack it; it takes no migrate`)
+		if (optional)
+			return refuse(tag, `${shape}: "${tag}".${key} is required from now, so its target cannot be optional`)
+		return { key, target: tags, required: "from-now" }
+	}
+	if (isRecord(options) && options["requiredFrom"] === undefined && typeof options["migrate"] === "function")
+		return { key, target: tags, required: !optional, migrate: options["migrate"] }
+	return refuse(
+		tag,
+		`${shape}: "${tag}".${key} takes { requiredFrom: "now" } (old events lack it) or { migrate } (old events get it)`
+	)
 }
 
 const identityOf = (oneFactPer: OneFactPer): IdentityMode =>

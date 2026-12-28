@@ -35,19 +35,13 @@ export const base = Registry.define({
 })
 
 export const registry = base
-	.addBacklink("TripObserved", {
-		key: "network",
-		target: "NetworkCreated",
-		required: true,
+	.addBacklink("TripObserved", { network: "NetworkCreated" }, {
 		// The trip's network is its route's network: reached by following the
 		// event's own backlinks, nothing else.
 		migrate: (event) =>
 			event.follow.route.pipe(Effect.map((route) => route.backlinks.network)),
 	})
-	.addBacklink("TripObserved", {
-		key: "originRoute",
-		target: "RouteAdded",
-		required: false,
+	.addBacklink("TripObserved", { originRoute: Registry.optional("RouteAdded") }, {
 		// A later migration sees the key derived by the earlier one.
 		migrate: (event) =>
 			Effect.succeed(
@@ -56,9 +50,7 @@ export const registry = base
 					: Option.none()
 			),
 	})
-	.addBacklink("TripObserved", {
-		key: "note",
-		target: "NoteWritten",
+	.addBacklink("TripObserved", { note: Registry.optional("NoteWritten") }, {
 		migrate: () => Effect.succeed(Option.none()),
 	})
 	.deprecate("OldThing", {

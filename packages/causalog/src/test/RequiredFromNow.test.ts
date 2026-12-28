@@ -1,9 +1,9 @@
 /**
  * A backlink required of new events and absent on old ones (AE13,
  * `docs/architecture/required-backlinks.md` §5, tests 1, 2, 4, 5 and 6): the
- * registry side. `addBacklink(…, { required: "from-now" })` bumps the tag's
+ * registry side. `addBacklink(tag, { key: "Target" }, { requiredFrom: "now" })` bumps the tag's
  * revision and records it as the key's `requiredFrom`; `Registry.describe`
- * and the fingerprint say so only for such a key; `Registry.evolution`
+ * and the fingerprint say so only for such a key; `Registry.incompatibilities`
  * reports moving it. The stores' side is the conformance suite's
  * `requiredBacklinkContract.ts`; the type side is `RequiredFromNow.test.types.ts`.
  */
@@ -28,8 +28,8 @@ const company = () =>
 
 const zoomed = () =>
 	company()
-		.addBacklink("CourierOnboarded", { key: "device", target: "DeviceReceived", required: "from-now" })
-		.addBacklink("CourierOnboarded", { key: "uniform", target: "UniformIssued", required: "from-now" })
+		.addBacklink("CourierOnboarded", { device: "DeviceReceived" }, { requiredFrom: "now" })
+		.addBacklink("CourierOnboarded", { uniform: "UniformIssued" }, { requiredFrom: "now" })
 
 describe('addBacklink(…, { required: "from-now" })', () => {
 	it("bumps the tag's revision by one per call and records it as requiredFrom; revisePayload continues from it", () => {
@@ -46,16 +46,12 @@ describe('addBacklink(…, { required: "from-now" })', () => {
 		expect(registry.events.DepotOpened.revision).toBe(0)
 
 		const revised = registry.revisePayload("CourierOnboarded", {
-			payload: S.Struct({ name: S.String, phone: S.String }),
+			payload: { name: S.String, phone: S.String },
 			upcast: (old) => ({ ...old, phone: "" }),
 		})
 		expect(revised.events.CourierOnboarded.revision).toBe(3)
 		// A later "from-now" key continues from the revised revision.
-		const again = revised.addBacklink("CourierOnboarded", {
-			key: "trainer",
-			target: "DepotOpened",
-			required: "from-now",
-		})
+		const again = revised.addBacklink("CourierOnboarded", { trainer: "DepotOpened" }, { requiredFrom: "now" })
 		const trainer = again.events.CourierOnboarded.backlinks.trainer
 		expect(again.events.CourierOnboarded.revision).toBe(4)
 		expect(isRequiredFromNow(trainer) && trainer.requiredFrom).toBe(4)
@@ -63,13 +59,11 @@ describe('addBacklink(…, { required: "from-now" })', () => {
 
 	it("throws at definition when given a migrate", () => {
 		expect(() =>
-			company().addBacklink("CourierOnboarded", {
-				key: "device",
-				target: "DeviceReceived",
-				required: "from-now",
+			company().addBacklink("CourierOnboarded", { device: "DeviceReceived" }, {
+				requiredFrom: "now",
 				migrate: (() => Effect.succeed(Option.none())) as never,
 			})
-		).toThrow(/required "from-now", so old events lack it; it takes no migrate/)
+		).toThrow(/required from now, so old events lack it; it takes no migrate/)
 	})
 
 	it("Command.record of the tag requires the key in its input", () => {
@@ -130,18 +124,18 @@ describe("Registry.describe and fingerprint", () => {
 		// A from-now key changes it.
 		expect(
 			Registry.fingerprint(
-				example.addBacklink("CourierOnboarded", { key: "trainer", target: "DepotOpened", required: "from-now" })
+				example.addBacklink("CourierOnboarded", { trainer: "DepotOpened" }, { requiredFrom: "now" })
 			)
 		).not.toBe(before)
 	})
 })
 
-describe("Registry.evolution", () => {
+describe("Registry.incompatibilities", () => {
 	const deployed = Registry.describe(company())
 
 	it("reports nothing for adding from-now keys with their bumps, or for turning one optional", () => {
 		const next = Registry.describe(zoomed())
-		expect(Registry.evolution(deployed, next)).toEqual([])
+		expect(Registry.incompatibilities(deployed, next)).toEqual([])
 		const optional: RegistryDescription = {
 			...next,
 			CourierOnboarded: {
@@ -152,7 +146,7 @@ describe("Registry.evolution", () => {
 				},
 			},
 		}
-		expect(Registry.evolution(next, optional)).toEqual([])
+		expect(Registry.incompatibilities(next, optional)).toEqual([])
 	})
 
 	it("reports a from-now key required from a deployed revision (RequiredFromNotAfterRevision)", () => {
@@ -167,7 +161,7 @@ describe("Registry.evolution", () => {
 				},
 			},
 		}
-		expect(Registry.evolution(deployed, next)).toMatchObject([
+		expect(Registry.incompatibilities(deployed, next)).toMatchObject([
 			{ _tag: "RequiredFromNotAfterRevision", tag: "CourierOnboarded", key: "device", requiredFrom: 0, deployed: 0 },
 		])
 	})
@@ -182,13 +176,13 @@ describe("Registry.evolution", () => {
 			},
 		})
 		expect(
-			Registry.evolution(
+			Registry.incompatibilities(
 				previous,
 				withDevice({ targets: ["DeviceReceived"], union: false, required: true, requiredFrom: 2 })
 			)
 		).toMatchObject([{ _tag: "RequiredFromMoved", tag: "CourierOnboarded", key: "device", from: 1, to: 2 }])
 		expect(
-			Registry.evolution(previous, withDevice({ targets: ["DeviceReceived"], union: false, required: true }))
+			Registry.incompatibilities(previous, withDevice({ targets: ["DeviceReceived"], union: false, required: true }))
 		).toMatchObject([{ _tag: "RequiredFromMoved", tag: "CourierOnboarded", key: "device", from: 1, to: null }])
 	})
 })
