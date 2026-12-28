@@ -81,7 +81,7 @@ const key = "causalog/Actor"
  * The actor's slot in an Effect's environment: what `Commands.run` requires,
  * and what {@link provide} and {@link layer} remove.
  */
-export interface Actor {
+export type Actor = {
 	readonly "causalog/Actor": "causalog/Actor"
 }
 
