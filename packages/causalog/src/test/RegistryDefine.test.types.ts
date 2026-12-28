@@ -126,8 +126,10 @@ company.addBacklink("CourierOnboarded", { invitedBy: "AccountOpened" }, {
 company.addBacklink("CourierOnboarded", { invitedBy: "AccountOpened", hub: "DepotOpened" }, { requiredFrom: "now" })
 // @ts-expect-error the options are { requiredFrom: "now" } or { migrate }
 company.addBacklink("CourierOnboarded", { invitedBy: "AccountOpened" })
-// @ts-expect-error the old shape, { key, target, … }, is gone
-company.addBacklink("CourierOnboarded", { key: "invitedBy", target: "AccountOpened", migrate: () => Effect.succeed(Option.none()) })
+// @ts-expect-error the old shape, { key, target, … }, is gone: here it reads as two backlinks, "key" and "target"
+company.addBacklink("CourierOnboarded", { key: "invitedBy", target: "AccountOpened" }, { requiredFrom: "now" })
+// The same backlink written as define writes it, with the same options, compiles.
+company.addBacklink("CourierOnboarded", { invitedBy: "AccountOpened" }, { requiredFrom: "now" })
 // @ts-expect-error requiredFrom takes "now" only
 company.addBacklink("CourierOnboarded", { trainer: "AccountOpened" }, { requiredFrom: 1 })
 

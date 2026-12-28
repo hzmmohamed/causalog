@@ -5,7 +5,7 @@
  * list, and what a store lacks shows as skipped cases, or as failing cases
  * its known gaps name by title.
  */
-import { describe, expect, it, within } from "./vitest.js"
+import { collect, describe, expect, it } from "./vitest.js"
 import { Context, Effect, Layer, Option, Schema as S } from "effect"
 
 import { EventStore, Registry } from "causalog"
@@ -168,9 +168,22 @@ export const suite = <Caps extends Capability>(options: Options<Caps>): void => 
 		...(options.reopen === undefined ? {} : { reopen: options.reopen as ConformanceReopenFactory }),
 	}
 	const gaps = new Map((options.knownGaps ?? []).map((gap) => [gap.case, gap.because] as const))
-	const seen = new Set<string>()
 	const live = subscribes(subject)
-	within({ gaps, seen }, () =>
+	/** Once every case is registered: each gap names a case, and one this store runs. */
+	const checkGaps = (registered: ReadonlyMap<string, boolean>) => {
+		const quoted = (titles: ReadonlyArray<string>) => titles.map((title) => JSON.stringify(title)).join(", ")
+		const unknown = [...gaps.keys()].filter((title) => !registered.has(title))
+		if (unknown.length > 0)
+			throw new Error(
+				`Conformance.suite("${name}"): knownGaps names no case: ${quoted(unknown)} (a gap names a case by its full title)`
+			)
+		const skipped = [...gaps.keys()].filter((title) => registered.get(title) === false)
+		if (skipped.length > 0)
+			throw new Error(
+				`Conformance.suite("${name}"): knownGaps names a case this store skips: ${quoted(skipped)} (it needs a capability, views, reopen or a live store this one lacks; a skipped case takes no gap)`
+			)
+	}
+	collect(gaps, checkGaps, () =>
 		describe(`${name}: conformance`, () => {
 			describeCapabilities(subject)
 			describeQueryWindowContract(subject)
@@ -200,17 +213,6 @@ export const suite = <Caps extends Capability>(options: Options<Caps>): void => 
 			describeCanonicalFormContract(subject)
 			describePendingChainsContract(subject)
 			describeExportContract(subject)
-			// vitest collects the bodies above, in order, before this one: every case is registered by now.
-			describe(`${name}: known gaps`, () => {
-				const unknown = [...gaps.keys()].filter((title) => !seen.has(title))
-				if (unknown.length > 0)
-					throw new Error(
-						`Conformance.suite("${name}"): knownGaps names no case: ${unknown.map((title) => JSON.stringify(title)).join(", ")} (a gap names a case by its full title)`
-					)
-				it("every known gap names a case of the suite", () => {
-					expect([...gaps.keys()].filter((title) => !seen.has(title))).toEqual([])
-				})
-			})
 		})
 	)
 }

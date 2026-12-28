@@ -79,3 +79,20 @@ it("#505: Conformance.suite runs a known gap's case as failing, chosen by its ti
 	// A gap naming no case is refused.
 	expect(() => registered([{ case: "no such case", because: "a typo" }])).toThrow("no such case")
 })
+
+it("#505: a known gap naming a case the store skips is refused, naming it", () => {
+	// The memory store has no `reopen`, so this case is skipped for it.
+	const skippedCase = "over the same data, it decodes once the registry learns the tag"
+	recorded.length = 0
+	Store.Conformance.suite({ name: "memory", layer: Memory.layer, capabilities: Store.Conformance.everyCapability, views })
+	expect(recorded.some(({ title, variant }) => title === skippedCase && kindOf(variant) === "skipped")).toBe(true)
+	expect(() =>
+		Store.Conformance.suite({
+			name: "memory",
+			layer: Memory.layer,
+			capabilities: Store.Conformance.everyCapability,
+			views,
+			knownGaps: [{ case: skippedCase, because: "a planted gap" }],
+		})
+	).toThrow(`knownGaps names a case this store skips: "${skippedCase}"`)
+})

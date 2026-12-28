@@ -205,6 +205,12 @@ type TargetOf<Events> = (keyof Events & string) | readonly (keyof Events & strin
 
 type IsUnion<T, U = T> = T extends unknown ? ([U] extends [T] ? false : true) : never
 
+/**
+ * What `requiredFrom` beside `migrate` is typed as, so passing `"now"` there reads as the reason it is refused (a
+ * backlink old events lack has nothing to migrate). No value is accepted at run time.
+ */
+type FromNowTakesNoMigrate = "a backlink required from now takes no migrate: old events lack it"
+
 /** `addBacklink` adds one backlink a call: a literal with two keys does not compile. */
 type OneBacklink<Key extends string> = true extends IsUnion<Key> ? { readonly "addBacklink adds one backlink a call": never } : unknown
 
@@ -276,7 +282,7 @@ export interface DefinedRegistry<Events extends RegistryEvents> {
 		backlink: { readonly [K in Key]: OptionalBacklink<Target> } & OneBacklink<Key>,
 		options: {
 			readonly migrate: AddBacklinkOptions<Events, Tag, Key, Target, false>["migrate"]
-			readonly requiredFrom?: never
+			readonly requiredFrom?: FromNowTakesNoMigrate
 		}
 	): DefinedRegistry<WithBacklink<Events, Tag, Key, Target, false>>
 	/**
@@ -293,7 +299,7 @@ export interface DefinedRegistry<Events extends RegistryEvents> {
 		backlink: { readonly [K in Key]: Target } & OneBacklink<Key>,
 		options: {
 			readonly migrate: AddBacklinkOptions<Events, Tag, Key, Target, true>["migrate"]
-			readonly requiredFrom?: never
+			readonly requiredFrom?: FromNowTakesNoMigrate
 		}
 	): DefinedRegistry<WithBacklink<Events, Tag, Key, Target, true>>
 	/** Path agreements on `tag`, checked on append (`EventRegistry.agree`). */
