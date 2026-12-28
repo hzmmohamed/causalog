@@ -29,7 +29,7 @@ describe("reserved payload members", () => {
 		})
 		expect(() =>
 			registry.revisePayload("Person", {
-				payload: S.Struct({ name: S.String, $personal: S.String }),
+				payload: { name: S.String, $personal: S.String },
 				upcast: (old) => ({ ...old, $personal: "" }),
 			})
 		).toThrow(/"\$personal"/)

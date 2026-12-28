@@ -2,7 +2,7 @@ import { EventStore, Registry } from "causalog"
 import { DraftEventChain, makeLineageEventFilter, Prunable } from "causalog/store"
 import { encodePosition, SyncQueue, SyncStatus, SyncWatermark } from "../internal/coreSource.js"
 import type { EventId } from "causalog"
-import { describe, expect, it } from "@effect/vitest"
+import { describe, expect, it } from "./vitest.js"
 import { Cause, Effect, Exit, Layer, Option, Schema as S, Stream } from "effect"
 
 

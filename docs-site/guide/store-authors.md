@@ -84,6 +84,6 @@ The [API report](https://github.com/hzmmohamed/causalog/blob/main/api/causalog.a
 
 - **Registry evolution** needs two revisions of a registry, so `Verify.stores` leaves it out (*Left out* in the
   report); `StoreLaws.evolution` in `@causalog/testing/internal` runs it.
-- **The conformance suite** (`runConformance` in `@causalog/testing/store`) is the store's behaviour case by
+- **The conformance suite** (`Conformance.suite({ … })` in `@causalog/testing/store`) is the store's behaviour case by
   case, as vitest tests: capabilities, views, reopening. The laws are properties over generated histories; a store
   author runs both.

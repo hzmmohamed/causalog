@@ -32,7 +32,7 @@ const company = Registry.define({
 	},
 })
 
-const zoomed = company.addBacklink("CourierOnboarded", { key: "device", target: "DeviceReceived", required: "from-now" })
+const zoomed = company.addBacklink("CourierOnboarded", { device: "DeviceReceived" }, { requiredFrom: "now" })
 
 // The marker, and the key sets of each side.
 export const device: RequiredFromNow<"DeviceReceived"> = zoomed.events.CourierOnboarded.backlinks.device
@@ -42,18 +42,12 @@ export const writeOptional: "mentor" = null as unknown as WriteOptionalBacklinkK
 export const readRequired: "depot" = null as unknown as ReadRequiredBacklinkKeys<Backlinks>
 export const readOptional: "mentor" | "device" = null as unknown as ReadOptionalBacklinkKeys<Backlinks>
 
-// Test 2: a migrate with "from-now" does not compile (no overload takes both; the boolean one, tried last,
-// names `required`).
-company.addBacklink("CourierOnboarded", {
-	key: "device",
-	target: "DeviceReceived",
-	// @ts-expect-error a "from-now" backlink takes no migrate: old events lack it
-	required: "from-now",
-	migrate: () => Effect.succeed(Option.none()),
-})
+// Test 2: a migrate with `requiredFrom: "now"` does not compile (no overload takes both).
+// @ts-expect-error a backlink required from now takes no migrate: old events lack it
+company.addBacklink("CourierOnboarded", { device: "DeviceReceived" }, { requiredFrom: "now", migrate: () => Effect.succeed(Option.none()) })
 // The other forms still need theirs.
-// @ts-expect-error `required: true` needs a migrate
-company.addBacklink("CourierOnboarded", { key: "device", target: "DeviceReceived", required: true })
+// @ts-expect-error a backlink old events get needs a migrate
+company.addBacklink("CourierOnboarded", { device: "DeviceReceived" }, {})
 
 // Test 3: a writer's chain without the key does not compile; with it, it does.
 const parts = DraftEventChain.make(zoomed)

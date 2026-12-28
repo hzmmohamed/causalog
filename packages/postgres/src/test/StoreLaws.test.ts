@@ -28,7 +28,6 @@ import { describePg, TestSqlLayer } from "./postgresFixtures.js"
 import * as Evolution from "../../../causalog/src/test/registryEvolutionFixtures.js"
 
 import type { Orders } from "@causalog/testing/internal"
-import type { KnownGap } from "@causalog/testing/store"
 import { testRuns } from "../../../../vitest.shared.js"
 
 /** Histories per law per store (the V03 "Done when"). */
@@ -61,8 +60,8 @@ interface LawConfig<R> {
 	readonly maxEvents: number
 	readonly choose: Orders.ChooseOptions
 	readonly missing: StoreLaws.MissingParentOptions
-	/** Divergences the laws find on this store, by law. */
-	readonly knownBugs: Partial<Record<Law, KnownGap>>
+	/** Divergences the laws find on this store, by law: a bug id of `docs/architecture/module-analysis.md` §2. */
+	readonly knownBugs: Partial<Record<Law, `B${number}`>>
 	readonly timeout: number
 }
 

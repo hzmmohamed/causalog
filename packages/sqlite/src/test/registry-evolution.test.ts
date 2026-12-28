@@ -193,10 +193,7 @@ describe("addBacklink: read-time migration", () => {
 		// Deliberately escapes the closure through a captured constant: the
 		// types cannot stop this, the runtime check does.
 		const sideways = base
-			.addBacklink("TripObserved", {
-				key: "network",
-				target: "NetworkCreated",
-				required: true,
+			.addBacklink("TripObserved", { network: "NetworkCreated" }, {
 				migrate: () => Effect.succeed(brand<"NetworkCreated">(otherNetwork.id)),
 			})
 		return Effect.gen(function* () {
@@ -209,10 +206,7 @@ describe("addBacklink: read-time migration", () => {
 
 	it.effect("a migrate result of the wrong tag fails the read", () => {
 		const wrongTag = base
-			.addBacklink("TripObserved", {
-				key: "network",
-				target: "NetworkCreated",
-				required: true,
+			.addBacklink("TripObserved", { network: "NetworkCreated" }, {
 				migrate: (event) =>
 					Effect.succeed(
 						event.backlinks.route as unknown as EventId<"NetworkCreated">
@@ -252,10 +246,7 @@ describe("addBacklink: types", () => {
 
 	it("migrate can reach only the closure", () => {
 		const attempts = () => [
-			base.addBacklink("TripObserved", {
-				key: "network",
-				target: "NetworkCreated",
-				required: true,
+			base.addBacklink("TripObserved", { network: "NetworkCreated" }, {
 				migrate: () =>
 					// @ts-expect-error -- the store is not in migrate's environment
 					Effect.flatMap(EventStoreReader, (reader) =>
@@ -264,23 +255,15 @@ describe("addBacklink: types", () => {
 							.pipe(Effect.map((node) => node.id as EventId<"NetworkCreated">))
 					),
 			}),
-			base.addBacklink("TripObserved", {
-				key: "network",
-				target: "NetworkCreated",
-				required: true,
+			base.addBacklink("TripObserved", { network: "NetworkCreated" }, {
 				// @ts-expect-error -- a required migration returns the id, not an Option
 				migrate: () => Effect.succeed(Option.none()),
 			}),
-			base.addBacklink("TripObserved", {
-				key: "network",
-				target: "NetworkCreated",
-				// @ts-expect-error -- an optional migration returns an Option
+			// @ts-expect-error -- an optional migration returns an Option
+			base.addBacklink("TripObserved", { network: Registry.optional("NetworkCreated") }, {
 				migrate: (event) => Effect.succeed(event.backlinks.route),
 			}),
-			base.addBacklink("TripObserved", {
-				key: "network",
-				target: "NetworkCreated",
-				required: true,
+			base.addBacklink("TripObserved", { network: "NetworkCreated" }, {
 				migrate: (event) =>
 					event.follow.route.pipe(
 						Effect.map((r) => {
@@ -392,25 +375,25 @@ describe("registry refusals", () => {
 	})
 
 	it("addBacklink refuses a backlink from a tag to itself", () => {
-		expect(() => twoTags().addBacklink("B", { key: "self", target: "B", migrate: noMigrate })).toThrow(
+		expect(() => twoTags().addBacklink("B", { self: Registry.optional("B") }, { migrate: noMigrate })).toThrow(
 			/"B" cannot backlink to itself/
 		)
 	})
 
 	it("addBacklink refuses a backlink that closes a cycle", () => {
-		expect(() => twoTags().addBacklink("A", { key: "later", target: "B", migrate: noMigrate })).toThrow(
+		expect(() => twoTags().addBacklink("A", { later: Registry.optional("B") }, { migrate: noMigrate })).toThrow(
 			/"A" cannot backlink to "B": backlink cycle A → B → A/
 		)
 	})
 
 	it("addBacklink refuses a union with a member that closes a cycle", () => {
 		expect(() =>
-			threeTags().addBacklink("A", { key: "either", target: ["C", "B"], migrate: noMigrate })
+			threeTags().addBacklink("A", { either: Registry.optional(["C", "B"]) }, { migrate: noMigrate })
 		).toThrow(/"A" cannot backlink to "B"/)
 	})
 
 	it("addBacklink accepts a target with no path back", () => {
-		const reg = threeTags().addBacklink("C", { key: "b", target: "B", migrate: noMigrate })
+		const reg = threeTags().addBacklink("C", { b: Registry.optional("B") }, { migrate: noMigrate })
 		expect(Object.keys(reg.events.C.backlinks)).toEqual(["b"])
 	})
 })

@@ -71,7 +71,7 @@ describe("Graph.gate", () => {
 				...libraryBlocks,
 				Archive: { BookArchived: { payload: {}, backlinks: { book: "BookAdded" }, oneFactPer: ["book"] } },
 			}).revisePayload("BookAdded", {
-				payload: S.Struct({ title: S.String, isbn: S.String, year: S.Number }),
+				payload: { title: S.String, isbn: S.String, year: S.Number },
 				upcast: (old) => ({ ...old, year: 0 }),
 			})
 			expect(yield* stack.plan(Graph.Gate("LibraryGate", { model: bare(archived) }))).toEqual({ LibraryGate: "update" })
@@ -203,7 +203,7 @@ describe("#434: the core's gate behind the Resource", () => {
 				const stack = testStack()
 				yield* stack.deploy(Graph.Gate("LibraryGate", { model: bare(revised) }))
 				const incompatible = yield* Effect.flip(stack.plan(Graph.Gate("LibraryGate", { model: bare(libraryRegistry) })))
-				const expected = Registry.evolution(Registry.describe(revised), Registry.describe(libraryRegistry))[0]
+				const expected = Registry.incompatibilities(Registry.describe(revised), Registry.describe(libraryRegistry))[0]
 				expect(expected).toBeDefined()
 				expect(incompatible).toBeInstanceOf(Deployment.DeployRefused)
 				expect(incompatible).toHaveProperty(

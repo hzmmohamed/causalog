@@ -29,7 +29,7 @@ const registry = Registry.define({
 		DeviceReceived: { payload: { serial: S.String }, oneFactPer: ["serial"], authoring: "device" },
 		CourierOnboarded: { payload: { name: S.String }, backlinks: { depot: "DepotOpened" }, oneFactPer: ["name"], authoring: "device" },
 	},
-}).addBacklink("CourierOnboarded", { key: "device", target: "DeviceReceived", required: "from-now" })
+}).addBacklink("CourierOnboarded", { device: "DeviceReceived" }, { requiredFrom: "now" })
 
 const at = DateTime.makeUnsafe("2026-01-01T00:00:00.000Z")
 const iso = DateTime.formatIso(at)

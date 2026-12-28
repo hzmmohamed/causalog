@@ -3,7 +3,7 @@
  *
  * Imported as a namespace: `Registry.define({ … })`, `Registry.optional("Tag")`,
  * `Registry.fingerprint(registry)`,
- * `Registry.describe(registry)`, `Registry.evolution(previous, next)`,
+ * `Registry.describe(registry)`, `Registry.incompatibilities(previous, next)`,
  * `Registry.actorBacklinks(registry)`, `Registry.lint(registry)`.
  */
 import { hashCanonical, RESERVED_PAYLOAD_MEMBERS } from "./EventHash.js"
@@ -120,7 +120,7 @@ export type RegistryDescription = Readonly<Record<string, TagDescription>>
  * Not described: the domain label, the description, path agreements
  * (checked on append, never stored) and backlink migrations (functions).
  * Plain JSON data, so a deploy can keep the previous one and compare
- * ({@link evolution}).
+ * ({@link incompatibilities}).
  */
 export const describe = (registry: Any): RegistryDescription =>
 	Object.fromEntries(
@@ -320,6 +320,17 @@ export const fingerprintOf = (description: RegistryDescription): string =>
 	hashCanonical({ fingerprint: 1, tags: description })
 
 /**
+ * What every finding list of causalog holds: a tag naming the kind of finding,
+ * and a message in words. {@link Incompatibility}, {@link RegistryWarning},
+ * `Model.ModelProblem`, `Model.ModelWarning`, `DomainLint.DomainFinding` and
+ * `Deployment.Finding` each extend it, so a report can print any of them alike.
+ */
+export interface Finding {
+	readonly _tag: string
+	readonly message: string
+}
+
+/**
  * Why a registry cannot follow another: what the previous one wrote that the
  * next one cannot read (`docs/architecture/evolution.md` §2).
  */
@@ -358,9 +369,21 @@ export type Incompatibility =
 			readonly message: string
 	  }
 
+/** A registry, or its description ({@link describe}), as it is plain data. */
+const descriptionOf = (registry: Any | RegistryDescription): RegistryDescription => {
+	const events = (registry as { readonly events?: unknown }).events
+	// A description is tags to plain records; a tag named "events" in one holds a revision, a registry's events do not.
+	return typeof events === "object" && events !== null && typeof (events as { readonly revision?: unknown }).revision !== "number"
+		? describe(registry as Any)
+		: (registry as RegistryDescription)
+}
+
 /**
  * What `next` cannot read of what a build of `previous` wrote, in tag order;
- * empty when `next` may follow `previous` (a deploy gate's registry check):
+ * empty when `next` may follow `previous` (a deploy gate's registry check).
+ * Each side is a registry or its description ({@link describe}): the deployed
+ * side is usually the description a deploy kept, the wanted side the registry
+ * in hand. The incompatibilities:
  *
  * - **a tag removed**: its stored events have no definition any more (removing
  *   a tag is never a registry change; it is `deprecate`);
@@ -368,22 +391,25 @@ export type Incompatibility =
  *   decoded (old readers never decode new shapes);
  * - **a backlink key removed**: stored events name it, and their ids hash it;
  * - **a backlink target removed**: a stored event may point at that tag;
- * - **a `"from-now"` backlink required from a deployed revision**
+ * - **a backlink required from now, from a deployed revision**
  *   (`RequiredFromNotAfterRevision`): a key newly required from revision `r`
  *   where `r` is at most the tag's deployed revision, so events already written
  *   at that revision would be malformed;
- * - **a `"from-now"` backlink moved** (`RequiredFromMoved`): its `requiredFrom`
+ * - **a backlink required from now, moved** (`RequiredFromMoved`): its `requiredFrom`
  *   changed, or it became required of every event (old events lack it).
  *
- * Adding tags, revisions, backlink keys (`.addBacklink`, `"from-now"` ones with
- * their bump included) or targets, turning a `"from-now"` backlink optional, and
- * deprecating, are compatible. The check reads descriptions only; reading a
- * history written under `previous` with `next` is the evolution law's (`@causalog/testing`).
+ * Adding tags, revisions, backlink keys (`.addBacklink`, `{ requiredFrom: "now" }`
+ * ones with their bump included) or targets, turning a backlink required from now
+ * optional, and deprecating, are compatible. The check reads descriptions only;
+ * reading a history written under `previous` with `next` is the evolution law's
+ * (`@causalog/testing`).
  */
-export const evolution = (
-	previous: RegistryDescription,
-	next: RegistryDescription
-): ReadonlyArray<Incompatibility> => {
+export const incompatibilities = (
+	previous: Any | RegistryDescription,
+	next: Any | RegistryDescription
+): ReadonlyArray<Incompatibility> => compare(descriptionOf(previous), descriptionOf(next))
+
+const compare = (previous: RegistryDescription, next: RegistryDescription): ReadonlyArray<Incompatibility> => {
 	const found: Array<Incompatibility> = []
 	for (const tag of Object.keys(previous).sort()) {
 		const was = previous[tag]!

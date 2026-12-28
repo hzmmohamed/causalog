@@ -41,7 +41,7 @@ describePg("Verify.model's stores (#372)", () => {
 				// The stores' requirement (a PgClient) is the check's: it compiles, and runs once provided.
 				const result = yield* Verify.model(Library, {
 					setup,
-					probeSetup,
+					footprintSetup: probeSetup,
 					budget: Verify.budget.small,
 					seed: 1,
 					stores: [Postgres.layerTest({ tableName: "verify_model_events" })],

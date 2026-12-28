@@ -46,10 +46,7 @@ describe("#367: backlinks on the read side", () => {
 	it.effect("#367: a backlink migration reads its event's backlinks and follows them with follow", () =>
 		Effect.gen(function* () {
 			// BookReturned gains `book`, derived by following the return's loan and reading the loan's backlink.
-			const evolved = libraryRegistry.addBacklink("BookReturned", {
-				key: "book",
-				target: "BookAdded",
-				required: true,
+			const evolved = libraryRegistry.addBacklink("BookReturned", { book: "BookAdded" }, {
 				migrate: (returned) => returned.follow.loan.pipe(Effect.map((loan) => loan.backlinks.book)),
 			})
 			// Events as a build before the key stored them: a return names its loan alone.

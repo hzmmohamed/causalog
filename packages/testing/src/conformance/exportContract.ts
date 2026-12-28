@@ -9,7 +9,7 @@
  * of #229 cross from the memory store to each other store; this is each store with itself, over a revised
  * payload, which the library fixture has none of.
  */
-import { describe, expect, it } from "@effect/vitest"
+import { describe, expect, it } from "./vitest.js"
 import { Context as Ctx, DateTime, Effect, Layer, Option, Schema as S, Stream } from "effect"
 
 import { EventStore, Model, Registry } from "causalog"
@@ -27,7 +27,7 @@ const registry = Registry.define({
 		Noted: { payload: { text: S.String }, backlinks: { measured: "Measured" }, oneFactPer: ["text", "measured"] },
 	},
 }).revisePayload("Measured", {
-	payload: S.Struct({ celsius: S.Number, unit: S.String }),
+	payload: { celsius: S.Number, unit: S.String },
 	upcast: (old) => ({ ...old, unit: "C" }),
 })
 

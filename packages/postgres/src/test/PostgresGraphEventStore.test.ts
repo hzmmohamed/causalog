@@ -30,13 +30,7 @@ import { stressRegistry } from "../../../causalog/src/test/fixtures.js"
 import { describePg, MainTestLayer, pgLayer, TestSqlLayer, truncate } from "./postgresFixtures.js"
 import { SyncInbox, SyncQueue } from "../../../causalog/src/SyncPorts.js"
 import { hashEvent, toWireEventId } from "../../../causalog/src/EventHash.js"
-import {
-	describeUnionPathAgreementContract,
-	everyCapability,
-	libraryRegistry,
-	runConformance,
-	runDifferential,
-} from "@causalog/testing/store"
+import { Conformance, describeUnionPathAgreementContract, libraryRegistry, runDifferential } from "@causalog/testing/store"
 import * as Store from "../../../causalog/src/store.js"
 import * as Filter from "../../../causalog/src/Filter.js"
 import { Memory } from "../../../causalog/src/memory.js"
@@ -387,29 +381,26 @@ describePg("subscribe matches the stored payload", () => {
 
 // Every case on one table: each case's layer empties it when it builds.
 describePg("Postgres store contracts", () => {
-	runConformance(
-		"Postgres store",
-		postgresTestLayer("conformance_events"),
-		everyCapability,
-		// Postgres's divergences from the contract (`docs/architecture/module-analysis.md` §2): none.
-		[],
-		postgresViews("conformance_view_events"),
-		{
-			// One table: the first open empties it, later ones open what it holds.
-			reopen: () => {
-				let opened = false
-				return (registry) => {
-					if (!opened) {
-						opened = true
-						return postgresTestLayer("reopen_events")(registry)
-					}
-					return Postgres.layerQueue(registry, { tableName: "reopen_events", syncQueue: true }).pipe(
-						Layer.provideMerge(TestSqlLayer)
-					)
+	// Postgres's gaps against the contract (`docs/architecture/module-analysis.md` §2): none.
+	Conformance.suite({
+		name: "Postgres store",
+		layer: postgresTestLayer("conformance_events"),
+		capabilities: Conformance.everyCapability,
+		views: postgresViews("conformance_view_events"),
+		// One table: the first open empties it, later ones open what it holds.
+		reopen: () => {
+			let opened = false
+			return (registry) => {
+				if (!opened) {
+					opened = true
+					return postgresTestLayer("reopen_events")(registry)
 				}
-			},
-		}
-	)
+				return Postgres.layerQueue(registry, { tableName: "reopen_events", syncQueue: true }).pipe(
+					Layer.provideMerge(TestSqlLayer)
+				)
+			}
+		},
+	})
 
 	// The union contract again on a pool of ONE connection: rule checking reads
 	// stored events (cache misses included) through append's own transaction, so
@@ -417,8 +408,7 @@ describePg("Postgres store contracts", () => {
 	const oneConnection: ConformanceStore = {
 		name: "Postgres store, one pooled connection",
 		layer: postgresTestLayer("union_path_agreement_events", pgLayer({ maxConnections: 1 })),
-		capabilities: everyCapability,
-		knownBugs: [],
+		capabilities: Conformance.everyCapability,
 	}
 	describeUnionPathAgreementContract(oneConnection)
 

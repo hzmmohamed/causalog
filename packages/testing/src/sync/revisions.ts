@@ -28,7 +28,7 @@ export const after = Registry.define({
 	},
 })
 	.revisePayload("BookAdded", {
-		payload: S.Struct({ title: S.String, isbn: S.String, year: S.Number }),
+		payload: { title: S.String, isbn: S.String, year: S.Number },
 		upcast: (old) => ({ ...old, year: 0 }),
 	})
 	.deprecate("NoteWritten", { reason: "notes moved to reviews", supersededBy: ["ReviewWritten"] })

@@ -6,7 +6,7 @@
  * context that pins nothing (B4) or pins a window (B39); and an append is
  * idempotent, with ids that are the same on every store.
  */
-import { describe, expect, it } from "@effect/vitest"
+import { describe, expect, it } from "./vitest.js"
 import { DateTime, Effect, Result, Scheduler, Schema as S, Stream } from "effect"
 
 import { EventStore, Registry } from "causalog"
@@ -14,7 +14,6 @@ import { DraftEventChain, makeLineageEventFilter } from "causalog/store"
 import { hashEvent } from "causalog/store/authoring"
 import type { EventId } from "causalog"
 import { BOOK, libraryRegistry, MARY, seedLibrary } from "../libraryRegistry.js"
-import { itEffectUnless } from "./store.js"
 
 import type { ConformanceStore } from "./store.js"
 
@@ -95,7 +94,7 @@ export const describeAppendContract = (subject: ConformanceStore) =>
 		// Two appends validated against one context, each invalidating the other:
 		// exactly one wins. A store that checked the context outside its write
 		// would let both win (memory did, B3).
-		itEffectUnless(subject, "B3")(
+		it.effect(
 			"of two concurrent appends against one context, each invalidating the other, exactly one wins (B3)",
 			() =>
 				Effect.gen(function* () {
@@ -121,7 +120,7 @@ export const describeAppendContract = (subject: ConformanceStore) =>
 
 		// A context that read nothing has nothing to be stale about. The SQL
 		// stores fail it against any later event.
-		itEffectUnless(subject, "B4")(
+		it.effect(
 			"a context with no filters conflicts with nothing (B4)",
 			() =>
 				Effect.gen(function* () {
@@ -139,7 +138,7 @@ export const describeAppendContract = (subject: ConformanceStore) =>
 		// Rule 3: reads and conflict checks evaluate the same filter, window
 		// included. SQLite and memory ignored the window in the check (the
 		// window half of B4, split out as B39).
-		itEffectUnless(subject, "B39")(
+		it.effect(
 			"a context pinned to an occurredAt window ignores a later event outside it (B39)",
 			() =>
 				Effect.gen(function* () {

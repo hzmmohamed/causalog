@@ -8,7 +8,7 @@
  * - **`DomainLintUnaccepted`**, with `domains`: a cross-domain link, cycle or
  *   rule finding the baseline file does not accept (`DomainLint.checkDomainMap`);
  * - **`RegistryIncompatible`**, with `previous`: the registry cannot read what
- *   the previous deploy's registry wrote (`Registry.evolution` against the
+ *   the previous deploy's registry wrote (`Registry.incompatibilities` against the
  *   manifest's `registry.description`): a tag removed, a revision lowered, a
  *   backlink key or target removed;
  * - **`DevicesStranded`**, with `devices`: a device the hub recorded within the
@@ -32,7 +32,7 @@ import { Data, DateTime, Effect, FileSystem } from "effect"
 import { checkDomainMap } from "./DomainLint.js"
 import { domainMap } from "./DomainMap.js"
 import * as Lock from "./DeploymentLock.js"
-import { describe as describeRegistry, evolution } from "./Registry.js"
+import { describe as describeRegistry, incompatibilities } from "./Registry.js"
 
 import type { Duration } from "effect"
 import type { DomainFinding, DomainRule } from "./DomainLint.js"
@@ -50,18 +50,24 @@ export interface RuleLockBroken {
 	readonly rule: string
 	readonly problem: Lock.Problem
 	readonly detail: string
+	/** {@link describeFinding}'s line. */
+	readonly message: string
 }
 
 /** The registry cannot read what the previous deploy's registry wrote. */
 export interface RegistryIncompatible {
 	readonly _tag: "RegistryIncompatible"
 	readonly incompatibility: Incompatibility
+	/** {@link describeFinding}'s line, which holds the incompatibility's own message. */
+	readonly message: string
 }
 
 /** A domain-lint finding the baseline does not accept. */
 export interface DomainLintUnaccepted {
 	readonly _tag: "DomainLintUnaccepted"
 	readonly finding: DomainFinding
+	/** {@link describeFinding}'s line. */
+	readonly message: string
 }
 
 /**
@@ -75,13 +81,17 @@ export interface DevicesStranded {
 	readonly tag: string
 	readonly revision: number
 	readonly reads: number | null
+	/** {@link describeFinding}'s line. */
+	readonly message: string
 }
 
-/** What fails the gate. */
+/** What fails the gate: each finding says what it is in `message`, as `Registry.Finding` does. */
 export type Finding = RuleLockBroken | RegistryIncompatible | DomainLintUnaccepted | DevicesStranded
 
-/** One line of prose for a finding. */
-export const describeFinding = (finding: Finding): string => {
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
+
+/** One line of prose for a finding: its `message`, from its other fields. */
+export const describeFinding = (finding: DistributiveOmit<Finding, "message">): string => {
 	switch (finding._tag) {
 		case "RuleLockBroken":
 			return `rule lock: ${finding.rule}: ${finding.detail}`
@@ -95,6 +105,12 @@ export const describeFinding = (finding: Finding): string => {
 				: `registry skew: a recently seen device on ${finding.fingerprint} writes ${finding.tag} at revision ${finding.revision}; this registry reads up to ${finding.reads}`
 	}
 }
+
+/** The finding, with {@link describeFinding}'s line as its message. */
+const withMessage = <F extends DistributiveOmit<Finding, "message">>(finding: F): F & { readonly message: string } => ({
+	...finding,
+	message: describeFinding(finding),
+})
 
 // ============================================================================
 // Errors
@@ -126,7 +142,7 @@ export class DeployRefused extends Data.TaggedError("DeployRefused")<{
 	readonly findings: ReadonlyArray<Finding>
 }> {
 	override get message() {
-		return `The deploy gate of ${this.model} failed:\n${this.findings.map((f) => `- ${describeFinding(f)}`).join("\n")}`
+		return `The deploy gate of ${this.model} failed:\n${this.findings.map((f) => `- ${f.message}`).join("\n")}`
 	}
 }
 
@@ -190,7 +206,7 @@ const lockFindings = (model: Model, path: string) =>
 		const locked = yield* Effect.try({ try: () => Lock.parse(text), catch: (error) => unreadable(reasonOf(error)) })
 		const { failures } = Lock.compare(locked, yield* Lock.of(model))
 		return failures.map(
-			(f): RuleLockBroken => ({ _tag: "RuleLockBroken", rule: f.rule, problem: f.problem, detail: f.detail })
+			(f): RuleLockBroken => withMessage({ _tag: "RuleLockBroken", rule: f.rule, problem: f.problem, detail: f.detail })
 		)
 	})
 
@@ -199,7 +215,7 @@ const lintFindings = (model: Model, domains: NonNullable<CheckOptions["domains"]
 		readText(domains.baseline, (reason) => new BaselineUnreadable({ path: domains.baseline, reason })),
 		(text) =>
 			checkDomainMap(domainMap(model.events, domains.map), text, domains.rules).map(
-				(finding): DomainLintUnaccepted => ({ _tag: "DomainLintUnaccepted", finding })
+				(finding): DomainLintUnaccepted => withMessage({ _tag: "DomainLintUnaccepted", finding })
 			)
 	)
 
@@ -215,7 +231,7 @@ const skewOf = (
 		Object.entries(device.revisions).flatMap(([tag, revision]): ReadonlyArray<DevicesStranded> => {
 			const held = description[tag]
 			return held === undefined || held.revision < revision
-				? [{ _tag: "DevicesStranded", fingerprint: device.fingerprint, tag, revision, reads: held?.revision ?? null }]
+				? [withMessage({ _tag: "DevicesStranded", fingerprint: device.fingerprint, tag, revision, reads: held?.revision ?? null })]
 				: []
 		})
 	)
@@ -228,10 +244,10 @@ const skewFindings = <E, R>(model: Model, devices: NonNullable<CheckOptions<E, R
 		return skewOf(describeRegistry(model.events), recorded, devices.published)
 	})
 
-/** Each way the registry described by `next` (wanted) cannot read what `previous` (deployed) wrote (`Registry.evolution`), as a finding. */
+/** Each way the registry described by `next` (wanted) cannot read what `previous` (deployed) wrote (`Registry.incompatibilities`), as a finding. */
 export const evolutionOf = (previous: RegistryDescription, next: RegistryDescription): ReadonlyArray<RegistryIncompatible> =>
-	evolution(previous, next).map(
-		(incompatibility): RegistryIncompatible => ({ _tag: "RegistryIncompatible", incompatibility })
+	incompatibilities(previous, next).map(
+		(incompatibility): RegistryIncompatible => withMessage({ _tag: "RegistryIncompatible", incompatibility })
 	)
 
 /**

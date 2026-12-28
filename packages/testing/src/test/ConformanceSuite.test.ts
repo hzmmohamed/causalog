@@ -48,11 +48,10 @@ const decodeGap = "a stored row whose payload does not decode is reported to a c
 const rolePathGap = "context reads with role paths each get their own events (DR-06)"
 const newerGap = "a stored row of a newer payload revision is reported as NEWER_REVISION, and skipped (B20)"
 
-it.fails("#505: Conformance.suite runs a known gap's case as failing, chosen by its title", () => {
+it("#505: Conformance.suite runs a known gap's case as failing, chosen by its title", () => {
 	/** The cases `Conformance.suite` registers on the memory store with `knownGaps`, by title. */
 	const registered = (knownGaps: ReadonlyArray<{ readonly case: string; readonly because: string }>) => {
 		recorded.length = 0
-		// @ts-expect-error #505: not built yet
 		Store.Conformance.suite({ name: "memory", layer: Memory.layer, capabilities: Store.Conformance.everyCapability, views, knownGaps })
 		return new Map(recorded.map(({ title, variant }) => [title, kindOf(variant)]))
 	}
@@ -79,4 +78,21 @@ it.fails("#505: Conformance.suite runs a known gap's case as failing, chosen by 
 
 	// A gap naming no case is refused.
 	expect(() => registered([{ case: "no such case", because: "a typo" }])).toThrow("no such case")
+})
+
+it("#505: a known gap naming a case the store skips is refused, naming it", () => {
+	// The memory store has no `reopen`, so this case is skipped for it.
+	const skippedCase = "over the same data, it decodes once the registry learns the tag"
+	recorded.length = 0
+	Store.Conformance.suite({ name: "memory", layer: Memory.layer, capabilities: Store.Conformance.everyCapability, views })
+	expect(recorded.some(({ title, variant }) => title === skippedCase && kindOf(variant) === "skipped")).toBe(true)
+	expect(() =>
+		Store.Conformance.suite({
+			name: "memory",
+			layer: Memory.layer,
+			capabilities: Store.Conformance.everyCapability,
+			views,
+			knownGaps: [{ case: skippedCase, because: "a planted gap" }],
+		})
+	).toThrow(`knownGaps names a case this store skips: "${skippedCase}"`)
 })

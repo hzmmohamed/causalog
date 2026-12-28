@@ -174,33 +174,39 @@ export const kit = <Reg extends AnyRegistry>(registry: Reg): Kit<Reg> => {
 // Problems and warnings
 // ============================================================================
 
-/** Why `make` refused a model. */
+/** Why `make` refused a model: each problem names what it is about, and says what is wrong in `message`. */
 export type ModelProblem =
 	| {
 			readonly _tag: "CommandEmitsUnknownTag"
 			readonly command: string
 			readonly tag: string
+			readonly message: string
 	  }
 	| {
 			readonly _tag: "QuerySelectsUnknownTag"
 			readonly query: string
 			readonly tag: string
+			readonly message: string
 	  }
 	| {
 			readonly _tag: "DuplicateCommandName"
 			readonly command: string
+			readonly message: string
 	  }
 	| {
 			readonly _tag: "DuplicateQueryName"
 			readonly query: string
+			readonly message: string
 	  }
 	| {
 			readonly _tag: "HorizonTagUnknown"
 			readonly tag: string
+			readonly message: string
 	  }
 	| {
 			readonly _tag: "DuplicateRuleName"
 			readonly rule: string
+			readonly message: string
 	  }
 	| {
 			/** A rule's query selects a tag not in the registry. */
@@ -208,11 +214,13 @@ export type ModelProblem =
 			readonly rule: string
 			readonly query: string
 			readonly tag: string
+			readonly message: string
 	  }
 	| {
 			readonly _tag: "RuleForEachUnknownTag"
 			readonly rule: string
 			readonly tag: string
+			readonly message: string
 	  }
 	| {
 			/**
@@ -224,12 +232,14 @@ export type ModelProblem =
 			readonly query: string
 			readonly tag: string
 			readonly reason: string
+			readonly message: string
 	  }
 	| {
 			/** The rule's `forEach` id fills no parameter of its query. */
 			readonly _tag: "RuleParamUnbound"
 			readonly rule: string
 			readonly reason: string
+			readonly message: string
 	  }
 
 /** What `make` warns about: the model is usable, but something is likely wrong. */
@@ -271,7 +281,15 @@ export type ModelWarning =
 			readonly message: string
 	  }
 
-const problemText = (problem: ModelProblem): string => {
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
+
+/** A problem's fields, before its message. */
+type ProblemFields = DistributiveOmit<ModelProblem, "message">
+
+/** The problem, with its message. */
+const problem = (fields: ProblemFields): ModelProblem => ({ ...fields, message: problemText(fields) }) as ModelProblem
+
+const problemText = (problem: ProblemFields): string => {
 	switch (problem._tag) {
 		case "CommandEmitsUnknownTag":
 			return `command "${problem.command}" emits "${problem.tag}", which is not in the registry`
@@ -302,7 +320,7 @@ export class ModelInvalid extends Data.TaggedError("ModelInvalid")<{
 	readonly problems: ReadonlyArray<ModelProblem>
 }> {
 	override get message(): string {
-		return `Model "${this.model}" is invalid: ${this.problems.map(problemText).join("; ")}.`
+		return `Model "${this.model}" is invalid: ${this.problems.map((problem) => problem.message).join("; ")}.`
 	}
 }
 
@@ -409,19 +427,19 @@ export const make = <
 	const problems: Array<ModelProblem> = []
 	const warnings: Array<ModelWarning> = []
 
-	for (const tag of horizonOnly) if (!known(tag)) problems.push({ _tag: "HorizonTagUnknown", tag })
+	for (const tag of horizonOnly) if (!known(tag)) problems.push(problem({ _tag: "HorizonTagUnknown", tag }))
 
 	const commands: Record<string, AnyCommandDefinition> = {}
 	for (const command of list as ReadonlyArray<AnyCommandDefinition>) {
-		if (Object.hasOwn(commands, command.name)) problems.push({ _tag: "DuplicateCommandName", command: command.name })
+		if (Object.hasOwn(commands, command.name)) problems.push(problem({ _tag: "DuplicateCommandName", command: command.name }))
 		commands[command.name] = command
 		for (const tag of command.emits)
-			if (!known(tag)) problems.push({ _tag: "CommandEmitsUnknownTag", command: command.name, tag })
+			if (!known(tag)) problems.push(problem({ _tag: "CommandEmitsUnknownTag", command: command.name, tag }))
 	}
 
 	const seen = new Set<string>()
 	for (const query of queries as ReadonlyArray<Query<string, unknown, unknown>>) {
-		if (seen.has(query.name)) problems.push({ _tag: "DuplicateQueryName", query: query.name })
+		if (seen.has(query.name)) problems.push(problem({ _tag: "DuplicateQueryName", query: query.name }))
 		seen.add(query.name)
 
 		const probed = sourceTags(query)
@@ -433,7 +451,7 @@ export const make = <
 			})
 		else {
 			for (const tag of probed.value)
-				if (!known(tag)) problems.push({ _tag: "QuerySelectsUnknownTag", query: query.name, tag })
+				if (!known(tag)) problems.push(problem({ _tag: "QuerySelectsUnknownTag", query: query.name, tag }))
 			const beyond = probed.value.filter((tag) => horizonOnly.includes(tag))
 			if (beyond.length > 0)
 				warnings.push({
@@ -462,7 +480,7 @@ export const make = <
 
 	const ruleNames = new Set<string>()
 	for (const rule of (definition.rules ?? []) as ReadonlyArray<Rule.AnyRule>) {
-		if (ruleNames.has(rule.name)) problems.push({ _tag: "DuplicateRuleName", rule: rule.name })
+		if (ruleNames.has(rule.name)) problems.push(problem({ _tag: "DuplicateRuleName", rule: rule.name }))
 		ruleNames.add(rule.name)
 
 		const probed = sourceTags(rule.over)
@@ -476,12 +494,12 @@ export const make = <
 		else
 			for (const tag of probed.value)
 				if (!known(tag))
-					problems.push({ _tag: "RuleSelectsUnknownTag", rule: rule.name, query: rule.over.name, tag })
+					problems.push(problem({ _tag: "RuleSelectsUnknownTag", rule: rule.name, query: rule.over.name, tag }))
 
 		if (rule.forEach !== undefined && !known(rule.forEach))
-			problems.push({ _tag: "RuleForEachUnknownTag", rule: rule.name, tag: rule.forEach })
+			problems.push(problem({ _tag: "RuleForEachUnknownTag", rule: rule.name, tag: rule.forEach }))
 		const binding = bindingOf(rule)
-		if (binding._tag === "Unbound") problems.push({ _tag: "RuleParamUnbound", rule: rule.name, reason: binding.reason })
+		if (binding._tag === "Unbound") problems.push(problem({ _tag: "RuleParamUnbound", rule: rule.name, reason: binding.reason }))
 	}
 
 	if (problems.length > 0) throw new ModelInvalid({ model: name, problems })
@@ -505,7 +523,7 @@ const groupProblems = (query: Query<string, unknown, unknown>, sourceTagsRead: R
 	const spec = query.fold.spec
 	if (spec?._tag !== "GroupBy") return []
 	const problems: Array<ModelProblem> = []
-	const missing = (tag: string, reason: string) => problems.push({ _tag: "ReducerPathMissing", query: query.name, tag, reason })
+	const missing = (tag: string, reason: string) => problems.push(problem({ _tag: "ReducerPathMissing", query: query.name, tag, reason }))
 	for (const [tag, path] of Object.entries(spec.via))
 		if (keyPathSteps(query.registry, tag, path.split("."), spec.target).length === 0)
 			missing(tag, `the path "${path}" does not lead to "${spec.target}"`)

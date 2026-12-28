@@ -47,7 +47,7 @@ const RequiredFromNowBrand: unique symbol = Symbol.for("causalog/RequiredFromNow
 
 /**
  * A backlink required of events written from now on and absent on old ones
- * (`addBacklink(tag, { …, required: "from-now" })`; `docs/architecture/required-backlinks.md`).
+ * (`addBacklink(tag, { key: target }, { requiredFrom: "now" })`; `docs/architecture/required-backlinks.md`).
  * An {@link OptionalBacklink} to readers, which cannot tell from the type which
  * revision they hold; required of writers. `requiredFrom` is the payload
  * revision (`rev`) from which events must carry it.

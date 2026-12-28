@@ -1,30 +1,25 @@
 /**
  * @causalog/testing/store: what a store author runs to prove a store, under vitest with `@effect/vitest`.
  *
- * - {@link runConformance}: every contract case on one store, from its layer and its capability flags
- *   (fixed by the layer's type, `CapabilitiesOf`); a case needing a capability the store lacks is skipped.
+ * - `Conformance.suite({ name, layer, capabilities, … })`: every contract case on one store, from its layer and
+ *   its capability flags (fixed by the layer's type, `Conformance.CapabilitiesOf`); a case needing a capability
+ *   the store lacks is skipped, and a case its `knownGaps` name by title runs as failing.
  * - {@link runDifferential} / {@link differential}: random histories on the store and on the memory store,
- *   compared.
+ *   compared; `differential` is the Effect, `runDifferential` registers it as a test.
  * - The library fixture (`libraryRegistry`, `seedLibrary`, `MARY`, `BOOK`) the suites append.
  *
  * This entry registers vitest suites, so it imports `vitest` and `@effect/vitest`; the root entry
  * (`@causalog/testing`) imports neither. The suite imports nothing Node-only, so it also runs where vitest runs in
  * a Worker.
  */
+export * as Conformance from "./conformance/Conformance.js"
+// The capability types, also `Conformance.Capabilities`, `Conformance.CapabilitiesOf` and `Conformance.Capability`.
+export type { Capabilities, CapabilitiesOf, Capability } from "./conformance/capabilities.js"
 export {
 	describeUnionPathAgreementContract,
-	everyCapability,
-	noCapability,
-	runConformance,
-	type BugId,
-	type Capabilities,
-	type CapabilitiesOf,
-	type Capability,
 	type ConformanceLayerFactory,
 	type ConformanceStore,
 	type ConformanceViewsFactory,
-	type KnownGap,
-	type TodoId,
 } from "./conformance/index.js"
 export {
 	compare,

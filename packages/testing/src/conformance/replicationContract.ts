@@ -14,7 +14,7 @@ import { sequenceOf } from "causalog/internal"
 import { EventNotFound, Hub, hubFetching, SyncInbox, toWireEventId } from "../internal/coreSource.js"
 import type { EventId } from "causalog"
 import type { FetchEventResponse } from "../internal/coreSource.js"
-import { describe, expect, it } from "@effect/vitest"
+import { describe, expect, it } from "./vitest.js"
 import { DateTime, Effect, Ref, Schema as S } from "effect"
 
 

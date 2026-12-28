@@ -7,8 +7,7 @@ import { Memory } from "causalog/memory"
 import { DraftEventChain, makeLineageEventFilter, Prunable, Sequenced } from "causalog/store"
 import type { RetentionOptions } from "causalog/store"
 import type { EventId } from "causalog"
-import { everyCapability, libraryRegistry, runConformance, runDifferential } from "@causalog/testing/store"
-import type { CapabilitiesOf } from "@causalog/testing/store"
+import { Conformance, libraryRegistry, runDifferential } from "@causalog/testing/store"
 import type { SyncInbox, SyncQueue, SyncStatus } from "causalog/sync-ports"
 
 import { Kv } from "../index.js"
@@ -20,23 +19,21 @@ import { Library } from "../../../testing/src/test/libraryModel.js"
 const kvTestLayer = (registry: Registry.Any, options?: RetentionOptions) =>
 	Kv.layer(registry, { backing: Kv.Backing.memory(), ...options })
 
-const kvCapabilities: CapabilitiesOf<Sequenced | Prunable | SyncQueue | SyncInbox | SyncStatus> = everyCapability
+const kvCapabilities: Conformance.CapabilitiesOf<Sequenced | Prunable | SyncQueue | SyncInbox | SyncStatus> =
+	Conformance.everyCapability
 
-runConformance(
-	"key-value store",
-	kvTestLayer,
-	kvCapabilities,
-	// The key-value store's divergences from the contract (`docs/architecture/module-analysis.md` §2): none.
-	[],
-	(registry) => kvTestLayer(registry),
-	{
-		// One memory backing, opened under each registry in turn.
-		reopen: () => {
-			const store = Kv.Backing.memory()
-			return (registry) => Kv.layer(registry, { backing: store })
-		},
-	}
-)
+// The key-value store's gaps against the contract (`docs/architecture/module-analysis.md` §2): none.
+Conformance.suite({
+	name: "key-value store",
+	layer: kvTestLayer,
+	capabilities: kvCapabilities,
+	views: (registry) => kvTestLayer(registry),
+	// One memory backing, opened under each registry in turn.
+	reopen: () => {
+		const store = Kv.Backing.memory()
+		return (registry) => Kv.layer(registry, { backing: store })
+	},
+})
 
 describe("key-value store: differential", () => {
 	runDifferential("key-value store", (registry) => kvTestLayer(registry))

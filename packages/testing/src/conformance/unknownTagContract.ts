@@ -15,7 +15,7 @@ import type { EventId } from "causalog"
 import type { LineageEventFilter, UndecodableEvent } from "causalog/store"
 import type { EncodedEventNode } from "causalog/store/authoring"
 import type { FetchEventResponse } from "../internal/coreSource.js"
-import { describe, expect, it } from "@effect/vitest"
+import { describe, expect, it } from "./vitest.js"
 import { Cause, DateTime, Effect, Exit, Schema as S, Stream } from "effect"
 
 import type { Capability } from "./capabilities.js"

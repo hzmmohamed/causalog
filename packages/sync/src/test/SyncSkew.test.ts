@@ -36,7 +36,7 @@ import type { AnyRegistry } from "../../../causalog/src/EventRegistry.js"
 const deviceRegistry = libraryRegistry
 /** The next build: BookAdded gains `year` (revision 1). */
 const revisedRegistry = libraryRegistry.revisePayload("BookAdded", {
-	payload: S.Struct({ title: S.String, isbn: S.String, year: S.Number }),
+	payload: { title: S.String, isbn: S.String, year: S.Number },
 	upcast: (old) => ({ ...old, year: 0 }),
 })
 /** The hub's build: the next one, with members now coming from elsewhere. */

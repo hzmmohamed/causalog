@@ -32,14 +32,14 @@ const registry = Registry.define({
 	},
 })
 	.revisePayload("ThingCreated", {
-		payload: S.Struct({
+		payload: {
 			name: S.String,
 			city: S.String,
 			area: S.Union([
 				S.TaggedStruct("Defined", { name: S.NonEmptyString }),
 				S.TaggedStruct("LegacyCity", { city: S.String }),
 			]),
-		}),
+		},
 		upcast: (old) => ({
 			...old,
 			area: { _tag: "LegacyCity" as const, city: old.city },

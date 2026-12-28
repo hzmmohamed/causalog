@@ -5,7 +5,7 @@
  * the id; a replicated insert refuses a non-canonical event with
  * `PayloadNotCanonical` before anything is stored, even when its id matches.
  */
-import { describe, expect, it } from "@effect/vitest"
+import { describe, expect, it } from "./vitest.js"
 import { DateTime, Effect, Result, Schema as S, Stream } from "effect"
 
 import { EventStore, Registry } from "causalog"
@@ -24,7 +24,7 @@ const registry = Registry.define({
 	},
 })
 	.revisePayload("Revised", {
-		payload: S.Struct({ name: S.String, city: S.String }),
+		payload: { name: S.String, city: S.String },
 		upcast: (old) => ({ ...old, city: "" }),
 	})
 

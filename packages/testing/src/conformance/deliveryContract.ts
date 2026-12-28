@@ -13,10 +13,9 @@ import {
 } from "causalog/store"
 import { sequenceOf } from "causalog/internal"
 import { stored, SyncInbox } from "../internal/coreSource.js"
-import { describe, expect, it } from "@effect/vitest"
+import { describe, expect, it } from "./vitest.js"
 import { DateTime, Effect, Fiber, Schedule, Schema as S, Stream } from "effect"
 
-import { itLiveUnless } from "./store.js"
 
 import type { ConformanceStore } from "./store.js"
 
@@ -68,7 +67,7 @@ export const describeDeliveryContract = (subject: ConformanceStore) =>
 			// SQLite announces the ignored insert under the next sequence number,
 			// which the following append is then assigned too.
 			describe.skipIf(!subject.capabilities.sequenced)("sequence numbers", () => {
-				itLiveUnless(subject, "B8")(
+				it.live(
 					"an ignored replicated insert announces no sequence number (B8)",
 					() =>
 						Effect.gen(function* () {

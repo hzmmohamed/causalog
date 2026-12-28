@@ -1,4 +1,4 @@
-import { describe, expect, it } from "@effect/vitest"
+import { describe, expect, it } from "./vitest.js"
 import { DateTime, Effect, Option, Schema as S, Stream } from "effect"
 
 import { EventStore, Registry } from "causalog"

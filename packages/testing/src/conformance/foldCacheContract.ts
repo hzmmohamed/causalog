@@ -10,7 +10,7 @@
  * Read-your-writes (`{ after: token }`) and `upTo` an earlier frontier hold
  * through the cache too.
  */
-import { describe, expect, it } from "@effect/vitest"
+import { describe, expect, it } from "./vitest.js"
 import { DateTime, Effect, Metric, Option } from "effect"
 import * as fc from "fast-check"
 

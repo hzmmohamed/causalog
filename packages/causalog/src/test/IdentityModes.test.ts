@@ -101,7 +101,7 @@ describe("identity in Registry.define (oneFactPer)", () => {
 				},
 			})
 			expect(() =>
-				registry.revisePayload("RiderRegistered", { payload: Rider, upcast: (old) => ({ ...old, name: "" as never }) })
+				registry.revisePayload("RiderRegistered", { payload: Rider.fields, upcast: (old) => ({ ...old, name: "" as never }) })
 			).toThrow(/"RiderRegistered" has a personal field \(\/name\)/)
 		})
 

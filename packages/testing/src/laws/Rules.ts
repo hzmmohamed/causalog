@@ -21,7 +21,7 @@
  *   `Unreachable`; none after a truncated one or a walk is `NotReached`.
  *
  * Before any history is generated, the commands' and rules' footprints
- * (`Footprint.of`, probed over `probeSetup`'s store, by default `setup`'s)
+ * (`Footprint.of`, probed over `footprintSetup`'s store, by default `setup`'s)
  * give two static checks:
  *
  * - **Skipping.** The cone of influence: the tags the rules read (their
@@ -101,7 +101,7 @@ export interface CheckOptions extends Explore.ExploreOptions {
 	 * (a loan for a command that takes one) without changing where the
 	 * exploration starts.
 	 */
-	readonly probeSetup?: Effect.Effect<unknown, unknown, EventStore>
+	readonly footprintSetup?: Effect.Effect<unknown, unknown, EventStore>
 }
 
 /**
@@ -134,7 +134,7 @@ export const describeUnpinned = (finding: Unpinned): string =>
 	`${finding.command} can break ${finding.rule}: it emits ${finding.emits.join(", ")}, which the rule reads, and ` +
 	(finding.probed
 		? `pins no filter over the rule's sources (${finding.sources.join(", ")})`
-		: `no probe reached its captureContext, so its pins are unknown (a \`probeSetup\` with events its inputs can name lets it be probed)`)
+		: `no probe reached its captureContext, so its pins are unknown (a \`footprintSetup\` with events its inputs can name lets it be probed)`)
 
 /** Where an always or stable rule fails in one history: the instance and its answers. */
 export type Failure =
@@ -220,7 +220,7 @@ interface Footprints {
 const footprintsOf = (model: RuleModel, options: CheckOptions) =>
 	Effect.gen(function* () {
 		const names = options.commands ?? Object.keys(model.commands)
-		const setup = options.probeSetup ?? options.setup
+		const setup = options.footprintSetup ?? options.setup
 		const commands = yield* Effect.forEach(names, (name) => {
 			const command = model.commands[name]
 			return command === undefined
@@ -253,7 +253,7 @@ const lintOf = (model: RuleModel, footprints: Footprints): ReadonlyArray<Unpinne
 /**
  * The unpinned-filter lint over `model`'s commands (`options.commands`, or
  * all) and its always and stable rules, from their footprints alone: no
- * history is generated. Commands are probed over `options.probeSetup`'s
+ * history is generated. Commands are probed over `options.footprintSetup`'s
  * store (by default `options.setup`'s).
  */
 export const lint = (model: RuleModel, options: CheckOptions = {}): Effect.Effect<ReadonlyArray<Unpinned>> =>

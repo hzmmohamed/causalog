@@ -6,7 +6,7 @@
 import { Effect, Option, Schema as S } from "effect"
 
 import { DraftEventChain } from "../DraftEventChain.js"
-import type { EmittableTag, OptionalBacklink, AnyRegistry } from "../EventRegistry.js"
+import type { EmittableTag, OptionalBacklink, AnyRegistry, RequiredFromNow } from "../EventRegistry.js"
 import type { EventId } from "../GraphNode.js"
 import * as Model from "../Model.js"
 import { define, optional } from "../RegistryDefine.js"
@@ -79,12 +79,10 @@ Filter.tag("CourierOnboarded").tracesTo(null as unknown as EventId<"DepotOpened"
 // Evolution, typed by the finished registry.
 const evolved = company
 	.revisePayload("AccountOpened", {
-		payload: S.Struct({ email: S.String, verified: S.Boolean }),
+		payload: { email: S.String, verified: S.Boolean },
 		upcast: (old) => ({ ...old, verified: false }),
 	})
-	.addBacklink("CourierOnboarded", {
-		key: "invitedBy",
-		target: "AccountOpened",
+	.addBacklink("CourierOnboarded", { invitedBy: optional("AccountOpened") }, {
 		migrate: () => Effect.succeed(Option.none()),
 	})
 	.deprecate("DepotOpened", { reason: "renamed", supersededBy: ["CourierOnboarded"] })
@@ -94,9 +92,47 @@ export const emittable: "AccountOpened" | "CourierOnboarded" = null as unknown a
 // @ts-expect-error a tag the registry does not hold
 company.deprecate("DepotClosed", { reason: "" })
 // @ts-expect-error a backlink to a tag the registry does not hold
-company.addBacklink("DepotOpened", { key: "hub", target: "HubOpened", migrate: () => Effect.succeed(Option.none()) })
+company.addBacklink("DepotOpened", { hub: optional("HubOpened") }, { migrate: () => Effect.succeed(Option.none()) })
 // @ts-expect-error `upcast` must give the new shape
-company.revisePayload("AccountOpened", { payload: S.Struct({ email: S.String, verified: S.Boolean }), upcast: (old) => old })
+company.revisePayload("AccountOpened", { payload: { email: S.String, verified: S.Boolean }, upcast: (old) => old })
+
+// #505: the evolution methods take define's shapes.
+// A payload is plain fields; a struct in their place does not compile.
+// @ts-expect-error a payload is plain fields, as define takes them, not S.Struct({ … })
+company.revisePayload("AccountOpened", { payload: S.Struct({ email: S.String }), upcast: (old) => old })
+// A backlink added from now on: one key, a required target, no migrate.
+export const fromNow = company.addBacklink("CourierOnboarded", { trainer: "AccountOpened" }, { requiredFrom: "now" })
+export const trainer: RequiredFromNow<"AccountOpened"> = fromNow.events.CourierOnboarded.backlinks.trainer
+// @ts-expect-error a backlink required from now cannot be optional
+company.addBacklink("CourierOnboarded", { trainer: optional("AccountOpened") }, { requiredFrom: "now" })
+// A required backlink's migrate answers the id; an optional one's an Option.
+export const required = company.addBacklink("CourierOnboarded", { invitedBy: "AccountOpened" }, {
+	migrate: () => Effect.succeed(null as unknown as EventId<"AccountOpened">),
+})
+export const invitedBy: "AccountOpened" = required.events.CourierOnboarded.backlinks.invitedBy
+export const union = company.addBacklink("CourierOnboarded", { anyOf: ["AccountOpened", "DepotOpened"] }, {
+	migrate: (event) => Effect.succeed(event.backlinks.depot),
+})
+export const anyOf: readonly ["AccountOpened", "DepotOpened"] = union.events.CourierOnboarded.backlinks.anyOf
+// @ts-expect-error an optional backlink's migrate answers an Option
+company.addBacklink("CourierOnboarded", { invitedBy: optional("AccountOpened") }, {
+	migrate: (event) => Effect.succeed(event.backlinks.depot),
+})
+company.addBacklink("CourierOnboarded", { invitedBy: "AccountOpened" }, {
+	// @ts-expect-error a required backlink's migrate answers an id of its target
+	migrate: (event) => Effect.succeed(event.backlinks.depot),
+})
+// @ts-expect-error one backlink a call
+company.addBacklink("CourierOnboarded", { invitedBy: "AccountOpened", hub: "DepotOpened" }, { requiredFrom: "now" })
+// @ts-expect-error the options are { requiredFrom: "now" } or { migrate }
+company.addBacklink("CourierOnboarded", { invitedBy: "AccountOpened" })
+// @ts-expect-error the old shape, { key, target, … }, is gone: here it reads as two backlinks, "key" and "target"
+company.addBacklink("CourierOnboarded", { key: "invitedBy", target: "AccountOpened" }, { requiredFrom: "now" })
+// The same backlink written as define writes it, with the same options, compiles.
+company.addBacklink("CourierOnboarded", { invitedBy: "AccountOpened" }, { requiredFrom: "now" })
+// @ts-expect-error requiredFrom takes "now" only
+company.addBacklink("CourierOnboarded", { trainer: "AccountOpened" }, { requiredFrom: 1 })
+
 // @ts-expect-error a supersededBy tag the registry does not hold
 company.deprecate("DepotOpened", { reason: "", supersededBy: ["HubOpened"] })
 // @ts-expect-error there is no `.seal()` to call

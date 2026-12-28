@@ -570,7 +570,7 @@ type Shape<T> = [Exclude<NonNullable<T>, string | number | boolean | ReadonlyArr
  */
 const verifyShape = {
 	setup: { opaque: "an Effect" },
-	probeSetup: { opaque: "an Effect" },
+	footprintSetup: { opaque: "an Effect" },
 	actor: { opaque: "an actor value, from Actor" },
 	inputs: { each: { ids: true, values: true, seeds: true } },
 	budget: { opaque: "a whole budget (`Verify.budget.small` or one of your own), each group overridden by its own key" },

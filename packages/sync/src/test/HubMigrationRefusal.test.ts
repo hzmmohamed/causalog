@@ -25,10 +25,7 @@ const registry = Registry.define({
 		MemberRegistered: { payload: { name: S.String }, oneFactPer: ["name"], authoring: "device" },
 		BookReturned: { payload: { note: S.String }, backlinks: { copy: "BookAdded" }, oneFactPer: ["note"], authoring: "device" },
 	},
-}).addBacklink("BookReturned", {
-	key: "book",
-	target: "BookAdded",
-	required: true,
+}).addBacklink("BookReturned", { book: "BookAdded" }, {
 	migrate: (event) =>
 		shelfListGone ? Effect.fail(new Error("the shelf list is gone")) : Effect.succeed(event.backlinks.copy),
 })

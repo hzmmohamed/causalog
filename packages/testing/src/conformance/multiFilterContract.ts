@@ -5,14 +5,14 @@
  * leaves. Role paths (DR-06): a leaf that names a path (`via`) matches only
  * events that reach the ancestor through it; `anyRole` through any.
  */
-import { describe, expect, it } from "@effect/vitest"
+import { describe, expect, it } from "./vitest.js"
 import { Effect, Schema as S, Stream } from "effect"
 
 import { EventStore, Model, Registry } from "causalog"
 import { DraftEventChain, makeLineageEventFilter } from "causalog/store"
 import type { EventId } from "causalog"
 import type { FilterExpr } from "causalog/store"
-import { itEffectUnless, itLiveSubscribingUnless } from "./store.js"
+import { itLiveSubscribing } from "./store.js"
 
 import type { ConformanceStore } from "./store.js"
 
@@ -109,7 +109,7 @@ const read = (filter: FilterExpr<Reg>) =>
 
 export const describeMultiFilterContract = (subject: ConformanceStore) =>
 	describe(`${subject.name}: filter expressions`, () => {
-		itEffectUnless(subject, "B2")(
+		it.effect(
 			"an or of leaves with different payload predicates selects each leaf's events (B2)",
 			() =>
 				Effect.gen(function* () {
@@ -130,7 +130,7 @@ export const describeMultiFilterContract = (subject: ConformanceStore) =>
 		)
 
 		// The lineage half of B2, split out as B38.
-		itEffectUnless(subject, "B38")(
+		it.effect(
 			"an or of leaves with different tracesTo selects each leaf's lineage (B38)",
 			() =>
 				Effect.gen(function* () {
@@ -161,7 +161,7 @@ export const describeMultiFilterContract = (subject: ConformanceStore) =>
 			}).pipe(Effect.provide(subject.layer(multiRegistry)))
 		)
 
-		itEffectUnless(subject, "T23")(
+		it.effect(
 			"a leaf with a role path matches only events that reach the ancestor through it (DR-06)",
 			() =>
 				Effect.gen(function* () {
@@ -195,7 +195,7 @@ export const describeMultiFilterContract = (subject: ConformanceStore) =>
 
 		// Context reads that differ only in lineage are read together on
 		// Postgres (one statement); each must still get only its own events.
-		itEffectUnless(subject, "T23")(
+		it.effect(
 			"context reads with role paths each get their own events (DR-06)",
 			() =>
 				Effect.gen(function* () {
@@ -219,7 +219,7 @@ export const describeMultiFilterContract = (subject: ConformanceStore) =>
 				}).pipe(Effect.provide(subject.layer(multiRegistry)))
 		)
 
-		itLiveSubscribingUnless(subject, "T23")(
+		itLiveSubscribing(subject)(
 			"subscribe with a role path delivers only events that reach the ancestor through it (DR-06)",
 			() =>
 				Effect.gen(function* () {

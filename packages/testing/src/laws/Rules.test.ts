@@ -176,7 +176,7 @@ const library = (advisory: boolean, rules: ReadonlyArray<RuleTypes.AnyRule>) =>
 		rules,
 	})
 
-const options = { depth: 3, staleness: 1, setup, probeSetup } satisfies Rules.CheckOptions
+const options = { depth: 3, staleness: 1, setup, footprintSetup: probeSetup } satisfies Rules.CheckOptions
 
 describe("Rules (V06)", () => {
 	it.effect("the fixture's three rules are checked over the explored histories", () =>

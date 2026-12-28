@@ -10,8 +10,7 @@ import { Postgres } from "@causalog/postgres"
 import { layerPostgres } from "../Cloudflare.js"
 import type { WorkerPostgresOptions } from "../Cloudflare.js"
 import { Hyperdrive, RuntimeContext } from "../internal/alchemy.js"
-import { runConformance } from "@causalog/testing/store"
-import type { CapabilitiesOf } from "@causalog/testing/store"
+import { Conformance } from "@causalog/testing/store"
 import type { RetentionOptions } from "../../../causalog/src/Retention.js"
 import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
 import type { AnyRegistry } from "../../../causalog/src/EventRegistry.js"
@@ -67,7 +66,7 @@ const workerStore =
 		workerLayer({ registry, tableName, ...localOnly }).pipe(Layer.provide(deployed(tableName)))
 
 /** What the Worker's store provides: no outbound queue (`Postgres.layerQueue` is a long-lived host's). */
-const workerCapabilities: CapabilitiesOf<Sequenced | Prunable | SyncInbox | SyncStatus> = {
+const workerCapabilities: Conformance.CapabilitiesOf<Sequenced | Prunable | SyncInbox | SyncStatus> = {
 	sequenced: true,
 	prunable: true,
 	syncQueue: false,
@@ -76,15 +75,13 @@ const workerCapabilities: CapabilitiesOf<Sequenced | Prunable | SyncInbox | Sync
 }
 
 describePg("GraphCloudflare.postgres", () => {
-	runConformance(
-		"Postgres store in a Worker",
-		workerStore("worker_conformance_events"),
-		workerCapabilities,
-		// The Postgres store's divergences from the contract: none.
-		[],
-		undefined,
-		{ live: false }
-	)
+	// The Postgres store's gaps against the contract: none.
+	Conformance.suite({
+		name: "Postgres store in a Worker",
+		layer: workerStore("worker_conformance_events"),
+		capabilities: workerCapabilities,
+		live: false,
+	})
 
 	describe("Postgres.layerServerless, whatever the options say", () => {
 		it.effect("runs no DDL: on a database without the store, the build fails as schema pending", () =>

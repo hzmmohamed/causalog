@@ -41,10 +41,7 @@ const fetchFrom =
 
 /** A registry whose loans gained a required `member` backlink derived by `migrate`. */
 const withMember = (migrate: (event: { readonly follow: Record<string, Effect.Effect<{ readonly id: string }, unknown>> }) => Effect.Effect<string, unknown>) =>
-	base.addBacklink("LoanOpened", {
-		key: "member",
-		target: "MemberJoined",
-		required: true,
+	base.addBacklink("LoanOpened", { member: "MemberJoined" }, {
 		migrate: migrate as never,
 	})
 

@@ -115,13 +115,13 @@ const r2 = Registry.define({ Catalog: { BookAdded: r1Domains.Catalog.BookAdded }
 
 /** R1 with `BookAdded`'s `title` field turned from a string into a number, at payload revision 1. */
 const r1Retyped = r1.revisePayload("BookAdded", {
-	payload: S.Struct({ title: S.Number }),
+	payload: { title: S.Number },
 	upcast: (old) => ({ title: old.title.length }),
 })
 
 /** A registry that reads `X` at revision 1. */
 const xAtRevision1 = Registry.define({ Devices: { X: { payload: { n: S.Number }, oneFactPer: ["n"] } } }).revisePayload("X", {
-	payload: S.Struct({ n: S.Number, note: S.String }),
+	payload: { n: S.Number, note: S.String },
 	upcast: (old) => ({ ...old, note: "" }),
 })
 
@@ -203,7 +203,7 @@ describe("Deployment's gate (#434)", () => {
 				const model1 = bare("Catalog", before)
 				const model2 = bare("Catalog", after)
 				const previous = Deployment.manifest(model1, { store })
-				const expected = Registry.evolution(Registry.describe(before), Registry.describe(after))[0]
+				const expected = Registry.incompatibilities(Registry.describe(before), Registry.describe(after))[0]
 				expect(expected).toBeDefined()
 
 				const found = yield* inFiles(files, Deployment.check(model2, { previous }))
@@ -360,7 +360,7 @@ describe("Deployment's gate, named by the rule (#523)", () => {
 // ============================================================================
 
 describe("#505: the gate's findings", () => {
-	it.effect.fails("#505: every finding of the deploy gate carries its message", () =>
+	it.effect("#505: every finding of the deploy gate carries its message", () =>
 		Effect.gen(function* () {
 			const files = memoryFileSystem({})
 			// The pairs of "#434: check reports registry evolution against the previous manifest".
@@ -372,7 +372,6 @@ describe("#505: the gate's findings", () => {
 				const found = yield* inFiles(files, Deployment.check(bare("Catalog", after), { previous }))
 				expect(found.length).toBeGreaterThan(0)
 				for (const finding of found) {
-					// @ts-expect-error #505: not built yet
 					const message: unknown = finding.message
 					expect(message).toBe(Deployment.describeFinding(finding))
 					expect(finding._tag).toBe("RegistryIncompatible")
@@ -385,7 +384,6 @@ describe("#505: the gate's findings", () => {
 			const { recorded } = recorder(stranding)
 			const stranded = yield* inFiles(files, Deployment.check(bare("Devices", xAtRevision1), { devices: { recorded, published, seen: { within: "30 days" } } }))
 			expect(stranded).toHaveLength(1)
-			// @ts-expect-error #505: not built yet
 			const message: unknown = stranded[0]!.message
 			expect(message).toBe(Deployment.describeFinding(stranded[0]!))
 			expect(message).toContain("X")

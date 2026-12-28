@@ -1,6 +1,6 @@
 /**
  * A backlink required of new events and absent on old ones
- * (`addBacklink(…, { required: "from-now" })`,
+ * (`addBacklink(tag, { key: target }, { requiredFrom: "now" })`,
  * `docs/architecture/required-backlinks.md` §2 and §5, tests 7–10): every
  * store tells an old event from a malformed new one by its recorded `rev`.
  * Append refuses a chain without the key (`BacklinkMissing`) and writes
@@ -16,7 +16,7 @@ import type { EventId} from "causalog"
 import type { UndecodableEvent } from "causalog/store"
 import type { EncodedEventNode } from "causalog/store/authoring"
 import type { FetchEventResponse } from "../internal/coreSource.js"
-import { describe, expect, it } from "@effect/vitest"
+import { describe, expect, it } from "./vitest.js"
 import { DateTime, Effect, Schema as S, Stream } from "effect"
 
 import type { Capability } from "./capabilities.js"
@@ -34,7 +34,7 @@ const before = Registry.define({
 })
 
 /** After: onboardings written from now on (revision 1) name their device too. */
-const registry = before.addBacklink("Onboarded", { key: "device", target: "Device", required: "from-now" })
+const registry = before.addBacklink("Onboarded", { device: "Device" }, { requiredFrom: "now" })
 
 const at = DateTime.makeUnsafe("2026-01-01T00:00:00Z")
 

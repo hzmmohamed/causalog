@@ -211,7 +211,7 @@ export interface ModelOptions<R = never> {
 	/** Runs on the empty store before every sequence, on every replica (seed events, say), as {@link actor}. */
 	readonly setup?: Effect.Effect<unknown, unknown, EventStore | Actor.Actor>
 	/** The store command footprints are probed over (default `setup`'s): one holding what every event-id input names. */
-	readonly probeSetup?: Effect.Effect<unknown, unknown, EventStore | Actor.Actor>
+	readonly footprintSetup?: Effect.Effect<unknown, unknown, EventStore | Actor.Actor>
 	/**
 	 * The actor the setups and every checked command run as. Default: the actor the caller provides, else
 	 * the system actor `"causalog/verify"`.
@@ -455,7 +455,7 @@ interface Settings {
 	readonly storeLaws: StoreLawsBudget
 	readonly transport: "merge" | Replicas.Transport | undefined
 	readonly setup: Effect.Effect<unknown, unknown, EventStore> | undefined
-	readonly probeSetup: Effect.Effect<unknown, unknown, EventStore> | undefined
+	readonly footprintSetup: Effect.Effect<unknown, unknown, EventStore> | undefined
 	readonly inputs: ModelOptions["inputs"]
 	readonly queries: ModelOptions["queries"]
 	readonly allowTruncated: boolean
@@ -483,7 +483,7 @@ const budgetOf = (given: Budget | BudgetName | undefined): Budget =>
 
 const settingsOf = (
 	options: ModelOptions<unknown>,
-	setups: Pick<Settings, "setup" | "probeSetup">,
+	setups: Pick<Settings, "setup" | "footprintSetup">,
 	storeLawsOverride: object | undefined = options.storeLaws
 ): Settings => {
 	const base = budgetOf(options.budget)
@@ -515,13 +515,13 @@ const settingsOf = (
 /** Runs `run` with the options' setups bound to the actor, and the actor provided. */
 const asActor = <A, E, R>(
 	options: ModelOptions<unknown>,
-	run: (setups: Pick<Settings, "setup" | "probeSetup">) => Effect.Effect<A, E, R>
+	run: (setups: Pick<Settings, "setup" | "footprintSetup">) => Effect.Effect<A, E, R>
 ): Effect.Effect<A, E, Exclude<R, Actor.Actor>> =>
 	Effect.flatMap(Effect.serviceOption(Actor.Host.Any), (provided) => {
 		const provide = Actor.provide(options.actor ?? Option.getOrElse(provided, () => Actor.system("causalog/verify")))
 		return run({
 			setup: options.setup === undefined ? undefined : provide(options.setup),
-			probeSetup: options.probeSetup === undefined ? undefined : provide(options.probeSetup),
+			footprintSetup: options.footprintSetup === undefined ? undefined : provide(options.footprintSetup),
 		}).pipe(provide)
 	}) as never
 
@@ -555,7 +555,7 @@ const rulesPart = (model: Model.Model, settings: Settings) =>
 		const { depth, staleness } = settings.search
 		const setup = settings.setup === undefined ? {} : { setup: settings.setup }
 		const common = { ...setup, ...(settings.inputs === undefined ? {} : { inputs: settings.inputs }) }
-		const probeSetup = settings.probeSetup === undefined ? {} : { probeSetup: settings.probeSetup }
+		const footprintSetup = settings.footprintSetup === undefined ? {} : { footprintSetup: settings.footprintSetup }
 		const ruleModel: Rules.RuleModel = { events: model.events, commands: model.commands, rules: model.rules }
 		const sections = emptySections()
 		const scopes: Partial<Record<Report.SectionName, string>> = {}
@@ -568,7 +568,7 @@ const rulesPart = (model: Model.Model, settings: Settings) =>
 			budget: settings.search.maxSequences,
 			downSets: settings.search.downSets,
 			probes: settings.search.probes,
-			...probeSetup,
+			...footprintSetup,
 			lint: "warn",
 		})
 		const exploration = rules.exploration
@@ -586,7 +586,7 @@ const rulesPart = (model: Model.Model, settings: Settings) =>
 				)
 			else
 				sections["Not done"].push(
-					Report.line("✗", `lint of ${finding.command}`, `no probe reached its captureContext: give a probeSetup with events its inputs name`)
+					Report.line("✗", `lint of ${finding.command}`, `no probe reached its captureContext: give a footprintSetup with events its inputs name`)
 				)
 		}
 		if (exploration.truncated) {
@@ -646,7 +646,7 @@ const rulesPart = (model: Model.Model, settings: Settings) =>
 			exploration: walked,
 			downSets: settings.search.downSets,
 			probes: settings.search.probes,
-			...probeSetup,
+			...footprintSetup,
 			lint: "warn",
 		})
 		scopes.Sampled =
@@ -987,7 +987,7 @@ export const orderIndependent = (
 	options: ModelOptions<unknown> = {}
 ): Effect.Effect<OrderIndependentReport, ModelUnverified<OrderIndependentReport>> =>
 	Effect.gen(function* () {
-		const settings = settingsOf(options, { setup: undefined, probeSetup: undefined })
+		const settings = settingsOf(options, { setup: undefined, footprintSetup: undefined })
 		const { part, queries } = yield* ordersPart(model, settings)
 		return yield* finish<OrderIndependentReport>(model, "orderIndependent", [part], settings, undefined, { queries })
 	}).pipe(Effect.withSpan("Verify.orderIndependent", { attributes: { "model.name": model.name } }))
@@ -1006,7 +1006,7 @@ export const stores = <R = never>(
 		const { histories, maxEvents } = options
 		const settings = settingsOf(
 			{ ...(options.budget === undefined ? {} : { budget: options.budget }), ...(options.seed === undefined ? {} : { seed: options.seed }) },
-			{ setup: undefined, probeSetup: undefined },
+			{ setup: undefined, footprintSetup: undefined },
 			{ histories, maxEvents }
 		)
 		const { part, names } = yield* storesPart(model, stores, settings)

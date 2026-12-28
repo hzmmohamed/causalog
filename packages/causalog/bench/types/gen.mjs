@@ -149,7 +149,8 @@ export function generate({ style, form, N, D, out, features = [], cmd = "builder
 	}
 	// ---- emitters -----------------------------------------------------------------------------------------
 	const lit = (v) => (Array.isArray(v) ? `[${v.map((x) => JSON.stringify(x)).join(", ")}]` : JSON.stringify(v))
-	const struct = (fields) => `S.Struct({ ${fields.map(([n, s]) => `${n}: ${s}`).join(", ")} })`
+	const fieldsLit = (fields) => `{ ${fields.map(([n, s]) => `${n}: ${s}`).join(", ")} }`
+	const struct = (fields) => `S.Struct(${fieldsLit(fields)})`
 	const revisedFields = (e) => [...e.fields, ["revision", "S.String", '"r1"']]
 	const currentFields = (e) => (e.revised ? revisedFields(e) : e.fields)
 	const payloadValue = (e) => `{ ${currentFields(e).filter(([, , v]) => v !== null).map(([n, , v]) => `${n}: ${v}`).join(", ")} }`
@@ -172,7 +173,7 @@ export function generate({ style, form, N, D, out, features = [], cmd = "builder
 	const defineDomains = (es) =>
 		[...new Set(es.map((e) => e.group))].map((g) => `\t${g}: {\n${es.filter((e) => e.group === g).map(defineEntry).join("\n")}\n\t},`).join("\n")
 	const defineRevisions = (es) =>
-		es.filter((e) => e.revised).map((e) => `\t.revisePayload("${e.tag}", { payload: ${struct(revisedFields(e))}, upcast: ${upcast} })`).join("\n")
+		es.filter((e) => e.revised).map((e) => `\t.revisePayload("${e.tag}", { payload: ${fieldsLit(revisedFields(e))}, upcast: ${upcast} })`).join("\n")
 	const literalRules = (es) => es.filter((e) => e.agree).map((e) => `\t.agree("${e.tag}", ${agreeSrc(e)})`).join("\n")
 	const classRef = (v) => (Array.isArray(v) ? `[${v.join(", ")}]` : v)
 	const classDecl = (e) =>
