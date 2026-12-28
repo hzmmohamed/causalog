@@ -270,6 +270,17 @@ describe("Rules (V06)", () => {
 		})
 	)
 
+	it.effect.fails("#503: without a store to probe over, a command over function-form queries is linted from their templates", () =>
+		Effect.gen(function* () {
+			// The fixture's queries are all functions; their templates are detected, so no store is needed.
+			const advisory = yield* Rules.lint(library(true, [OneOpenLoanPerBook]), { depth: 3 })
+			expect(advisory.map((f) => [f.command, f.probed])).toEqual([["LoanBook", true]])
+			expect(Rules.describeUnpinned(advisory[0]!)).not.toContain("its pins are unknown")
+			// Second set: with the pin kept, LoanBook and ReturnBook pin the rule's sources.
+			expect(yield* Rules.lint(library(false, [OneOpenLoanPerBook]), { depth: 3 })).toEqual([])
+		})
+	)
+
 	it.effect("skipping the commands that cannot affect a rule reduces the explored sequences", () =>
 		Effect.gen(function* () {
 			const model = library(false, [OneOpenLoanPerBook, AReturnedLoanStaysReturned, ABookCanBeLoaned])
