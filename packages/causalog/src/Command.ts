@@ -322,11 +322,11 @@ export const make = <Reg extends SealedEventRegistry>(
 	if (twice.length > 0)
 		throw new Error(`Command "${name}": requires lists ${[...new Set(twice)].join(", ")} more than once`)
 	/** `list`, refused when its names are not the ones read at definition. */
-	const same = (list: ReadonlyArray<Requirement.AnyBound>) => {
+	const same = (list: ReadonlyArray<Requirement.AnyBound>, input: string, before: string) => {
 		const now = namesOf(list)
 		if (now.length !== names.length || now.some((required, index) => required !== names[index]))
 			throw new Error(
-				`Command "${name}": requires returned [${now.join(", ")}], not [${names.join(", ")}]; the list must be the same for every input`
+				`Command "${name}": requires returned [${now.join(", ")}] for ${input}, not [${names.join(", ")}] ${before}; the list must be the same for every input`
 			)
 		return list
 	}
@@ -340,7 +340,7 @@ export const make = <Reg extends SealedEventRegistry>(
 		} catch {
 			// not compared
 		}
-		same(list)
+		same(list, "a stand-in input", "as for another")
 	}
 
 	// The run's list, read once per run (by the first requirement's map) and
@@ -350,7 +350,7 @@ export const make = <Reg extends SealedEventRegistry>(
 		const key = typeof input === "object" && input !== null ? input : undefined
 		const cached = key === undefined ? undefined : runList.get(key)
 		if (cached !== undefined) return cached
-		const list = same(requires!(input as never))
+		const list = same(requires!(input as never), "this input", "as when it was defined")
 		if (key !== undefined) runList.set(key, list)
 		return list
 	}

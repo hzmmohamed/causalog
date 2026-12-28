@@ -121,12 +121,34 @@ export const detect = <Reg extends SealedEventRegistry>(
 ): FilterExpr<Reg> | undefined => {
 	try {
 		const expr = names && (sources(slots(query, names) as never) as FilterExpr<Reg> | undefined)
-		// Something else than a filter expression (a cast) is no template either.
-		return expr?._tag === undefined ? undefined : expr
+		// Something else than a filter expression (a cast) is no template either, nor one with a slot that `fill`
+		// would not fill (a window's bound, say).
+		return expr?._tag === undefined || strays(expr) ? undefined : expr
 	} catch {
 		return undefined
 	}
 }
+
+/** Whether `expr` holds a slot anywhere but where an id goes (a leaf's `ids`, a lineage entry's ids). */
+const strays = (expr: FilterExpr<SealedEventRegistry>): boolean => {
+	if (expr._tag !== "LineageEventFilter") return expr.filters.some(strays)
+	const { ids: _ids, lineage, ...rest } = expr
+	return (
+		holdsSlot(rest) ||
+		Object.values(lineage as Readonly<Record<string, LineageIds | undefined>>).some(
+			(entry) => entry !== undefined && !isIdList(entry) && holdsSlot({ ...entry, ids: [] })
+		)
+	)
+}
+
+/** Whether a slot is in `value`, through arrays and plain objects. */
+const holdsSlot = (value: unknown): boolean =>
+	isSlot(value) ||
+	(Array.isArray(value)
+		? value.some(holdsSlot)
+		: typeof value === "object" && value !== null && [Object.prototype, null].includes(Object.getPrototypeOf(value))
+			? Object.values(value).some(holdsSlot)
+			: false)
 
 /**
  * Whether two filter expressions are the same data (the second a thunk: one that throws is not the same): their own fields, deeply,

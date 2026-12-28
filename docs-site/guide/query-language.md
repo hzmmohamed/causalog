@@ -150,7 +150,14 @@ A query's sources are a function of its parameters, `sources: ({ book }) => …`
 `Query.make` calls the function once with a stand-in for each parameter, and if the stand-ins go only where an id
 goes (`tracesTo`, `tracesToAll`, `only`), the filter it returns is the query's **template**: its shape, with the
 parameters still to fill in. Sources that read a parameter's value (`book.length`, a template string, `.where({
-title })`) throw on a stand-in, so they have no template; that is not an error. A run always calls the function.
+title })`) throw on a stand-in, and sources that pass one anywhere else (a window's bound, `.within({ from: since
+})`) leave it where no id goes: either way they have no template; that is not an error. A run always calls the
+function.
+
+The template is made once, when the query is made, so anything else the sources read is frozen into it then.
+Sources that read the clock (`.within({ from: DateTime.nowUnsafe() })`) get a template holding the time the query
+was made: a run reads the clock again, and under `Queries.shadow()` it differs from the template. Write such
+sources so that they do not read the clock: take the time as a parameter (`params: { since: S.DateTimeUtc }`).
 
 What a template buys is that the library knows the query's footprint without running it. `Model.make` reads the
 tags a template selects directly, where for sources without one it calls `sources` on generated parameters to find

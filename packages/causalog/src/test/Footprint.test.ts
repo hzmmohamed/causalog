@@ -2,13 +2,14 @@
 // shapes are listed (snapshot) and stable across runs; a command that pins a
 // tag removes it from the free list; the recorder sees what a real run pins.
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Layer, Schema as S } from "effect"
+import { DateTime, Effect, Layer, Schema as S } from "effect"
 
 import * as Footprint from "../Footprint.js"
 import * as Model from "../Model.js"
 import * as Requirement from "../Requirement.js"
 import { EventStore } from "../EventStore.js"
 import { Memory } from "../memory.js"
+import * as Queries from "../Queries.js"
 import { makeLineageEventFilter } from "../LineageEventFilter.js"
 import { libraryRegistry, seedLibrary } from "./libraryFixture.js"
 
@@ -259,4 +260,36 @@ describe("Footprint of a template (QL05)", () => {
 		expect(LoanState.sources({ book, loan })).toEqual(LoanStateFn.sources({ book, loan }))
 		expect(OnLoan.sources({ book })).toEqual(OnLoanFn.sources({ book }))
 	})
+
+	it.effect("sources that pass a parameter to anything but an id have no template, and run under the shadow read", () =>
+		Effect.gen(function* () {
+			// A window's bound takes the parameter as it is: no template could fill it in, so the query is probed.
+			const Since = Query.make("LoansSince", {
+				description: "A book's loans, since a time when one is given.",
+				params: { book: Id("BookAdded"), since: S.optional(S.DateTimeUtc) },
+				sources: ({ book, since }) =>
+					Filter.tag("BookLoaned")
+						.tracesTo(book, { via: "book" })
+						.within(since === undefined ? {} : { from: since }),
+				fold: (f) => f.count(),
+			})
+			expect(Since.template).toBeUndefined()
+			expect(yield* Footprint.of(Since)).toMatchObject({ from: "probes", probes: 8 })
+			// So is a parameter in a payload value the predicate does not read.
+			const Where = Query.make("LoansWhere", {
+				description: "A book's loans, behind a predicate over a parameter.",
+				params: { book: Id("BookAdded") },
+				sources: ({ book }) =>
+					Filter.tag("BookLoaned").tracesTo(book, { via: "book" }).wherePredicate({ in: [{ var: "x" }, [book]] } as never),
+				fold: (f) => f.count(),
+			})
+			expect(Where.template).toBeUndefined()
+
+			const { book } = yield* seedLibrary
+			const shadow = Effect.provide(Queries.shadow())
+			expect((yield* Queries.run(Since, { book }).pipe(shadow)).value).toBe(1)
+			const later = DateTime.makeUnsafe("2999-01-01T00:00:00Z")
+			expect((yield* Queries.run(Since, { book, since: later }).pipe(shadow)).value).toBe(0)
+		}).pipe(Effect.provide(Memory.layer(registry)))
+	)
 })
