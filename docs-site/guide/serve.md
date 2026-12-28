@@ -19,7 +19,11 @@ One `Api` gives three surfaces:
 
 `Api.toWebHandler(api, storeLayer)` is one web `fetch` for all three. On an Effect `HttpRouter`, beside other
 routes, `Api.layerHttp`, `Api.layerRpc` and `Api.layerMcp` mount one surface each, and `Api.layer` mounts all three
-(`Api.layer(api, { mcp: false })` leaves one out; `toWebHandler` takes the same options). Calling it:
+(`Api.layer(api, { mcp: false })` leaves one out; `toWebHandler` takes the same options). A host that serves the
+RPC group itself takes its handlers as a layer, `Api.layerHandlers(api)`; the `Api` keeps them to itself otherwise.
+`Api.tap(api, { command: (name, success) => … })` is an `Api` of the same type whose commands run the hook after
+each success, with its commit token (`success.position`), on every surface; a refusal or a query runs nothing.
+Calling it:
 
 <<< @/../examples/getting-started/test/serve.test.ts#call
 

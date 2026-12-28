@@ -29,7 +29,9 @@ export const handler = Api.toWebHandler(LibraryApi, Memory.layer(library))
 
 `Api.toWebHandler` serves all three surfaces; on an Effect `HttpRouter`, `Api.layerHttp` mounts HTTP with its
 OpenAPI document, `Api.layerRpc` the RPC group that `Api.clientHttp(api, { baseUrl })` calls, `Api.layerMcp` the MCP
-tools, and `Api.layer` all three. The guide's
+tools, and `Api.layer` all three. `Api.withRequestContext(api, context)` builds the services the commands read (the
+`Actor`) per request, `Api.tap(api, { command })` runs a host's hook after each command's success on every surface,
+and `Api.layerHandlers(api)` is the RPC group's handlers as a layer, for a host that serves the group itself. The guide's
 [serve page](https://hzmmohamed.github.io/causalog/guide/serve) covers all three, and the `causalog` command
 line ([`@causalog/api/cli`](https://hzmmohamed.github.io/causalog/guide/cli)).
 

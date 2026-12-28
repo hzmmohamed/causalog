@@ -322,9 +322,10 @@ compensation are not offered; a process that needs one is modelled as request ev
 
 ## 9. Client bindings and offline answers (finding C-15)
 
-`@causalog/atom` (UI01, milestone 0.2) gives `Query.atom(query, params)`, backed by the in-process engine on
-a device or browser store, or by the surfaces' `watch`. Its value carries `frontier`, `pendingLocal` and
-`lastSyncedAt`. A command atom returns the token and makes dependent query atoms read after it. On a device an
+`@causalog/atom` (UI01, milestone 0.2) gives `Atoms.local(runtime).query(query, params)`, backed by the
+in-process engine on a device or browser store, and `Atoms.client(api, client).query(query, params)`, backed by
+the surfaces' `watch`; equal parameters give the same atom. Its value carries `position`, `pendingLocal` and
+`provisional` (a sync time comes when a store records one). A command atom returns the token and makes dependent query atoms read after it. On a device an
 answer is **provisional** while `pendingLocal > 0`; a request event the hub later rejects shows as a rejection
 event in the same query, not as a rollback (UI02 documents the pattern).
 

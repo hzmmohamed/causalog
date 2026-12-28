@@ -1,7 +1,7 @@
-// UI01: query atoms carry the answer with its position, `pendingLocal`,
-// `lastSyncedAt` and `provisional`; a command atom returns the commit token,
-// and the query atoms of its source in the same registry read after it.
-// Over the memory store (`source: "local"`) and over `Api.clientInProcess`.
+// UI01: query atoms carry the answer with its position, `pendingLocal` and
+// `provisional`; a command atom returns the commit token, and the query atoms
+// of its source in the same registry read after it. Over the memory store
+// (`Atoms.local`) and over `Api.clientInProcess` (`Atoms.client`).
 import { describe, expect, it } from "@effect/vitest"
 import { readdirSync, readFileSync } from "node:fs"
 import { Effect, Layer, Option, Stream } from "effect"
@@ -13,7 +13,7 @@ import { Memory } from "causalog/memory"
 import { Api } from "@causalog/api"
 
 import * as AtomPackage from "../index.js"
-import { CommandAtom, QueryAtom } from "../index.js"
+import { Atoms } from "../index.js"
 import { actor, AddNote, NotebookApi, notebookRegistry, Notes, NotesWithText } from "./fixture.js"
 
 /** The memory store (with its sync ports) and the actor commands run as. */
@@ -68,18 +68,17 @@ const run = <I, A, E>(registry: AtomRegistry.AtomRegistry, atom: Atom.AtomResult
 		return AtomRegistry.getResult(registry, atom, { suspendOnWaiting: true })
 	})
 
-describe("QueryAtom and CommandAtom over the memory store (source: local)", () => {
-	it.effect("the answer carries its position; no sync ports: pendingLocal 0, lastSyncedAt none, not provisional", () =>
+describe("Atoms.local over the memory store", () => {
+	it.effect("the answer carries its position; no sync ports: pendingLocal 0, not provisional", () =>
 		Effect.gen(function* () {
 			const registry = AtomRegistry.make()
 			const runtime = Atom.runtime(readerOnly())
-			const notes = QueryAtom.make(Notes, {}, { source: "local", runtime })
+			const notes = Atoms.local(runtime).query(Notes, {})
 			const unmount = registry.mount(notes)
 			const first = yield* until(registry, notes, () => true)
 			expect(first.value).toEqual([])
 			expect(typeof first.position).toBe("string")
 			expect(first.pendingLocal).toBe(0)
-			expect(Option.isNone(first.lastSyncedAt)).toBe(true)
 			expect(first.provisional).toBe(false)
 			unmount()
 			registry.dispose()
@@ -90,8 +89,9 @@ describe("QueryAtom and CommandAtom over the memory store (source: local)", () =
 		Effect.gen(function* () {
 			const registry = AtomRegistry.make()
 			const runtime = Atom.runtime(services())
-			const notes = QueryAtom.make(Notes, {}, { source: "local", runtime })
-			const addNote = CommandAtom.make(AddNote, { source: "local", runtime })
+			const atoms = Atoms.local(runtime)
+			const notes = atoms.query(Notes, {})
+			const addNote = atoms.command(AddNote)
 			const unmount = registry.mount(notes)
 			yield* until(registry, notes, () => true)
 			const success = yield* run(registry, addNote, { text: "first" })
@@ -109,7 +109,7 @@ describe("QueryAtom and CommandAtom over the memory store (source: local)", () =
 		Effect.gen(function* () {
 			const registry = AtomRegistry.make()
 			const runtime = Atom.runtime(services())
-			const addNote = CommandAtom.make(AddNote, { source: "local", runtime })
+			const addNote = Atoms.local(runtime).command(AddNote)
 			const refused = yield* Effect.flip(run(registry, addNote, { text: 42 } as never))
 			expect(refused._tag).toBe("InputInvalid")
 			registry.dispose()
@@ -120,8 +120,9 @@ describe("QueryAtom and CommandAtom over the memory store (source: local)", () =
 		Effect.gen(function* () {
 			const registry = AtomRegistry.make()
 			const runtime = Atom.runtime(services())
-			const notes = QueryAtom.make(Notes, {}, { source: "local", runtime })
-			const addNote = CommandAtom.make(AddNote, { source: "local", runtime })
+			const atoms = Atoms.local(runtime)
+			const notes = atoms.query(Notes, {})
+			const addNote = atoms.command(AddNote)
 			const unmount = registry.mount(notes)
 			const first = yield* until(registry, notes, () => true)
 			expect(first.pendingLocal).toBe(0)
@@ -132,14 +133,13 @@ describe("QueryAtom and CommandAtom over the memory store (source: local)", () =
 			// Authored here, never sent: both pending.
 			expect(after.pendingLocal).toBe(2)
 			expect(after.provisional).toBe(true)
-			expect(Option.isNone(after.lastSyncedAt)).toBe(true)
 			unmount()
 			registry.dispose()
 		})
 	)
 })
 
-describe("QueryAtom and CommandAtom over Api.clientInProcess", () => {
+describe("Atoms.client over Api.clientInProcess", () => {
 	it.effect("the query atom calls the watch with { after: token } once a command atom of the same client succeeded", () =>
 		Effect.gen(function* () {
 			const registry = AtomRegistry.make()
@@ -154,8 +154,9 @@ describe("QueryAtom and CommandAtom over Api.clientInProcess", () => {
 					return inProcess["Notes.watch"](input)
 				},
 			}
-			const notes = QueryAtom.make(Notes, {}, { source: client, runtime })
-			const addNote = CommandAtom.make(AddNote, { source: client, runtime })
+			const atoms = Atoms.client(NotebookApi, client, { runtime })
+			const notes = atoms.query(Notes, {})
+			const addNote = atoms.command(AddNote)
 			const unmount = registry.mount(notes)
 			const first = yield* until(registry, notes, () => true)
 			expect(first.value).toEqual([])
@@ -183,8 +184,8 @@ describe("QueryAtom and CommandAtom over Api.clientInProcess", () => {
 					return inProcess["Notes.watch"](input)
 				},
 			}
-			const notes = QueryAtom.make(Notes, {}, { source: client, runtime })
-			const addNote = CommandAtom.make(AddNote, { source: "local", runtime })
+			const notes = Atoms.client(NotebookApi, client, { runtime }).query(Notes, {})
+			const addNote = Atoms.local(runtime).command(AddNote)
 			const unmount = registry.mount(notes)
 			yield* until(registry, notes, () => true)
 			yield* run(registry, addNote, { text: "first" })
@@ -202,7 +203,7 @@ describe("#500: the query atom's position", () => {
 	it.effect("#500: a query atom's answer carries the position it read up to", () =>
 		Effect.gen(function* () {
 			const local = AtomRegistry.make()
-			const notes = QueryAtom.make(Notes, {}, { source: "local", runtime: Atom.runtime(readerOnly()) })
+			const notes = Atoms.local(Atom.runtime(readerOnly())).query(Notes, {})
 			const unmountLocal = local.mount(notes)
 			const first = yield* until(local, notes, () => true)
 			expect(typeof first.position).toBe("string")
@@ -212,8 +213,9 @@ describe("#500: the query atom's position", () => {
 
 			const registry = AtomRegistry.make()
 			const runtime = Atom.runtime(services())
-			const written = QueryAtom.make(Notes, {}, { source: "local", runtime })
-			const addNote = CommandAtom.make(AddNote, { source: "local", runtime })
+			const atoms = Atoms.local(runtime)
+			const written = atoms.query(Notes, {})
+			const addNote = atoms.command(AddNote)
 			const unmount = registry.mount(written)
 			yield* until(registry, written, () => true)
 			const success = yield* run(registry, addNote, { text: "first" })
@@ -226,15 +228,13 @@ describe("#500: the query atom's position", () => {
 })
 
 describe("#506: Atoms.local and Atoms.client", () => {
-	it.fails("#506: a query atom is the same atom for equal parameters, from Atoms.local and from Atoms.client", () => {
+	it("#506: a query atom is the same atom for equal parameters, from Atoms.local and from Atoms.client", () => {
 		const runtime = Atom.runtime(services())
-		// @ts-expect-error #506: not built yet
 		const local = AtomPackage.Atoms.local(runtime)
 		const a = local.query(NotesWithText, { p: "a" })
 		expect(local.query(NotesWithText, { p: "a" })).toBe(a)
 		expect(local.query(NotesWithText, { p: "b" })).not.toBe(a)
 
-		// @ts-expect-error #506: not built yet
 		const client = AtomPackage.Atoms.client(NotebookApi, Api.clientInProcess(NotebookApi), { runtime })
 		const empty = client.query(NotesWithText, { p: "" })
 		expect(client.query(NotesWithText, { p: "" })).toBe(empty)
@@ -244,16 +244,14 @@ describe("#506: Atoms.local and Atoms.client", () => {
 		expect(local.query(Notes, {})).toBe(local.query(Notes, {}))
 	})
 
-	it.effect.fails(
+	it.effect(
 		"#506: Atoms.local and Atoms.client run a command, and the query atoms of the same runtime or client read after it",
 		() =>
 			Effect.gen(function* () {
 				// Atoms.local: a command, and the query atoms of the same runtime, from either local object.
 				const registry = AtomRegistry.make()
 				const runtime = Atom.runtime(services())
-				// @ts-expect-error #506: not built yet
 				const local = AtomPackage.Atoms.local(runtime)
-				// @ts-expect-error #506: not built yet
 				const again = AtomPackage.Atoms.local(runtime)
 				const notes: NotesAtom = local.query(Notes, {})
 				const sameRuntime: NotesAtom = again.query(Notes, {})
@@ -278,9 +276,7 @@ describe("#506: Atoms.local and Atoms.client", () => {
 				const viaClient = AtomRegistry.make()
 				const clientRuntime = Atom.runtime(services())
 				const spied = spyClient()
-				// @ts-expect-error #506: not built yet
 				const writer = AtomPackage.Atoms.client(NotebookApi, spied.client, { runtime: clientRuntime })
-				// @ts-expect-error #506: not built yet
 				const reader = AtomPackage.Atoms.client(NotebookApi, spied.client, { runtime: clientRuntime })
 				const read: NotesAtom = reader.query(Notes, {})
 				const unmountRead = viaClient.mount(read)
@@ -297,9 +293,7 @@ describe("#506: Atoms.local and Atoms.client", () => {
 				const mixed = AtomRegistry.make()
 				const mixedRuntime = Atom.runtime(services())
 				const other = spyClient()
-				// @ts-expect-error #506: not built yet
 				const remote = AtomPackage.Atoms.client(NotebookApi, other.client, { runtime: mixedRuntime })
-				// @ts-expect-error #506: not built yet
 				const nearby = AtomPackage.Atoms.local(mixedRuntime)
 				const remoteNotes: NotesAtom = remote.query(Notes, {})
 				const unmountRemote = mixed.mount(remoteNotes)
@@ -321,7 +315,7 @@ describe("#506: Atoms.local and Atoms.client", () => {
 			})
 	)
 
-	it.effect.fails("#506: a query atom's answer has no lastSyncedAt", () =>
+	it.effect("#506: a query atom's answer has no lastSyncedAt", () =>
 		Effect.gen(function* () {
 			// The shipped text of the package, and the guide's offline page, no longer name it.
 			const root = new URL("../../../../", import.meta.url)
@@ -340,9 +334,7 @@ describe("#506: Atoms.local and Atoms.client", () => {
 
 			// The answer, from a local query atom over a store without sync ports, and through a client.
 			const registry = AtomRegistry.make()
-			// @ts-expect-error #506: not built yet
 			const local = AtomPackage.Atoms.local(Atom.runtime(readerOnly()))
-			// @ts-expect-error #506: not built yet
 			const client = AtomPackage.Atoms.client(NotebookApi, Api.clientInProcess(NotebookApi), {
 				runtime: Atom.runtime(services()),
 			})

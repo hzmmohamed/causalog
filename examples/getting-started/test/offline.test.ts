@@ -5,7 +5,7 @@ import { Atom, AtomRegistry } from "effect/reactivity"
 import type { AsyncResult } from "effect/reactivity"
 import { Actor } from "causalog"
 import { Memory } from "causalog/memory"
-import { CommandAtom, QueryAtom } from "@causalog/atom"
+import { Atoms } from "@causalog/atom"
 import { describe, expect, it } from "vitest"
 
 import { CourierOnboarded, DaysOff, DecideDayOff, leave, RequestDayOff, statusOf } from "../src/offline.ts"
@@ -22,14 +22,14 @@ const until = <A, E>(registry: AtomRegistry.AtomRegistry, atom: Atom.Atom<AsyncR
 const phone = Effect.gen(function* () {
 	// #region atom
 	// The phone's store (memory here; SQLite or key-value on a device) and the courier the commands run as.
-	const runtime = Atom.runtime(Layer.mergeAll(Memory.layer(leave), Actor.layer(Actor.test())))
+	const atoms = Atoms.local(Atom.runtime(Layer.mergeAll(Memory.layer(leave), Actor.layer(Actor.test()))))
 	const registry = AtomRegistry.make()
-	const onboard = CommandAtom.make(CourierOnboarded, { source: "local", runtime })
-	const request = CommandAtom.make(RequestDayOff, { source: "local", runtime })
+	const onboard = atoms.command(CourierOnboarded)
+	const request = atoms.command(RequestDayOff)
 
 	registry.set(onboard, { name: "Mona" })
 	const courier = (yield* AtomRegistry.getResult(registry, onboard, { suspendOnWaiting: true })).ids.courierOnboarded
-	const daysOff = QueryAtom.make(DaysOff, { courier }, { source: "local", runtime })
+	const daysOff = atoms.query(DaysOff, { courier })
 	const unmount = registry.mount(daysOff)
 
 	// No network: the request is recorded on the phone and the screen shows it at once.
@@ -43,7 +43,7 @@ const phone = Effect.gen(function* () {
 	// The hub decides and sync brings its decision back to the phone, as an event. (Here, recorded in the phone's
 	// store directly: sync is not part of this example.)
 	const requested = statusOf(asked.value)[0]!.request
-	const decide = CommandAtom.make(DecideDayOff, { source: "local", runtime })
+	const decide = atoms.command(DecideDayOff)
 	registry.set(decide, { request: requested, granted: false, reason: "Christmas Eve is fully booked." })
 	const decided = yield* until(registry, daysOff, (answer) => answer.value.length === 2)
 	// statusOf(decided.value): [{ day: "2026-12-24", status: "refused", reason: "Christmas Eve is fully booked." }]

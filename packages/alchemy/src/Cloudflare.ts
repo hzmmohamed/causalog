@@ -119,36 +119,18 @@ const storeBuildResponse = (cause: Cause.Cause<unknown>): HttpServerResponse.Htt
  */
 export const commitTokenHeader = "causalog-commit-token" as const
 
-/** What the Worker's request-context middleware sees: the procedure's request, and the Worker request itself. */
-export interface WorkerRequest extends Api.Request {
-	/** The Worker request the procedure was called by (over HTTP, RPC or MCP). `source` is workerd's `Request`. */
-	readonly request: HttpServerRequest.HttpServerRequest
-}
-
 /**
- * The Worker `fetch` adapter of the request context: builds, per call, the services `P` the exposed commands'
- * handlers read (the `Actor` among them) from the Worker request, with services `R` from the Worker. It refuses a call
- * only for authentication (`Unauthenticated` 401, `AuthenticationUnavailable` 503). `Api.authenticated()`
- * is one: the `Actor` from the `Authentication` port, whose provider (`Authentication.layer(provider)`, built
- * from values: a JWKS address arrives as an Output when the provider is in the same stack) the Worker provides.
+ * The options of {@link serve}: which surfaces, where, and the store. All three surfaces are on unless turned off.
+ * A request context is the `Api`'s own (`Api.withRequestContext`); one that needs the Worker request reads
+ * `HttpServerRequest`.
  */
-export type WorkerRequestContext<P, R = never> = (
-	request: WorkerRequest
-) => Effect.Effect<Context.Context<P>, Api.RequestError, R>
-
-/**
- * The options of {@link serve}: which surfaces, where, the request context and the store. All three surfaces are on
- * unless turned off.
- */
-export interface ServeOptions<P = never, R = never, S = never, SE = never, SR = never> {
+export interface ServeOptions<S = never, SE = never, SR = never> {
 	/** The HTTP endpoints (`POST /commands/{name}`, `POST /queries/{name}`) and `GET /openapi.json`; `false` leaves them out. */
 	readonly http?: false | Api.HttpOptions
 	/** Where the RPC group is served (what `Api.clientHttp` calls); `/rpc` unless given; `false` leaves it out. */
 	readonly rpc?: false | HttpRouter.PathInput
 	/** The MCP endpoint's options (`/mcp` unless `path` says otherwise); `false` leaves it out. */
 	readonly mcp?: false | Api.McpOptions
-	/** The request context built from each Worker request; none unless given. */
-	readonly context?: WorkerRequestContext<P, R>
 	/**
 	 * The store's Layer ({@link layerPostgres}'s), built per request. If it fails to build, the cause is logged and the
 	 * request answers by it: `StorageUnreachable` or `StorageBusy` answer 503 with their tag (retryable); anything
@@ -171,50 +153,25 @@ export interface Served<R> {
 	>
 }
 
-/** The services the `fetch` of `serve(api, { context })` needs per request. */
-export type ServeServices<A extends Api.Any, P, R> = Api.Services<Api.WithRequestContext<A, P, R>>
-
-/** A procedure's handler, as an `Api` keeps it. */
-type Handler = Api.Any["procedures"][string]
+/**
+ * The services the `fetch` of `serve(api)` needs per request: the `Api`'s (`Api.Services`), less the Worker request,
+ * which `fetch` is given.
+ */
+export type ServeServices<A extends Api.Any> = Exclude<Api.Services<A>, HttpServerRequest.HttpServerRequest>
 
 /** The per-request cell the commands' procedures write their commit token to. */
 class CommitTokenCell extends Context.Service<CommitTokenCell, Ref.Ref<Option.Option<Position>>>()(
 	"causalog/alchemy/CommitTokenCell"
 ) {}
 
-/** `api` with each command's procedure writing its position to the request's {@link CommitTokenCell}. */
-const recordingCommitTokens = <A extends Api.Any>(api: A): A => {
-	const commands = new Set(api.exposed.commands)
-	const procedures: Record<string, Handler> = Object.fromEntries(
-		Object.entries(api.procedures).map(([name, handler]): [string, Handler] => [
-			name,
-			commands.has(name)
-				? (payload, request) =>
-						Effect.tap(handler(payload, request), (success) =>
-							Effect.flatMap(Effect.serviceOption(CommitTokenCell), (cell) =>
-								Option.isSome(cell)
-									? Ref.set(cell.value, Option.some((success as { readonly position: Position }).position))
-									: Effect.void
-							)
-						)
-				: handler,
-		])
-	)
-	return {
-		...api,
-		procedures,
-		// The RPC group's handlers, rebuilt over the new procedures (as `Api.make` builds them).
-		handlers: api.group.toLayer(
-			Object.fromEntries(
-				Object.entries(procedures).map(([procedure, handler]) => [
-					procedure,
-					(payload: unknown, options: { readonly headers: Api.Request["headers"] }) =>
-						handler(payload, { procedure, headers: options.headers, payload }),
-				])
-			) as never
-		),
-	}
-}
+/** `api` with each command's success writing its position to the request's {@link CommitTokenCell}. */
+const recordingCommitTokens = <A extends Api.Any>(api: A): A =>
+	Api.tap(api, {
+		command: (_name, success) =>
+			Effect.flatMap(Effect.serviceOption(CommitTokenCell), (cell) =>
+				Option.isSome(cell) ? Ref.set(cell.value, Option.some(success.position)) : Effect.void
+			),
+	})
 
 /**
  * The generated surfaces of `api` on one Worker `fetch` (`Api.layer`): the HTTP endpoints with their OpenAPI
@@ -223,7 +180,7 @@ const recordingCommitTokens = <A extends Api.Any>(api: A): A => {
  * ```ts
  * Effect.gen(function* () {
  *   const store = yield* CausalogCloudflare.layerPostgres(company, yield* CompanyDb)
- *   const api = yield* CausalogCloudflare.serve(CompanyApi, { context: actorFromHeaders })
+ *   const api = yield* CausalogCloudflare.serve(Api.withRequestContext(CompanyApi, actorFromHeaders))
  *   return { fetch: api.fetch.pipe(Effect.provide(store)) }
  * })
  * ```
@@ -234,26 +191,17 @@ const recordingCommitTokens = <A extends Api.Any>(api: A): A => {
  * needs the store's services per request, so the Layer {@link layerPostgres} returns is provided to `fetch` and opens
  * its connection per request.
  *
- * `context` is the Worker's request-context adapter: per call, it builds the services the exposed commands'
- * handlers read (the `Actor`) from the Worker request, its headers and the procedure called (`Api.withRequestContext`).
- * A response to a request that ran a command carries the command's commit token in {@link commitTokenHeader}.
+ * The services the exposed commands' handlers read (the `Actor`) come from the `Api`'s own request context
+ * (`Api.withRequestContext`, `Api.withAuthentication`), built per call from the request's headers and the procedure
+ * called; one that needs the Worker request itself reads `HttpServerRequest`, which every surface provides. A response to a request that ran a command carries the command's commit token in {@link commitTokenHeader}.
  * Failures answer with the error catalogue's statuses (DR-10), as each surface does on its own.
  */
-export const serve = <A extends Api.Any, P = never, R = never, S = never, SE = never, SR = never>(
+export const serve = <A extends Api.Any, S = never, SE = never, SR = never>(
 	api: A,
-	options?: ServeOptions<P, R, S, SE, SR>
-): Effect.Effect<Served<Exclude<ServeServices<A, P, R>, S> | SR>> =>
+	options?: ServeOptions<S, SE, SR>
+): Effect.Effect<Served<Exclude<ServeServices<A>, S> | SR>> =>
 	Effect.gen(function* () {
-		const context = options?.context
-		const withContext: Api.Any =
-			context === undefined
-				? api
-				: Api.withRequestContext(api, (request) =>
-						Effect.flatMap(Effect.service(HttpServerRequest.HttpServerRequest), (worker) =>
-							context({ ...request, request: worker })
-						) as Effect.Effect<Context.Context<P>, Api.RequestError, R>
-					)
-		const served = recordingCommitTokens(withContext)
+		const served = recordingCommitTokens(api)
 
 		const app = Api.layer(served, {
 			...(options?.http === undefined ? {} : { http: options.http }),
@@ -291,5 +239,5 @@ export const serve = <A extends Api.Any, P = never, R = never, S = never, SE = n
 				? HttpServerResponse.setHeader(response, commitTokenHeader, token.value)
 				: response
 		})
-		return { fetch } as unknown as Served<Exclude<ServeServices<A, P, R>, S> | SR>
+		return { fetch } as unknown as Served<Exclude<ServeServices<A>, S> | SR>
 	})

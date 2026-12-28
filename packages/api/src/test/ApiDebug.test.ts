@@ -74,7 +74,7 @@ const seen = (api: Api.Any) =>
 				rejected: defect(yield* Effect.exit(client.AddBook!(book))),
 				broken: defect(yield* Effect.exit(client.Broken!({ title: "Metis" }))),
 			}
-		}).pipe(Effect.scoped, Effect.provide(api.handlers.pipe(Layer.provideMerge(rejectingAppend)) as never))
+		}).pipe(Effect.scoped, Effect.provide(Api.layerHandlers(api).pipe(Layer.provideMerge(rejectingAppend)) as never))
 		return { overHttp, overRpc }
 	})
 

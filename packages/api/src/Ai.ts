@@ -67,6 +67,7 @@ import {
 	refusals,
 } from "./Rpc.js"
 
+import { internalOf } from "./Internal.js"
 import type { Any, Services } from "./Api.js"
 import type { WireError } from "./Rpc.js"
 import type { Commands } from "causalog"
@@ -271,7 +272,7 @@ export const layerToolkit = <A extends Any, O extends ToolkitOptions = {}>(
 		(options?.mode === "catalogue"
 			? catalogueHandlers(api, options)
 			: Object.fromEntries(
-					Object.keys(api.procedures).map((procedure) => [
+					Object.keys(internalOf(api).procedures).map((procedure) => [
 						procedure,
 						(payload: unknown) => runOrPropose(api, options, procedure, payload),
 					])
@@ -287,9 +288,9 @@ export type ProposalsOf<O extends ToolkitOptions> = O extends { readonly confirm
 const runOrPropose = (api: Any, options: ToolkitOptions | undefined, procedure: string, payload: unknown) =>
 	Effect.flatMap(requestHeaders, (headers) => {
 		const request = { procedure, headers, payload }
-		const planner = api.planners[procedure]
+		const planner = internalOf(api).planners[procedure]
 		if (planner === undefined || !needsConfirmation(options, procedure)) {
-			return api.procedures[procedure]!(payload, request)
+			return internalOf(api).procedures[procedure]!(payload, request)
 		}
 		return Effect.gen(function* () {
 			const plan = (yield* planner(payload, request)) as Commands.CommandPlan
@@ -363,7 +364,7 @@ export const confirm = <A extends Any>(
 		const taken = yield* proposals.take(id)
 		if (Option.isNone(taken)) return yield* new ProposalNotFound({ id })
 		const proposal = taken.value
-		const runner = api.planRunners[proposal.command]
+		const runner = internalOf(api).planRunners[proposal.command]
 		if (runner === undefined) return yield* new ProposalNotFound({ id })
 		const appending = yield* Ref.make(false)
 		return yield* runner(
@@ -473,7 +474,7 @@ const catalogueHandlers = (api: Any, options: ToolkitOptions | undefined) => {
 			}),
 		run_operation: ({ name, inputJson }: { readonly name: string; readonly inputJson: string }) =>
 			Effect.gen(function* () {
-				if (!Object.hasOwn(api.procedures, name)) return yield* new OperationUnknown({ name })
+				if (!Object.hasOwn(internalOf(api).procedures, name)) return yield* new OperationUnknown({ name })
 				const input = yield* Effect.try({
 					try: () => (inputJson.trim() === "" ? {} : (JSON.parse(inputJson) as unknown)),
 					catch: () => new InputInvalid({ message: "inputJson is not JSON.", path: [] }),

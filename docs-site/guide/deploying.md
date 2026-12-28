@@ -40,8 +40,8 @@ Worker.
 `examples/company/src/Api.ts`: `CausalogCloudflare.layerPostgres(registry, connection, options)` binds the store to the
 Hyperdrive connection;
 `CausalogCloudflare.serve` serves the `Api` (HTTP with OpenAPI, RPC and MCP) on one `fetch`, with the store built per
-request (`Postgres.layerServerless`: no DDL and no LISTEN, the layout is the deploy's) and a request context from a
-header.
+request (`Postgres.layerServerless`: no DDL and no LISTEN, the layout is the deploy's). The `Api` it serves carries
+its own request context, the courier from a header (`Api.withRequestContext`).
 
 <<< @/../examples/company/src/Api.ts
 

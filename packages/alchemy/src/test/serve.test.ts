@@ -1,7 +1,7 @@
 // L13: `serve` puts the generated surfaces of an `Api` on one Worker `fetch`. The generated HTTP client
 // (`Api.clientHttp`, over the RPC group) and an MCP client (`McpClient`) reach the same `fetch` and run the same
 // command and query; the HTTP endpoints and their OpenAPI document answer beside them. The store is provided to
-// `fetch` per request, as a Worker provides `CausalogCloudflare.postgres`'s Layer; the request context is built from
+// `fetch` per request, as a Worker provides `CausalogCloudflare.postgres`'s Layer; the `Api`'s request context reads
 // the Worker request; a command's response carries its commit token in a header. The Worker itself, under
 // `alchemy dev`, is `examples/company`'s test.
 import { readdirSync, readFileSync } from "node:fs"
@@ -15,7 +15,7 @@ import { Memory } from "causalog/memory"
 import { Api } from "@causalog/api"
 
 import { commitTokenHeader, serve } from "../Cloudflare.js"
-import type { ServeOptions, WorkerRequestContext } from "../Cloudflare.js"
+import type { ServeOptions } from "../Cloudflare.js"
 
 const registry = Registry.define({
 	Test: {
@@ -56,11 +56,14 @@ const company = Model.make("Company", {
 })
 const CompanyApi = Api.make(company, { expose: { commands: [RegisterPackage], queries: [Packages] } })
 
-/** The Worker adapter: the courier from a header, and the host the Worker request reached. */
-const courierFromRequest: WorkerRequestContext<Actor.Actor> = ({ headers, request }) =>
-	Effect.succeed(
+/** The request context: the courier from a header, and the host the Worker request reached. */
+const courierFromRequest: Api.RequestContext<Actor.Actor, HttpServerRequest.HttpServerRequest> = ({ headers }) =>
+	Effect.map(Effect.service(HttpServerRequest.HttpServerRequest), (request) =>
 		Context.make(Courier, Actor.test({ app: { name: `${headers["x-courier"] ?? "nobody"}@${new URL(request.originalUrl).host}` } }))
 	)
+
+/** `CompanyApi` with its request context: what these tests serve. */
+const CourierApi = Api.withRequestContext(CompanyApi, courierFromRequest)
 
 /** A fresh in-memory store's services, built once: what a request's `fetch` is given. */
 const memoryStore = Effect.map(Layer.build(Memory.layer(registry)), (services) => Layer.succeedContext(services))
@@ -69,11 +72,8 @@ const memoryStore = Effect.map(Layer.build(Memory.layer(registry)), (services) =
  * `serve`'s `fetch` as a web `fetch`. Each request is given the store `storeFor()` answers then, as a Worker
  * provides its store's Layer to each request.
  */
-const workerFetch = (
-	storeFor: () => Layer.Layer<any>,
-	options: ServeOptions<Actor.Actor> = { context: courierFromRequest }
-) =>
-	Effect.map(serve(CompanyApi, options), (served) => {
+const workerFetch = (storeFor: () => Layer.Layer<any>, options: ServeOptions = {}) =>
+	Effect.map(serve(CourierApi, options), (served) => {
 		const handler = (request: Request) =>
 			HttpEffect.toWebHandler(served.fetch.pipe(Effect.provide(storeFor())) as never)(request)
 		return ((input: RequestInfo | URL, init?: RequestInit) =>
@@ -209,7 +209,7 @@ describe("serve: one fetch for HTTP, RPC and MCP", () => {
 	it.effect("a surface turned off is not served", () =>
 		Effect.gen(function* () {
 			const store = yield* memoryStore
-			const fetch = yield* workerFetch(() => store, { http: false, mcp: false, context: courierFromRequest })
+			const fetch = yield* workerFetch(() => store, { http: false, mcp: false })
 			const status = (path: string, init?: RequestInit) =>
 				Effect.promise(() => fetch(`http://company.test${path}`, init).then((response) => response.status))
 			expect(yield* status("/openapi.json")).toBe(404)
@@ -225,7 +225,7 @@ describe("serve: the store's Layer", () => {
 		Effect.gen(function* () {
 			let builds = 0
 			const counted = Layer.unwrap(Effect.sync(() => (builds++, Memory.layer(registry))))
-			const served = yield* serve(CompanyApi, { store: counted, context: courierFromRequest })
+			const served = yield* serve(CourierApi, { store: counted })
 			const fetch = (request: Request) => HttpEffect.toWebHandler(served.fetch)(request)
 			const titles = () =>
 				fetch(new Request("http://company.test/queries/Packages", { method: "POST", body: "{}" }))
@@ -307,7 +307,7 @@ const servesOwnContext = (text: string): ReadonlyArray<string> =>
 	text.split("\n").filter((line) => /WorkerRequestContext|\bserve\(.*\bcontext:|readonly context\?:/.test(line))
 
 describe("#506: serve and the Api's request context", () => {
-	it.effect.fails("#506: a query's watch streams over serve's RPC", () =>
+	it.effect("#506: a query's watch streams over serve's RPC", () =>
 		Effect.gen(function* () {
 			// The courier runs as Ada, from the store's Layer: CompanyApi carries no request context here.
 			const ada = Actor.layer(Actor.test({ app: { name: "Ada@company.test" } }))
@@ -326,7 +326,7 @@ describe("#506: serve and the Api's request context", () => {
 		}).pipe(Effect.scoped, Effect.timeout("5 seconds"))
 	)
 
-	it.fails("#506: serve takes no request context of its own", () => {
+	it("#506: serve takes no request context of its own", () => {
 		// The check, on planted lines and on its controls.
 		expect(servesOwnContext("const fromHeader: WorkerRequestContext<Actor.Actor> = ")).toHaveLength(1)
 		expect(servesOwnContext("const api = yield* serve(CompanyApi, { store, context: fromHeader })")).toHaveLength(1)
