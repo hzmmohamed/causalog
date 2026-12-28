@@ -277,7 +277,9 @@ const randomAnyOfLeaf = (rng: Rng, stored: ReadonlyArray<MatchableEvent>, anyOf:
 		const a = T0 + rng.int(SPAN)
 		options["occurredAt"] = { from: DateTime.makeUnsafe(a), to: DateTime.makeUnsafe(a + rng.int(SPAN / 2)) }
 	}
-	let leaf = Filter.tag(registry, tag, options as never) as unknown as Filter.TagFilter<Reg, Tag>
+	let leaf = Filter.tag(registry, tag) as unknown as Filter.TagFilter<Reg, Tag>
+	if (options["payload"] !== undefined) leaf = leaf.wherePredicate(options["payload"] as never)
+	if (options["occurredAt"] !== undefined) leaf = leaf.within(options["occurredAt"] as never)
 	if (rng.chance(0.15)) leaf = leaf.only(...(idsOf(stored, tag).filter(() => rng.chance(0.5)) as never[]))
 	const [ancestor, path]: readonly [Tag, { readonly via: string } | { readonly anyRole: string }] =
 		tag === "Post"

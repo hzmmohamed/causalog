@@ -1,4 +1,4 @@
-// QL07: every company query prints, with `Query.describe`, exactly the Cypher/GQL text that
+// QL07: every company query prints, with `Query.toCypher`, exactly the Cypher/GQL text that
 // `docs/architecture/reducers.md` §7.2 shows for it. The expected text is read from the note, so the note and the
 // printer cannot drift apart.
 import { readFileSync } from "node:fs"
@@ -32,7 +32,7 @@ const printedInTheNote = (): ReadonlyMap<string, string> => {
 	)
 }
 
-describe("Query.describe on the company queries (QL07)", () => {
+describe("Query.toCypher on the company queries (QL07)", () => {
 	const expected = printedInTheNote()
 	const queries = [CurrentAssignment, Scans, PackageTimeline, CasesAboutScan, CasesByDepot, CaseResolution]
 
@@ -41,6 +41,6 @@ describe("Query.describe on the company queries (QL07)", () => {
 	})
 
 	it.each(queries.map((q) => [q.name, q] as const))("%s prints as the note shows", (name, query) => {
-		expect(Query.describe(query)).toBe(expected.get(name))
+		expect(Query.toCypher(query)).toBe(expected.get(name))
 	})
 })

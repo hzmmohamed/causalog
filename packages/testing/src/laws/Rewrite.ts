@@ -96,7 +96,7 @@ export const check = (options: LawOptions, plan: History.HistoryPlan): Effect.Ef
 			Effect.gen(function* () {
 				const store = yield* EventStore
 				return yield* Effect.flatMap(
-					store.query(Model.kit(registry).Filter.tag(Object.keys(registry.events)), { decode: false }),
+					store.query(Model.kit(registry).Filter.tag(...Object.keys(registry.events)), { decode: false }),
 					Stream.runCollect
 				)
 			}),

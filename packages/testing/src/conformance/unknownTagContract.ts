@@ -67,7 +67,7 @@ const newerRoot = remoteEvent("Root", { name: "n", area: "north" }, {}, 3)
 const byTag = (registry: SealedEventRegistry, tag: string): LineageEventFilter<SealedEventRegistry, string> =>
 	makeLineageEventFilter(registry, tag as never)
 
-const known = Model.kit(narrow).Filter.tag(["Root", "Child"])
+const known = Model.kit(narrow).Filter.tag("Root", "Child")
 
 /** What a read's exit died with: the undecodable reason, or what else it was. */
 const undecodableReason = (exit: Exit.Exit<unknown, unknown>) => {
@@ -276,7 +276,7 @@ export const describeUnknownTagContract = (subject: ConformanceStore) =>
 							const reader = yield* EventStore
 							const byId = yield* reader.getById(later.id)
 							const all = yield* reader
-								.query(Model.kit(wider).Filter.tag(["Root", "Later"]))
+								.query(Model.kit(wider).Filter.tag("Root", "Later"))
 								.pipe(Effect.flatMap(Stream.runCollect))
 							return { byId: byId.payload, all: Array.from(all).map((e) => e.id) }
 						})

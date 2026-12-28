@@ -85,9 +85,10 @@ export interface Answer<A> {
 	readonly value: A
 	/**
 	 * What the answer includes: every event of the sources at or before this
-	 * store position.
+	 * store position (the answer's frontier, which on one store is one
+	 * position). An answer is a {@link CommitToken}: `upTo` and `after` take it.
 	 */
-	readonly frontier: Position
+	readonly position: Position
 	/**
 	 * Why the answer is what it is, when the run asked (`{ explain: true }`):
 	 * per reducer, the event(s) it came from (`reducers.md` §3.4); for `list`
@@ -97,9 +98,11 @@ export interface Answer<A> {
 }
 
 /**
- * A commit token (`queries.md` §4): on one store, the position a write left
- * the store at. A command's result (`CommandSuccess`) is one, as is an
- * append's result.
+ * A commit token (`queries.md` §4): anything with a store position. A
+ * command's result (`CommandSuccess`) is one (the position its write left the
+ * store at), as is an append's result and a query's answer (the position it
+ * read up to). `run`'s `upTo` and `after` take one; a bare position is
+ * `{ position }`.
  */
 export interface CommitToken {
 	readonly position: Position
@@ -108,10 +111,11 @@ export interface CommitToken {
 /** `run` as of the store's head, or as of a frontier. */
 export interface RunUpTo {
 	/**
-	 * The answer as of this frontier (for `Verify` and reproducible reports): a
+	 * The answer as of this token's position (for `Verify` and reproducible
+	 * reports): an earlier answer, a command's result, or `{ position }` with a
 	 * position this store issued. Absent: as of the store's current head.
 	 */
-	readonly upTo?: Position
+	readonly upTo?: CommitToken
 	readonly after?: never
 	/** Answer with a witness (`Answer.witness`), from the reference engine. */
 	readonly explain?: boolean
@@ -171,7 +175,10 @@ export function run<Q extends Query<string, never, unknown, any>>(
 		const params = (yield* checkParams(query, input)) as ParamsOf<Q>
 		const store = yield* EventStoreReader
 		// The head as a position: an empty context reads nothing and carries `at`.
-		const frontier = options?.upTo ?? (yield* store.captureContext({})).at
+		// A bare position is a type error; a cast one would otherwise read at the head, unnoticed.
+		if (typeof options?.upTo === "string" || typeof options?.after === "string")
+			return yield* Effect.die(new Error("Queries.run: upTo and after take { position }"))
+		const frontier = options?.upTo?.position ?? (yield* store.captureContext({})).at
 		// One store: the head is at or past every position it issued, so `after` is a check, not a wait.
 		if (options?.after !== undefined) yield* Effect.fromResult(positionAtOrBefore(options.after.position, frontier))
 		const fold = query.fold as Fold<AnswerOf<Q>, never>
@@ -184,7 +191,7 @@ export function run<Q extends Query<string, never, unknown, any>>(
 			yield* withinBound(query, bound, events.length)
 			const context = yield* contextFor(store, fold, events)
 			const value = fold.run(events as never, context)
-			return { value, frontier, witness: witnessOf(fold, events as ReadonlyArray<ReducerEvent>, context) }
+			return { value, position: frontier, witness: witnessOf(fold, events as ReadonlyArray<ReducerEvent>, context) }
 		}
 		// Under the shadow, an engine's answer is checked against the reference fold's at the same frontier.
 		const shadowed = Option.isSome(yield* Effect.serviceOption(ShadowRead))
@@ -192,10 +199,10 @@ export function run<Q extends Query<string, never, unknown, any>>(
 			shadowed
 				? Effect.flatMap(foldAt(store, query, params, frontier), (reference) =>
 						Equal.equals(value, reference.value)
-							? Effect.succeed({ value, frontier })
+							? Effect.succeed({ value, position: frontier })
 							: Effect.die(new ShadowReadDiffered({ query: query.name, engine, answer: value, reference: reference.value }))
 					)
-				: Effect.succeed({ value, frontier })
+				: Effect.succeed({ value, position: frontier })
 		// A warm table exactly at the frontier answers first (QL03b); otherwise the engines below do.
 		const warm = yield* Effect.serviceOption(WarmFolds)
 		if (Option.isSome(warm)) {
@@ -314,7 +321,7 @@ const foldAt = <Q extends Query<string, never, unknown, any>, E = never>(
 		const events = inOrder(yield* read(store, query, params, { upTo: frontier }))
 		yield* check(events.length)
 		const context = yield* contextFor(store, fold, events)
-		return { value: fold.run(events as never, context), frontier }
+		return { value: fold.run(events as never, context), position: frontier }
 	})
 
 /** Options of `watch`. */
@@ -327,7 +334,7 @@ export interface WatchOptions {
 	 */
 	readonly after?: CommitToken
 	/**
-	 * Resume: the frontier of the last answer the caller holds (a Server-Sent
+	 * Resume: the position of the last answer the caller holds (a Server-Sent
 	 * Events `Last-Event-ID`, say). The first answer is emitted only if an
 	 * event the sources match was stored after it; otherwise the stream waits
 	 * for the next one. A position from another store instance fails with

@@ -14,11 +14,11 @@
  *   `{ ids, all, appended, position, reply }` (`ids` by the name given in the
  *   chain, `all` in chain order, `appended` those this call stored).
  * - `/queries/{name}`: the query's encoded parameters as the body; answers
- *   `{ value, frontier }`.
+ *   `{ value, position }`: the answer and the store position it read up to.
  * - `GET /queries/{name}/watch?params=<JSON>&after=<position>&from=<position>`
  *   Server-Sent Events (`text/event-stream`), one `message` event per
- *   answer as it changes (`Queries.watch`), its data `{ value, frontier }` as
- *   JSON and its `id:` the frontier. `params` is the query's encoded
+ *   answer as it changes (`Queries.watch`), its data `{ value, position }` as
+ *   JSON and its `id:` the position. `params` is the query's encoded
  *   parameters as JSON (absent: `{}`); `after` is a commit token's position
  *   (read-your-writes); `from`, or the `Last-Event-ID` header a reconnecting
  *   `EventSource` sends, resumes after the answer the client holds. A failure
@@ -39,7 +39,7 @@
  * `Command.make(name, { description, … })`, which sets it as the input
  * schema's `description` annotation) is its operation's description in the
  * document; a query's is followed by its sources and fold printed as
- * Cypher/GQL (`Query.describe`).
+ * Cypher/GQL (`Query.toCypher`).
  *
  * The request-context middleware of the `Api` (`Api.withRequestContext`,
  * `Api.withAuthentication`) runs for every endpoint, with the request's HTTP
@@ -137,7 +137,7 @@ const watchStreamErrors = S.Union([
 ])
 
 /**
- * One answer of a query's watch as a Server-Sent Event: `id:` its frontier,
+ * One answer of a query's watch as a Server-Sent Event: `id:` its position,
  * data the answer as JSON, encoded with the query's answer schema (DR-77).
  */
 export const answerEvent = (query?: AnyQuery) =>
@@ -323,7 +323,7 @@ const searchParam = (request: HttpServerRequest.HttpServerRequest, name: string)
 /**
  * The handler of a query's watch endpoint: `params` (JSON) decoded with the
  * parameters' schema (a failure is `InputInvalid`), then the query's watch,
- * each answer a Server-Sent Event whose id is its frontier. `from` defaults
+ * each answer a Server-Sent Event whose id is its position. `from` defaults
  * to the `Last-Event-ID` header.
  */
 const watchHandler = (api: Any, query: AnyQuery) => {
@@ -348,8 +348,8 @@ const watchHandler = (api: Any, query: AnyQuery) => {
 			}
 			return api.watchers[name]!(payload, { procedure: name, headers: request.headers, payload }).pipe(
 				Stream.map((answer) => {
-					const { frontier } = answer as { readonly frontier: string }
-					return { id: frontier, event: "message", data: answer }
+					const { position } = answer as { readonly position: string }
+					return { id: position, event: "message", data: answer }
 				})
 			)
 		})

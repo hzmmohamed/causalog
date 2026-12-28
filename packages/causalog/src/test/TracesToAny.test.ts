@@ -76,7 +76,7 @@ describe("Filter.tag(…).tracesToAny", () => {
 	})
 
 	it("over several tags is one leaf per tag and id", () => {
-		const filter = Filter.tag(["PackageScanned", "PackageAssigned"]).tracesToAny([pkg1, pkg2], { anyRole: "PackageRegistered" })
+		const filter = Filter.tag("PackageScanned", "PackageAssigned").tracesToAny([pkg1, pkg2], { anyRole: "PackageRegistered" })
 		expect(filter._tag).toBe("FilterOr")
 		expect(filter._tag === "FilterOr" && filter.filters.length).toBe(4)
 	})

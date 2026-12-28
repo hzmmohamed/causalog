@@ -7,7 +7,7 @@
  *     const remote = QueryAtom.make(OpenLoans, { book }, { source: client })
  *
  * The atom's value is an `AsyncResult` of {@link Value}: the answer, its
- * `frontier`, and on a device store the events authored here that the hub
+ * `position`, and on a device store the events authored here that the hub
  * has not acknowledged (`pendingLocal`); while there are any the answer is
  * `provisional`. With `source: "local"` it watches the query with the
  * in-process engine (`Queries.watch`) over the store the runtime provides;
@@ -40,7 +40,7 @@ export interface Value<A> {
 	/** The query's answer. */
 	readonly value: A
 	/** What the answer includes: every event of the query's sources at or before this store position. */
-	readonly frontier: Position
+	readonly position: Position
 	/**
 	 * Events authored on this store that the hub has not acknowledged (pending
 	 * or blocked; `SyncStatus.syncProgress`), read with each answer. 0 on a
@@ -106,7 +106,7 @@ const withSync = <A>(
 
 const valueOf = <A>(answer: Queries.Answer<A>, pendingLocal: number): Value<A> => ({
 	value: answer.value,
-	frontier: answer.frontier,
+	position: answer.position,
 	pendingLocal,
 	lastSyncedAt: Option.none(),
 	provisional: pendingLocal > 0,

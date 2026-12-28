@@ -121,7 +121,7 @@ export const aliasTableContract = (name: string, options: AliasTableContractOpti
 
 						// The old events are gone, the new ones held once.
 						const all = yield* Effect.flatMap(
-							events.query(tagFilter(aliasRegistry, ["ProjectOpened", "AuthorJoined", "NoteWritten", "NoteCommented"]), {
+							events.query(tagFilter(aliasRegistry, "ProjectOpened", "AuthorJoined", "NoteWritten", "NoteCommented"), {
 								decode: false,
 							}),
 							(stream) => Effect.map(Stream.runCollect(stream), (chunk) => [...chunk].map((e) => e.id as string).sort())

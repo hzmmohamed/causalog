@@ -131,7 +131,7 @@ export const SalesByItem = Query.make("SalesByItem", {
 export const KeptByStore = Query.make("KeptByStore", {
 	description: "Every store's kept quantity.",
 	params: {},
-	sources: () => Filter.tag(["ItemSold", "SaleRefunded"]),
+	sources: () => Filter.tag("ItemSold", "SaleRefunded"),
 	fold: (f) =>
 		f.groupBy("StoreOpened", { ItemSold: "item.store" }, f.sum("ItemSold", "payload.qty").exclude("SaleRefunded", "sale")),
 	bound: { events: 1000 },
@@ -311,7 +311,7 @@ export const describeReducerContract = (subject: ConformanceStore) => {
 					{ qty: 3, item: s.mug, note: "gift" },
 				])
 				// As of before the refund: nothing excluded.
-				expect(plain((yield* Queries.run(OpenSales, { store: s.north }, { upTo: s.beforeRefund })).value)).toEqual(
+				expect(plain((yield* Queries.run(OpenSales, { store: s.north }, { upTo: { position: s.beforeRefund } })).value)).toEqual(
 					[s.saleA, s.saleB, s.saleC].sort()
 				)
 			}).pipe(Effect.provide(subject.layer(shop)))
@@ -332,7 +332,7 @@ export const describeReducerContract = (subject: ConformanceStore) => {
 				]
 				for (const [query, params] of queries)
 					for (const upTo of [undefined, s.beforeRefund]) {
-						const options = upTo === undefined ? {} : { upTo }
+						const options = upTo === undefined ? {} : { upTo: { position: upTo } }
 						const answer = yield* Queries.run(query, params as never, options)
 						const explained = yield* Queries.run(query, params as never, { ...options, explain: true })
 						expect(plain(answer.value), query.name).toEqual(plain(explained.value))
@@ -365,7 +365,7 @@ export const describeReducerContract = (subject: ConformanceStore) => {
 					if (Option.isNone(planned)) continue
 					for (const upTo of [s.beforeRefund, (yield* Effect.flatMap(EventStore, (st) => st.captureContext({}))).at]) {
 						const rows = yield* sql.value.answer(planned.value.statement, (query.sources as (p: unknown) => never)(params), { upTo })
-						const reference = yield* Queries.run(query, params as never, { upTo, explain: true })
+						const reference = yield* Queries.run(query, params as never, { upTo: { position: upTo }, explain: true })
 						expect(plain(planned.value.decode(rows)), query.name).toEqual(plain(reference.value))
 					}
 				}

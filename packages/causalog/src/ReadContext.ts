@@ -56,7 +56,7 @@ export interface CaptureOptions<F> {
 	 *
 	 * Only for facts a command cannot hold anyway (an app's version, a
 	 * device's state): misused, it turns a requirement into a check-then-act
-	 * race. A command declares it by read (its `advisory`, by `reads` key or
+	 * race. A command declares it by read (its `unpinned`, by `reads` key or
 	 * requirement name), not on the filter.
 	 */
 	readonly advisory?: { readonly [K in keyof F]?: AdvisoryRead }

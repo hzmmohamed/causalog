@@ -87,7 +87,7 @@ const mcpClient = (fetch: typeof globalThis.fetch, path: string, headers: Record
 		return { tools: tools.map((tool) => tool.name), callTool }
 	}).pipe(Effect.provide(FetchHttpClient.layer), Effect.provideService(FetchHttpClient.Fetch, fetch))
 
-/** The value of a tool's answer to a query (`{ value, frontier }`). */
+/** The value of a tool's answer to a query (`{ value, position }`). */
 const valueOf = (result: McpSchema.CallToolResult): unknown => (result.structuredContent as { value: unknown }).value
 
 /** The titles the RPC client over `fetch` answers. */

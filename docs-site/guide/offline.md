@@ -32,7 +32,7 @@ decision yet is `"requested"`.
 
 ## The answer, provisional
 
-`QueryAtom.make` watches the query over the phone's store; its value carries the answer with `frontier`,
+`QueryAtom.make` watches the query over the phone's store; its value carries the answer with `position`,
 `pendingLocal` (events authored here that the hub has not acknowledged), `lastSyncedAt` and `provisional`
 (`pendingLocal > 0`). A `CommandAtom` runs a command, and the query atoms of the same store read after it, so the
 request shows at once:

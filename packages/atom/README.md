@@ -25,12 +25,12 @@ const loan = CommandAtom.make(LoanBook, { source: "local", runtime })
 const remoteLoans = QueryAtom.make(OpenLoans, { book }, { source: client })
 
 registry.set(loan, { book, member })   // runs the command; its value is an AsyncResult of its success
-registry.get(loans)                    // AsyncResult of { value, frontier, pendingLocal, lastSyncedAt, provisional }
+registry.get(loans)                    // AsyncResult of { value, position, pendingLocal, lastSyncedAt, provisional }
 ```
 
 - **`QueryAtom.make(query, params, { source, runtime? })`** watches the query: with `source: "local"`, with the
   in-process engine (`Queries.watch`) over the store `runtime` provides; with a client, through its
-  `<name>.watch`. Its value is an `AsyncResult` of the answer, its `frontier`, `pendingLocal` (events authored
+  `<name>.watch`. Its value is an `AsyncResult` of the answer, its `position`, `pendingLocal` (events authored
   on this store that the hub has not acknowledged, from the store's `SyncStatus`; 0 without sync ports and
   through a client), `lastSyncedAt` (none until the sync device records it) and `provisional`
   (`pendingLocal > 0`). Each call builds a new atom: keep it, or build it with `Atom.family`.

@@ -203,7 +203,7 @@ describe("causalog CLI", () => {
 			const lines = (count: number) =>
 				Effect.promise(async () => {
 					while (out.length < count) await new Promise((resolve) => setTimeout(resolve, 5))
-					return out.slice(0, count).map((line) => JSON.parse(line) as { value: unknown; frontier: string })
+					return out.slice(0, count).map((line) => JSON.parse(line) as { value: unknown; position: string })
 				})
 			const [first] = yield* lines(1)
 			expect(first!.value).toEqual([])
@@ -219,7 +219,7 @@ describe("causalog CLI", () => {
 			expect(response.status).toBe(200)
 			const [, second] = yield* lines(2)
 			expect(second!.value).toEqual(["Dune"])
-			expect(second!.frontier).not.toBe(first!.frontier)
+			expect(second!.position).not.toBe(first!.position)
 			yield* Fiber.interrupt(fiber)
 		}).pipe(Effect.scoped)
 	)
@@ -315,11 +315,11 @@ describe("causalog CLI", () => {
 			const { Query } = Model.kit(libraryRegistry)
 			const titles = yield* cli(["inspect", fixtureModule, "Titles"])
 			expect(titles.code).toBe(0)
-			expect(titles.out).toBe(Query.describe(Titles))
+			expect(titles.out).toBe(Query.toCypher(Titles))
 			const loansOf = yield* cli(["inspect", fixtureModule, "LoansOf"])
 			expect(loansOf.code).toBe(0)
-			expect(loansOf.out).toBe(Query.describe(LoansOf))
-			expect(Query.describe(LoansOf)).not.toBe(Query.describe(Titles))
+			expect(loansOf.out).toBe(Query.toCypher(LoansOf))
+			expect(Query.toCypher(LoansOf)).not.toBe(Query.toCypher(Titles))
 		}).pipe(Effect.scoped)
 	)
 
@@ -338,7 +338,7 @@ describe("causalog CLI", () => {
 					.add("duneToBob", (ctx) => ({ tag: "BookLoaned", payload: {}, backlinks: { book: ctx.refs.dune, member: ctx.refs.bob } }))
 					.add("emmaToAda", (ctx) => ({ tag: "BookLoaned", payload: {}, backlinks: { book: ctx.refs.emma, member: ctx.refs.ada } }))
 			)
-			const everyEvent = yield* Stream.runCollect(yield* store.query(Filter.tag(["BookAdded", "MemberRegistered", "BookLoaned"])))
+			const everyEvent = yield* Stream.runCollect(yield* store.query(Filter.tag("BookAdded", "MemberRegistered", "BookLoaned")))
 			expect(everyEvent).toHaveLength(7)
 
 			const sets: Array<ReadonlyArray<string>> = []
@@ -482,7 +482,7 @@ describe("causalog CLI", () => {
 			const { cli } = yield* serve
 			const { Query } = Model.kit(libraryRegistry)
 			const byDefault = yield* cli(["inspect", modulePath("./fixture-models-default.ts"), "Titles"])
-			expect(byDefault).toMatchObject({ code: 0, out: Query.describe(Titles) })
+			expect(byDefault).toMatchObject({ code: 0, out: Query.toCypher(Titles) })
 
 			const two = yield* cli(["inspect", modulePath("./fixture-models-two.ts"), "Titles"])
 			expect(two.code).toBe(1)

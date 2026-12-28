@@ -879,7 +879,7 @@ const pulledBy = (hub: Layer.Layer<Hub>, descriptor: ReplicationStreamDescriptor
 	Effect.gen(function* () {
 		const replicator = yield* makeReplicator
 		yield* replicator.run(descriptor)
-		return yield* idsMatching(Library.Filter.tag(["BookLoaned", "BookReturned"]))
+		return yield* idsMatching(Library.Filter.tag("BookLoaned", "BookReturned"))
 	}).pipe(
 		Effect.provide(
 			Layer.mergeAll(Memory.layer(libraryRegistry), hub, Layer.fresh(layerMemory))

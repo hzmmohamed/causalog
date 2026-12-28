@@ -136,7 +136,7 @@ export interface BoundRequirement<
 > {
 	readonly description: RequirementDescription<I, EReg, Filters, Metadata>
 	readonly map: (payload: Payload) => I
-	/** Declared advisory (the command's `advisory`, by the requirement's name): its reads are left out of the conflict check. */
+	/** Declared advisory (the command's `unpinned`, by the requirement's name): its reads are left out of the conflict check. */
 	readonly advisory?: AdvisoryRead
 }
 

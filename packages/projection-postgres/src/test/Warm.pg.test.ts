@@ -216,7 +216,7 @@ const endToEnd = (
 					const label = `history ${i}: ${query.name}(${JSON.stringify(params)})`
 					const ask = (layer: Layer.Layer<never> | undefined, explain = false) =>
 						Queries.run(query as never, params as never, explain ? { explain: true } : undefined).pipe(
-							Effect.map((a) => ({ value: plain(a.value), frontier: a.frontier })),
+							Effect.map((a) => ({ value: plain(a.value), position: a.position })),
 							(e) => (layer === undefined ? e : Effect.provide(e, layer)),
 							Effect.provide(store)
 						)
@@ -224,7 +224,7 @@ const endToEnd = (
 					const sqlAnswer = yield* ask(undefined)
 					const cachedAnswer = yield* ask(FoldCache.layerMemory() as never)
 					const warmRead = yield* Effect.provide(
-						Effect.flatMap(WarmFolds, (w) => w.read(query, params, referenceAnswer.frontier)),
+						Effect.flatMap(WarmFolds, (w) => w.read(query, params, referenceAnswer.position)),
 						reads
 					)
 					expect(Option.isSome(warmRead), label).toBe(true)
@@ -296,7 +296,7 @@ describePg("reducers kept warm: end to end on a Postgres store (QL03b)", () => {
 					Effect.gen(function* () {
 						const reference = yield* Queries.run(query as never, { store: s.id } as never, { explain: true }).pipe(Effect.provide(store))
 						const read = yield* Effect.provide(
-							Effect.flatMap(WarmFolds, (w) => w.read(query, { store: s.id }, reference.frontier)),
+							Effect.flatMap(WarmFolds, (w) => w.read(query, { store: s.id }, reference.position)),
 							Warm.reads(warm)
 						)
 						// A frontier before the table's checkpoint: not this table's state, so `None`.

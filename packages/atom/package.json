@@ -2,7 +2,7 @@
 	"name": "@causalog/atom",
 	"version": "0.1.0",
 	"type": "module",
-	"description": "Query and command atoms of causalog (effect/reactivity): a query's live answer with its frontier, pendingLocal and lastSyncedAt; a command atom whose commit token dependent query atoms read after.",
+	"description": "Query and command atoms of causalog (effect/reactivity): a query's live answer with its position, pendingLocal and lastSyncedAt; a command atom whose commit token dependent query atoms read after.",
 	"license": "MIT",
 	"author": "Hazem Fahmi",
 	"repository": {

@@ -97,7 +97,7 @@ curl -X POST localhost:1337/commands/ShiftStarted -d '{"courier":"<courier>","da
 curl -X POST localhost:1337/commands/ScanPackage -H 'x-courier: Ada' \
   -d '{"assignment":"<assignment>","shift":"<shift>","at":"Cairo"}'
 curl -X POST localhost:1337/queries/Scans -d '{"pkg":"<package>"}'
-#   {"value":[{"id":"<scan>","at":"Cairo","by":"Ada"}],"frontier":"<position>"}
+#   {"value":[{"id":"<scan>","at":"Cairo","by":"Ada"}],"position":"<position>"}
 ```
 
 ## Deploy it

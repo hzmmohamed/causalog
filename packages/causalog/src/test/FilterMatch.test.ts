@@ -203,8 +203,8 @@ describe("filterMatcher: the reference semantics (contract rule 3)", () => {
 		],
 		["empty ids match nothing", leafWith({ ids: [] }), leaf(1, 0), false],
 		// Several tags in one leaf: any of them, the same narrowing.
-		["tag(A, B): the first tag", tag(registry, ["Leaf", "Note"]), leaf(1, 0), true],
-		["tag(A, B): the second tag", tag(registry, ["Leaf", "Note"]), note(1), true],
+		["tag(A, B): the first tag", tag(registry, "Leaf", "Note"), leaf(1, 0), true],
+		["tag(A, B): the second tag", tag(registry, "Leaf", "Note"), note(1), true],
 		["or of nothing matches nothing", or(), leaf(1, 0), false],
 	]
 

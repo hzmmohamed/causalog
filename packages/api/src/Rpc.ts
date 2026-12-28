@@ -19,7 +19,7 @@
  *
  * A query's procedure takes the query's parameters through their own schema
  * (the client encodes them, the server decodes them) and answers with the
- * value and its frontier, or fails with `QueryBoundExceeded` (422) when the
+ * value and its position (`{ value, position }`: the store position it read up to), or fails with `QueryBoundExceeded` (422) when the
  * query has a `bound`, no materialisation policy, and its fold would read more
  * events than the bound. A query whose fold is data (a reducer, a `list` of
  * selectors) carries its answer's schema (`Query.answer`, DR-77), which
@@ -30,7 +30,7 @@
  * stream of answers (`Queries.watch`), the first at the store's head, then one
  * each time an append changes what the query reads. It takes the query's
  * parameters as `params`, with `after` (a commit token's position:
- * read-your-writes) and `from` (the frontier of the last answer the caller
+ * read-your-writes) and `from` (the position of the last answer the caller
  * holds: resume). Its stream fails with `StorageUnreachable` or `StorageBusy`, or
  * `PositionAhead` / `PositionFromAnotherInstance` (409) for a position the
  * store refuses.
@@ -82,7 +82,7 @@ type AnswerOf<Q> = QueryRegistry.AnswerOf<Q>
 
 /**
  * A query's description as the Api shows it (OpenAPI operation, MCP tool): its one sentence, then its
- * sources and fold printed as Cypher/GQL (`Query.describe`) in a fenced block.
+ * sources and fold printed as Cypher/GQL (`Query.toCypher`) in a fenced block.
  */
 export const queryDescription = (query: AnyQuery): string =>
 	`${query.description}\n\n\`\`\`cypher\n${describeQuery(query)}\n\`\`\``
@@ -226,7 +226,7 @@ export interface WatchPayload<P> {
 	readonly params: P
 	/** Read-your-writes: a commit token's position; every answer includes the writes it names. */
 	readonly after?: Position | undefined
-	/** Resume: the frontier of the last answer the caller holds; the first answer waits for a change after it. */
+	/** Resume: the position of the last answer the caller holds; the first answer waits for a change after it. */
 	readonly from?: Position | undefined
 }
 
@@ -330,10 +330,11 @@ export const commandSuccess = (definition: AnyCommandDefinition) =>
 
 /**
  * What a query answers on the wire: its value, encoded by its answer schema
- * when it has one (any JSON value otherwise), and its frontier.
+ * when it has one (any JSON value otherwise), and its position: the store
+ * position it read up to.
  */
 export const querySuccess = (query?: AnyQuery) =>
-	S.Struct({ value: (query?.answer as S.Codec<unknown, unknown> | undefined) ?? S.Unknown, frontier: Position })
+	S.Struct({ value: (query?.answer as S.Codec<unknown, unknown> | undefined) ?? S.Unknown, position: Position })
 
 /** The procedure of a command (runtime; `CommandRpc` is its type). */
 export const commandRpc = (definition: AnyCommandDefinition): Rpc.Any =>
@@ -524,7 +525,7 @@ export const queryHandler =
 		Queries.run(query as never, params as never).pipe(
 			Effect.catchTag(storageTags, storageForCaller(debug)),
 			Effect.catchTag(queryDefectTags, readDefect),
-			// The frontier is the store's own head: never another instance's.
+			// The answer's position is the store's own head: never another instance's.
 			Effect.catchTag("PositionFromAnotherInstance", (e) => Effect.die(e)),
 			withoutDefectDetail(debug)
 		)

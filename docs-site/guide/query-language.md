@@ -161,7 +161,7 @@ template queries has a footprint known without probing anything.
 
 ## Printing a query as a pattern
 
-`Query.describe(query)` prints a query as a graph pattern, in the notation of GQL and Cypher: parameters as
+`Query.toCypher(query)` prints a query as a graph pattern, in the notation of GQL and Cypher: parameters as
 `$name`, sources as `MATCH` (an `or` as `CALL { … UNION … }`), and the fold as `RETURN`. For the two queries above:
 
 ```

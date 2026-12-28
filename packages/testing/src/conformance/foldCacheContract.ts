@@ -34,7 +34,7 @@ type LoanId = EventIdBrand<"BookLoaned">
 const OpenLoans = Query.make("FoldCacheOpenLoans", {
 	description: "A book's loans that have not been returned.",
 	params: { book: Id("BookAdded") },
-	sources: ({ book }) => Filter.tag(["BookLoaned", "BookReturned"]).tracesTo(book, { anyRole: "BookAdded" }),
+	sources: ({ book }) => Filter.tag("BookLoaned", "BookReturned").tracesTo(book, { anyRole: "BookAdded" }),
 	fold: (f) =>
 		f.reduce<ReadonlyArray<LoanId>>([], (open, event) =>
 			event.tag === "BookLoaned"
@@ -47,7 +47,7 @@ const OpenLoans = Query.make("FoldCacheOpenLoans", {
 const LoanLog = Query.make("FoldCacheLoanLog", {
 	description: "A book's loans and returns, in (occurredAt, id) order.",
 	params: { book: Id("BookAdded") },
-	sources: ({ book }) => Filter.tag(["BookLoaned", "BookReturned"]).tracesTo(book, { anyRole: "BookAdded" }),
+	sources: ({ book }) => Filter.tag("BookLoaned", "BookReturned").tracesTo(book, { anyRole: "BookAdded" }),
 	fold: (f) => f.reduce<ReadonlyArray<string>>([], (log, event) => [...log, `${event.tag}:${event.id}`]),
 })
 
@@ -55,7 +55,7 @@ const LoanLog = Query.make("FoldCacheLoanLog", {
 const AllLog = Query.make("FoldCacheAllLog", {
 	description: "Every loan and return, in (occurredAt, id) order.",
 	params: {},
-	sources: () => Filter.tag(["BookLoaned", "BookReturned"]),
+	sources: () => Filter.tag("BookLoaned", "BookReturned"),
 	fold: (f) => f.reduce<ReadonlyArray<string>>([], (log, event) => [...log, event.id]),
 })
 
@@ -204,7 +204,7 @@ export const describeFoldCacheContract = (subject: ConformanceStore) => {
 								yield* compare(AllLog, {})
 								if (lastToken !== undefined) yield* compare(AllLog, {}, { after: { position: lastToken } })
 								// An earlier frontier than the cache's: answered from scratch, the entry kept.
-								if (earlier !== undefined) yield* compare(AllLog, {}, { upTo: earlier })
+								if (earlier !== undefined) yield* compare(AllLog, {}, { upTo: { position: earlier } })
 								earlier = (yield* Effect.flatMap(EventStore, (store) => store.captureContext({}))).at
 							}
 							return late

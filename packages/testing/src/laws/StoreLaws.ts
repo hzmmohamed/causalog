@@ -165,7 +165,7 @@ const sortById = (events: ReadonlyArray<StoredEvent>): ReadonlyArray<StoredEvent
 const snapshot = (registry: SealedEventRegistry) =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
-		const stream = yield* store.query(Model.kit(registry).Filter.tag(Object.keys(registry.events)), { decode: false })
+		const stream = yield* store.query(Model.kit(registry).Filter.tag(...Object.keys(registry.events)), { decode: false })
 		const nodes = yield* Stream.runCollect(stream)
 		return sortById(
 			Array.from(nodes, (node) => ({
@@ -1035,7 +1035,7 @@ export const positions = <R>(
 						const last = ids[lastNew(ids.slice(0, cut))]
 						const out = yield* delivered(
 							reference,
-							yield* store.subscribe(Model.kit(registry).Filter.tag(Object.keys(registry.events)), { from: "beginning", until: last }),
+							yield* store.subscribe(Model.kit(registry).Filter.tag(...Object.keys(registry.events)), { from: "beginning", until: last }),
 							[held]
 						)
 						out.forEach(({ position }, k) =>
@@ -1047,7 +1047,7 @@ export const positions = <R>(
 						)
 					}
 					const streams = yield* Effect.forEach(resumes, (resume) =>
-						store.subscribe(Model.kit(registry).Filter.tag(Object.keys(registry.events)), { from: resume.from, until })
+						store.subscribe(Model.kit(registry).Filter.tag(...Object.keys(registry.events)), { from: resume.from, until })
 					)
 					for (let k = cut; k < arrival.length; k++) yield* append(k)
 					yield* Effect.forEach(
@@ -1143,7 +1143,7 @@ export const evolution = <R>(
 	const history = resolve(before, plan)
 	const want = expected(history, plan.events.keys())
 	const violation = (message: string) => new StoreLawViolated({ law: "evolution", message })
-	const filter = Model.kit(after).Filter.tag(Object.keys(after.events))
+	const filter = Model.kit(after).Filter.tag(...Object.keys(after.events))
 
 	interface Node {
 		readonly id: string
@@ -1259,7 +1259,7 @@ export const evolution = <R>(
 						? []
 						: Array.from(
 								yield* store
-									.query(Model.kit(narrowed).Filter.tag(knownTags), {
+									.query(Model.kit(narrowed).Filter.tag(...knownTags), {
 										onUndecodable: (e) => Effect.sync(() => void reports.push(`${e.eventId} (${e.tag}): ${e.reason}`)),
 									})
 									.pipe(

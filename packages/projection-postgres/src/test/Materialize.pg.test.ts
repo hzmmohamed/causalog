@@ -143,7 +143,7 @@ describePg("#202 materialisation policies on Postgres", () => {
 									const label = `history ${i}: ${query.name}(${JSON.stringify(params)})`
 									const reference = yield* Queries.run(query as never, params as never, { explain: true }).pipe(Effect.provide(store))
 									const answer = yield* Queries.run(query as never, params as never).pipe(Effect.provide(warm), Effect.provide(store))
-									expect(answer.frontier, label).toEqual(reference.frontier)
+									expect(answer.position, label).toEqual(reference.position)
 									expect(plain(answer.value), label).toEqual(plain(reference.value))
 									compared++
 								}

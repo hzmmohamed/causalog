@@ -8,8 +8,8 @@
  *                                                         written (from /openapi.json)
  *     causalog query <Query> --params '<json>'            POST /queries/<Query>
  *     causalog watch <Query> --params '<json>'            GET /queries/<Query>/watch: one JSON answer per line
- *     causalog inspect <module> <Query>                   the query's sources as a GQL pattern (`Query.describe`)
- *     causalog inspect <module> <Query> --params '<json>' and the events it folded, at the answer's frontier
+ *     causalog inspect <module> <Query>                   the query's sources as a GQL pattern (`Query.toCypher`)
+ *     causalog inspect <module> <Query> --params '<json>' and the events it folded, at the answer's position
  *     causalog inspect <module> --footprints              the footprint report of the model's commands
  *     causalog inspect <module> --verify                  `Verify.model`'s counterexamples, as Mermaid DAGs
  *
@@ -485,7 +485,7 @@ const queryOf = (model: Model.Model, name: string) => {
 
 /**
  * A query's sources as a GQL pattern; with `params`, also its answer, its
- * frontier and the events it folded there (one line each: id, tag, backlinks),
+ * position and the events it folded there (one line each: id, tag, backlinks),
  * read from `store`.
  */
 const inspectQuery = (
@@ -496,7 +496,7 @@ const inspectQuery = (
 ) =>
 	Effect.gen(function* () {
 		const query = yield* queryOf(model, name)
-		const pattern = Model.kit(model.registry).Query.describe(query as never)
+		const pattern = Model.kit(model.registry).Query.toCypher(query as never)
 		if (Option.isNone(params)) return yield* Console.log(pattern)
 		const json = yield* parseJson("params", params)
 		const values = yield* Effect.mapError(
@@ -515,14 +515,14 @@ const inspectQuery = (
 			)
 			const value = yield* encodeAnswer(query, answer.value)
 			const folded = yield* Stream.runCollect(
-				yield* eventStore.query(query.sources(values as never), { upTo: answer.frontier })
+				yield* eventStore.query(query.sources(values as never), { upTo: answer.position })
 			)
 			return [
 				pattern,
 				"",
 				`params    ${showValue(json)}`,
 				`answer    ${showValue(value)}`,
-				`frontier  ${answer.frontier}`,
+				`position  ${answer.position}`,
 				`folded    ${folded.length} ${folded.length === 1 ? "event" : "events"}`,
 				...folded.map((event) => {
 					const backlinks = Object.entries(event.backlinks).map(
@@ -729,7 +729,7 @@ const command = (options: MainOptions = {}, fields: ReadonlyArray<readonly [stri
 			const connection = yield* connect(options, flags)
 			yield* post(connection, `/queries/${encodeURIComponent(flags.name)}`, values)
 		})
-	).pipe(Command.withDescription("Run a query: prints its answer and frontier as JSON."))
+	).pipe(Command.withDescription("Run a query: prints its answer and position as JSON."))
 
 	const watchCommand = Command.make("watch", { ...target, name: queryName, params }, (flags) =>
 		Effect.gen(function* () {

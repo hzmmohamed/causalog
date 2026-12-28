@@ -5,8 +5,10 @@ title: "4. Queries"
 # 4. Queries
 
 A query answers from the events its sources select. Its sources are computed from its parameters: a lineage
-(`tracesTo(id, { via })`, a walk over the backlinks, typed by the registry), a tag, a payload condition
-(`.where({ field: value })`), or a combination (`Filter.or`, `Filter.and`). There is no join table and no
+(`tracesTo(id, { via })`, a walk over the backlinks, typed by the registry), one tag or several
+(`Filter.tag("BookLoaned", "BookReturned")`), a payload condition (`.where({ field: value })`, or a comparison:
+`.where({ weight: { gt: 20 } })`), a window on `occurredAt` (`.within({ from, to })`), or a combination
+(`Filter.or`, `Filter.and`). There is no join table and no
 projection to keep up to date: the DAG is the index.
 
 <<< @/../examples/getting-started/src/queries.ts
@@ -21,14 +23,15 @@ order-independent by construction, so two replicas that hold the same events giv
 the events arrived in. `bound` declares the most events the query may fold; `Model.make` warns about a query
 that has neither a bound nor a materialisation policy (`QueryUnbounded`). The rest of the fold kit (`count`, `sum`,
 `min` and `max`, `latest` and `first`, `set`, `exclude`, `groupBy`), sources written as templates, and
-`Query.describe` are on [Reducers and query patterns](./query-language).
+`Query.toCypher` are on [Reducers and query patterns](./query-language).
 
 ## Running them
 
-`Queries.run(query, params)` answers with the fold's `value` and the position it read up to (`frontier`). It
-checks the parameters against the query's `params` first: one that does not fit fails with `InputInvalid`,
-naming the query and the parameter. With
-`{ after: token }` it answers only once the store holds a command's events; a command's result is such a token:
+`Queries.run(query, params)` answers with the fold's `value` and the `position` it read up to. It checks the
+parameters against the query's `params` first: one that does not fit fails with `InputInvalid`, naming the query
+and the parameter. With `{ after: token }` it answers only once the store holds a command's events; a command's
+result is such a token, and so is an answer. `{ upTo: token }` answers as of a token's position instead of the
+store's head: an earlier answer, a command's result, or `{ position }` for a position held on its own:
 
 <<< @/../examples/getting-started/test/queries.test.ts#run
 
@@ -80,10 +83,23 @@ emits nothing, and neither does one that leaves the answer as it was: two answer
 
 <<< @/../examples/getting-started/test/queries.test.ts#watch
 
-Each answer's `frontier` is where it read up to. `{ after: token }` makes every answer include a command's writes;
-`{ from: frontier }` resumes from an answer already held, answering first when something changed since. Served by an
+Each answer's `position` is where it read up to. `{ after: token }` makes every answer include a command's writes;
+`{ from: answer.position }` resumes from an answer already held, answering first when something changed since. Served by an
 `Api`, each exposed query is also watched over RPC (`client["EverLoaned.watch"]({ params })`) and as Server-Sent
 Events (`GET /queries/EverLoaned/watch?params=…`, see [serve](./serve)); an MCP tool call is one-shot, so MCP has no
 watch.
+
+## Position, frontier and head
+
+Three words name where a store, a read and an answer stand:
+
+- A **position** is what a store issues: an opaque string for the point an append left the store at. A command's
+  result and an append's result carry one (`position`), and so does an answer. A position is only meaningful on
+  the store that issued it: one from another store instance fails with `PositionFromAnotherInstance`.
+- A **frontier** is what an answer includes: every event of its sources at or before it. On one store a frontier
+  is one position, so an answer says it as `answer.position`. `upTo` and `after` take it as a token (an answer,
+  or `{ position }`), and a watch's `from` as the position itself.
+- The **head** is the store's latest position. `Queries.run` without `upTo` answers at the head, and a watch's
+  first answer is at the head when it starts.
 
 Next: [verify the model](./verify).

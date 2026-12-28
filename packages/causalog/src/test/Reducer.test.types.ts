@@ -50,7 +50,7 @@ check<
 const Grouped = Query.make("Grouped", {
 	description: "g",
 	params: {},
-	sources: () => Filter.tag(["PackageAssigned", "PackageScanned"]),
+	sources: () => Filter.tag("PackageAssigned", "PackageScanned"),
 	fold: (f) =>
 		f.groupBy("PackageRegistered", { PackageAssigned: "package", PackageScanned: "assignment.package" }, { scans: f.count("PackageScanned") }),
 })

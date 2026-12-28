@@ -342,8 +342,8 @@ const samePlanned = (a: unknown, b: unknown): boolean => {
 /** Requirements validated at once unless the command sets `requirementConcurrency`. */
 export const DEFAULT_REQUIREMENT_CONCURRENCY = 8
 
-/** How a command runs, set with its `limits`. */
-export interface CommandLimits {
+/** How a command runs, set with its `tuning`. */
+export interface CommandTuning {
 	/**
 	 * Requirements resolved and validated at once ({@link DEFAULT_REQUIREMENT_CONCURRENCY}
 	 * by default). Every requirement runs either way; the violations come back
@@ -354,7 +354,7 @@ export interface CommandLimits {
 	readonly contextRowBudget?: number
 }
 
-interface ExecutionSettings extends CommandLimits {
+interface ExecutionSettings extends CommandTuning {
 	/** Re-runs of the whole pipeline on a `ContextChanged`. */
 	readonly retryOnConflict: number
 }
@@ -505,7 +505,7 @@ export interface CommandSpec<EReg extends SealedEventRegistry> {
 	readonly replySchema: S.Top | undefined
 	/** Re-runs of the whole pipeline on a `ContextChanged` (default 0). */
 	readonly retryOnConflict?: number
-	readonly limits?: CommandLimits
+	readonly tuning?: CommandTuning
 }
 
 /**
@@ -531,19 +531,19 @@ export const buildCommand = <EReg extends SealedEventRegistry>(
 	} = spec
 	const execution: ExecutionSettings = {
 		retryOnConflict: positiveInteger(name, "retryOnConflict", spec.retryOnConflict ?? 0, 0),
-		...(spec.limits?.requirementConcurrency === undefined
+		...(spec.tuning?.requirementConcurrency === undefined
 			? {}
 			: {
 					requirementConcurrency: positiveInteger(
 						name,
 						"requirementConcurrency",
-						spec.limits.requirementConcurrency,
+						spec.tuning.requirementConcurrency,
 						1
 					),
 				}),
-		...(spec.limits?.contextRowBudget === undefined
+		...(spec.tuning?.contextRowBudget === undefined
 			? {}
-			: { contextRowBudget: positiveInteger(name, "contextRowBudget", spec.limits.contextRowBudget, 0) }),
+			: { contextRowBudget: positiveInteger(name, "contextRowBudget", spec.tuning.contextRowBudget, 0) }),
 	}
 	const requirementConcurrency =
 		execution.requirementConcurrency ?? DEFAULT_REQUIREMENT_CONCURRENCY

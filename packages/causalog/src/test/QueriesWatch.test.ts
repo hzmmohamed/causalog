@@ -27,7 +27,7 @@ type LoanId = EventIdBrand<"BookLoaned">
 const OpenLoans = Query.make("OpenLoans", {
 	description: "A book's loans that have not been returned.",
 	params: { book: Id("BookAdded") },
-	sources: ({ book }) => Filter.tag(["BookLoaned", "BookReturned"]).tracesTo(book, { anyRole: "BookAdded" }),
+	sources: ({ book }) => Filter.tag("BookLoaned", "BookReturned").tracesTo(book, { anyRole: "BookAdded" }),
 	fold: (f) =>
 		f.reduce<ReadonlyArray<LoanId>>([], (open, event) =>
 			event.tag === "BookLoaned" ? [...open, event.id] : open.filter((loan) => loan !== event.backlinks.loan)
@@ -38,7 +38,7 @@ const OpenLoans = Query.make("OpenLoans", {
 const EverReturned = Query.make("EverReturned", {
 	description: "Whether any loan of a book was returned.",
 	params: { book: Id("BookAdded") },
-	sources: ({ book }) => Filter.tag(["BookLoaned", "BookReturned"]).tracesTo(book, { anyRole: "BookAdded" }),
+	sources: ({ book }) => Filter.tag("BookLoaned", "BookReturned").tracesTo(book, { anyRole: "BookAdded" }),
 	fold: (f) => f.reduce<boolean>(false, (returned, event) => returned || event.tag === "BookReturned"),
 })
 
@@ -87,13 +87,13 @@ describe("Queries.watch (U03)", () => {
 			const { book, mary } = yield* seed
 			const answers = yield* Stream.toQueue(Queries.watch(OpenLoans, { book }), { capacity: "unbounded" })
 			const first = yield* Queue.take(answers)
-			expect(first).toEqual({ value: [], frontier: yield* head })
+			expect(first).toEqual({ value: [], position: yield* head })
 
 			yield* register("Ann")
 			const loaned = yield* loan(book, mary)
 			// The unrelated append emitted nothing: the next answer is the loan's.
 			const second = yield* Queue.take(answers)
-			expect(second).toEqual({ value: [loaned.loan], frontier: loaned.position })
+			expect(second).toEqual({ value: [loaned.loan], position: loaned.position })
 			expect(second).toEqual(yield* Queries.run(OpenLoans, { book }))
 		}).pipe(Effect.scoped, Effect.provide(Memory.layer(libraryRegistry)))
 	)
@@ -108,7 +108,7 @@ describe("Queries.watch (U03)", () => {
 			yield* TestClock.adjust("1 second")
 			const returned = yield* giveBack(marys.loan)
 			// The loan matched the sources but left the answer `false`: the next answer is the return's.
-			expect(yield* Queue.take(answers)).toEqual({ value: true, frontier: returned.position })
+			expect(yield* Queue.take(answers)).toEqual({ value: true, position: returned.position })
 		}).pipe(Effect.scoped, Effect.provide(Memory.layer(libraryRegistry)))
 	)
 
@@ -130,12 +130,12 @@ describe("Queries.watch (U03)", () => {
 			const [held] = yield* Queries.watch(OpenLoans, { book }).pipe(Stream.take(1), Stream.runCollect)
 
 			yield* register("Ann")
-			const resumed = yield* Stream.toQueue(Queries.watch(OpenLoans, { book }, { from: held!.frontier }), {
+			const resumed = yield* Stream.toQueue(Queries.watch(OpenLoans, { book }, { from: held!.position }), {
 				capacity: "unbounded",
 			})
 			const marys = yield* loan(book, mary)
 			// Nothing matched between `held` and the resume: the first answer is the loan's.
-			expect(yield* Queue.take(resumed)).toEqual({ value: [marys.loan], frontier: marys.position })
+			expect(yield* Queue.take(resumed)).toEqual({ value: [marys.loan], position: marys.position })
 
 			yield* TestClock.adjust("1 second")
 			const toms = yield* loan(book, tom)
@@ -143,7 +143,7 @@ describe("Queries.watch (U03)", () => {
 				Stream.take(1),
 				Stream.runCollect
 			)
-			expect(caughtUp).toEqual({ value: [marys.loan, toms.loan], frontier: toms.position })
+			expect(caughtUp).toEqual({ value: [marys.loan, toms.loan], position: toms.position })
 		}).pipe(Effect.scoped, Effect.provide(Memory.layer(libraryRegistry)))
 	)
 })

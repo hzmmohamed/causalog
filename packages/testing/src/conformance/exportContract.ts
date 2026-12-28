@@ -40,7 +40,7 @@ const before = (() => {
 	return { id, tag: "Measured", payload, backlinks: {}, occurredAt: at, persistedAt: at }
 })()
 
-const everything = Model.kit(registry).Filter.tag(["Measured", "Noted"])
+const everything = Model.kit(registry).Filter.tag("Measured", "Noted")
 
 /** Every event the store holds, as stored, in its read's order. */
 const stored = Effect.flatMap(EventStore, (store) =>

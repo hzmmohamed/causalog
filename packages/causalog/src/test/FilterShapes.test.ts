@@ -95,9 +95,8 @@ const TAG_ARRAY = /\.tag\(\s*(?:[A-Za-z_$][\w$]*\s*,\s*)?\[/g
 const QUERY_DESCRIBE = /Query\.describe\b/g
 
 describe("#500: filter and query shapes", () => {
-	it.effect.fails("#500: Filter.tag takes its tags as arguments, any of them", () =>
+	it.effect("#500: Filter.tag takes its tags as arguments, any of them", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #500: not built yet
 			const two = Filter.tag("BookLoaned", "BookReturned")
 			expect(two._tag).toBe("FilterOr")
 			expect(eventTagsOf(two)).toEqual(["BookLoaned", "BookReturned"])
@@ -106,7 +105,6 @@ describe("#500: filter and query shapes", () => {
 				makeLineageEventFilter(libraryRegistry, "BookReturned"),
 			])
 
-			// @ts-expect-error #500: not built yet
 			const three = Filter.tag("BookAdded", "MemberRegistered", "BookLoaned")
 			expect(leavesOf(three).map((leaf) => leaf.eventTag)).toEqual(["BookAdded", "MemberRegistered", "BookLoaned"])
 			expect(leavesOf(three)).toEqual([
@@ -125,7 +123,6 @@ describe("#500: filter and query shapes", () => {
 					backlinks: { loan },
 				})
 			)
-			// @ts-expect-error #500: not built yet
 			const ofBook = Filter.tag("BookLoaned", "BookReturned").tracesTo(book, { anyRole: "BookAdded" })
 			for (const leaf of leavesOf(ofBook)) expect(leaf.lineage).toEqual({ BookAdded: { ids: [book], anyRole: true } })
 			const events = Array.from(yield* Stream.runCollect(yield* store.query(ofBook)))
@@ -134,16 +131,13 @@ describe("#500: filter and query shapes", () => {
 		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)
 
-	it.fails("#500: where takes a value or a comparison for each field, as the JSON Logic the stores evaluate", () => {
-		// @ts-expect-error #500: not built yet
+	it("#500: where takes a value or a comparison for each field, as the JSON Logic the stores evaluate", () => {
 		const heavy = ShippingFilter.tag("PackageRegistered").where({ weight: { gt: 20 } })
 		expect(leafOf(heavy).payloadPredicate).toEqual({ ">": [{ var: "weight" }, 20] })
-		// @ts-expect-error #500: not built yet
 		const light = ShippingFilter.tag("PackageRegistered").where({ ref: "P-1", weight: { lte: 5 } })
 		expect(leafOf(light).payloadPredicate).toEqual({
 			and: [{ "==": [{ var: "ref" }, "P-1"] }, { "<=": [{ var: "weight" }, 5] }],
 		})
-		// @ts-expect-error #500: not built yet
 		const between = ShippingFilter.tag("PackageRegistered").where({ weight: { gte: 2, lt: 10 } })
 		expect(leafOf(between).payloadPredicate).toEqual({
 			and: [{ ">=": [{ var: "weight" }, 2] }, { "<": [{ var: "weight" }, 10] }],
@@ -152,11 +146,9 @@ describe("#500: filter and query shapes", () => {
 		// What the stores evaluate: the reference matcher.
 		expect(filterMatcher(heavy)(registered("P-1", 21))).toBe(true)
 		expect(filterMatcher(heavy)(registered("P-2", 20))).toBe(false)
-		// @ts-expect-error #500: not built yet
 		const among = filterMatcher(ShippingFilter.tag("PackageRegistered").where({ ref: { in: ["P-1", "P-2"] } }))
 		expect(among(registered("P-2", 1))).toBe(true)
 		expect(among(registered("P-3", 1))).toBe(false)
-		// @ts-expect-error #500: not built yet
 		const other = filterMatcher(ShippingFilter.tag("PackageRegistered").where({ ref: { ne: "P-1" } }))
 		expect(other(registered("P-2", 1))).toBe(true)
 		expect(other(registered("P-1", 1))).toBe(false)
@@ -167,37 +159,32 @@ describe("#500: filter and query shapes", () => {
 		})
 	})
 
-	it.fails("#500: within narrows by a window on occurredAt, and wherePredicate takes JSON Logic", () => {
+	it("#500: within narrows by a window on occurredAt, and wherePredicate takes JSON Logic", () => {
 		const from = DateTime.makeUnsafe("2026-12-24T10:00:00Z")
 		const to = DateTime.makeUnsafe("2026-12-24T11:00:00Z")
-		// @ts-expect-error #500: not built yet
 		const window = ShippingFilter.tag("PackageRegistered").within({ from, to })
 		expect(window).toEqual(makeLineageEventFilter(shipping, "PackageRegistered", { occurredAt: { from, to } }))
 
-		// @ts-expect-error #500: not built yet
 		const both = ShippingFilter.tag("PackageRegistered", "DepotOpened").within({ from })
 		expect(leavesOf(both).map((leaf) => [leaf.eventTag, leaf.occurredAt])).toEqual([
 			["PackageRegistered", { from }],
 			["DepotOpened", { from }],
 		])
 		// Every narrowing holds: two windows are their intersection.
-		// @ts-expect-error #500: not built yet
 		const twice = ShippingFilter.tag("PackageRegistered").within({ from }).within({ to })
 		expect(leafOf(twice).occurredAt).toEqual({ from, to })
 
-		// @ts-expect-error #500: not built yet
 		const raw = ShippingFilter.tag("PackageRegistered").wherePredicate({ ">": [{ var: "weight" }, 1] }).where({ ref: "P-1" })
 		expect(leafOf(raw).payloadPredicate).toEqual({
 			and: [{ ">": [{ var: "weight" }, 1] }, { "==": [{ var: "ref" }, "P-1"] }],
 		})
 	})
 
-	it.effect.fails("#500: an answer says its position, and an answer or a command's result is accepted as upTo and after", () =>
+	it.effect("#500: an answer says its position, and an answer or a command's result is accepted as upTo and after", () =>
 		Effect.gen(function* () {
 			const { book } = yield* seedLibrary
 			const first = yield* Queries.run(Loans, { book })
 			expect(first.value).toBe(1)
-			// @ts-expect-error #500: not built yet
 			expect(typeof first.position).toBe("string")
 			expect("frontier" in first).toBe(false)
 
@@ -209,39 +196,31 @@ describe("#500: filter and query shapes", () => {
 					.add("loan", (ctx) => ({ tag: "BookLoaned", payload: {}, backlinks: { book, member: ctx.refs.member } }))
 			)
 
-			// @ts-expect-error #500: not built yet
 			const asOfFirst = yield* Queries.run(Loans, { book }, { upTo: first })
 			expect(asOfFirst.value).toBe(1)
-			// @ts-expect-error #500: not built yet
 			expect(asOfFirst.position).toBe(first.position)
-			// @ts-expect-error #500: not built yet
 			expect((yield* Queries.run(Loans, { book }, { upTo: second })).value).toBe(2)
-			// @ts-expect-error #500: not built yet
 			expect((yield* Queries.run(Loans, { book }, { after: first })).value).toBe(2)
 			const now = yield* Queries.run(Loans, { book })
 			expect(now.value).toBe(2)
-			// @ts-expect-error #500: not built yet
 			expect(now.position).toBe(second.position)
 
 			const [watched] = Array.from(yield* Stream.runCollect(Queries.watch(Loans, { book }).pipe(Stream.take(1))))
 			expect(watched!.value).toBe(2)
-			// @ts-expect-error #500: not built yet
 			expect(watched!.position).toBe(second.position)
 			expect("frontier" in watched!).toBe(false)
 		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)
 
-	it.fails("#500: the kit prints a query as Cypher with Query.toCypher", () => {
+	it("#500: the kit prints a query as Cypher with Query.toCypher", () => {
 		const Metis = Query.make("Metis", {
 			description: "How many books are titled Metis.",
 			params: {},
 			sources: () => Filter.tag("BookAdded").where({ title: "Metis" }),
 			fold: (f) => f.count(),
 		})
-		// @ts-expect-error #500: not built yet
 		const loans = Query.toCypher(Loans)
 		expect(loans).toBe(cypherOf(Loans))
-		// @ts-expect-error #500: not built yet
 		const metis = Query.toCypher(Metis)
 		expect(metis).toBe(cypherOf(Metis))
 		expect(metis).not.toBe(loans)
@@ -249,7 +228,7 @@ describe("#500: filter and query shapes", () => {
 		expect("toCypher" in Query).toBe(true)
 	})
 
-	it.fails("#500: the shipped text writes several tags as arguments and prints with toCypher", () => {
+	it("#500: the shipped text writes several tags as arguments and prints with toCypher", () => {
 		// The matcher reports planted lines, so an empty result below is not a matcher that matches nothing.
 		const planted = [{ path: "planted.ts", text: 'const a = 1\nFilter.tag(["A", "B"])\nQuery.describe(q)\n' }]
 		expect(matchesOf(TAG_ARRAY, planted)).toEqual(['planted.ts:2: Filter.tag(["A", "B"])'])

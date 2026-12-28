@@ -19,7 +19,7 @@ import { libraryRegistry, seedLibrary } from "./libraryFixture.js"
 const { Command, Filter } = Model.kit(libraryRegistry)
 
 /** Every event of the library: what the store holds, by count. */
-const everything = Filter.tag(["BookAdded", "MemberRegistered", "BookLoaned", "BookReturned"])
+const everything = Filter.tag("BookAdded", "MemberRegistered", "BookLoaned", "BookReturned")
 const stored = Effect.gen(function* () {
 	const store = yield* EventStore
 	return yield* store.count(everything)

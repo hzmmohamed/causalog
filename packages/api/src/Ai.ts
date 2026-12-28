@@ -8,14 +8,14 @@
  *
  * A tool is named as its command or query. Its description is the query's
  * `description` followed by its sources and fold printed as Cypher/GQL
- * (`Query.describe`), or the command's (the `description`
+ * (`Query.toCypher`), or the command's (the `description`
  * annotation `Command.make` sets on its input schema; what the OpenAPI
  * document shows too).
  *
  * A command's tool takes the command's encoded input and answers with what
  * the command's procedure answers (`ids`, `all`, `appended`,
  * `position`, `reply`); a query's tool takes its parameters and answers with
- * `{ value, frontier }`. A query's tool is marked read-only; a command's tool
+ * `{ value, position }`. A query's tool is marked read-only; a command's tool
  * only appends, so it is marked neither read-only nor destructive.
  *
  * A failure is the tool's result, not an error of the call: over MCP, a

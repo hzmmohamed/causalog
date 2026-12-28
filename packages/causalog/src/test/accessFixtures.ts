@@ -22,7 +22,7 @@ export const NEGATING = ["Revoked"]
 
 const idsOfTag = (tag: "Granted" | "Revoked") =>
 	Effect.flatMap(EventStore, (store) =>
-		store.query(Filter.tag([tag]), { decode: false }).pipe(
+		store.query(Filter.tag(tag), { decode: false }).pipe(
 			Effect.flatMap(Stream.runCollect),
 			Effect.map((nodes) => Array.from(nodes))
 		)

@@ -35,7 +35,7 @@ const PackageTimeline = shippingKit.Query.make("PackageTimeline", {
 const ScansAt = shippingKit.Query.make("ScansAt", {
 	description: "The ScansAt query.",
 	params: { at: S.String },
-	sources: ({ at }) => shippingKit.Filter.tag("PackageScanned", { payload: { "==": [{ var: "at" }, at] } }),
+	sources: ({ at }) => shippingKit.Filter.tag("PackageScanned").wherePredicate({ "==": [{ var: "at" }, at] }),
 	fold: (f) => f.count(),
 	bound: { events: 1_000 },
 })
@@ -188,8 +188,8 @@ describe("Deployment.manifest (L02)", () => {
 				description: "The Scans query.",
 				params: { at: S.String },
 				sources: ({ at }) =>
-					shippingKit.Filter.tag("PackageScanned", {
-						payload: { and: [{ "==": [{ var: "at" }, at] }, { "!=": [{ var: "at" }, constant] }] },
+					shippingKit.Filter.tag("PackageScanned").wherePredicate({
+						and: [{ "==": [{ var: "at" }, at] }, { "!=": [{ var: "at" }, constant] }],
 					}),
 				fold: (f) => f.count(),
 			})
@@ -201,7 +201,7 @@ describe("Deployment.manifest (L02)", () => {
 		const Wider = shippingKit.Query.make("ScansAt", {
 			description: "The ScansAt query.",
 			params: { at: S.String, limit: S.optional(S.Number) },
-			sources: ({ at }) => shippingKit.Filter.tag("PackageScanned", { payload: { "==": [{ var: "at" }, at] } }),
+			sources: ({ at }) => shippingKit.Filter.tag("PackageScanned").wherePredicate({ "==": [{ var: "at" }, at] }),
 			fold: (f) => f.count(),
 		})
 		expect(Deployment.queryFingerprint(Wider)).not.toBe(Deployment.queryFingerprint(ScansAt))
@@ -251,7 +251,7 @@ describe("#251: the manifest and Redacted", () => {
 		const ScansBy = shippingKit.Query.make("ScansBy", {
 			description: "The ScansBy query.",
 			params: { at: S.String, apiKey: S.Redacted(S.String) },
-			sources: ({ at }) => shippingKit.Filter.tag("PackageScanned", { payload: { "==": [{ var: "at" }, at] } }),
+			sources: ({ at }) => shippingKit.Filter.tag("PackageScanned").wherePredicate({ "==": [{ var: "at" }, at] }),
 			fold: (f) => f.count(),
 			bound: { events: 1_000 },
 		})

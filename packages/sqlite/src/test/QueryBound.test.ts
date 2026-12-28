@@ -138,7 +138,7 @@ describe("#202: the bound on SQL answers (SQLite)", () => {
 			const calls = { n: 0 }
 			const sqlOfStore = countingSql(calls) as unknown as Layer.Layer<ReducerSql>
 			const [counted] = boundedReducerQueries(bound)
-			const run = (options?: { readonly upTo: typeof mid }) =>
+			const run = (options?: { readonly upTo: { readonly position: typeof mid } }) =>
 				Queries.run(counted as never, {} as never, options as never).pipe(
 					Effect.provide(sqlOfStore),
 					Effect.match({
@@ -147,7 +147,7 @@ describe("#202: the bound on SQL answers (SQLite)", () => {
 					})
 				)
 			// At the mid frontier the sources select `bound` events, though the head holds more.
-			expect(yield* run({ upTo: mid })).toEqual({ value: bound })
+			expect(yield* run({ upTo: { position: mid } })).toEqual({ value: bound })
 			expect(calls.n).toBe(2)
 			expect(yield* run()).toEqual({ refused: bound })
 		}).pipe(

@@ -90,7 +90,7 @@ const loanBook = Command.make("LoanBook", {
 			lineage: { MemberRegistered: [input.member as EventIdBrand<"MemberRegistered">] },
 		}),
 	}),
-	advisory: { memberLoans: { reason: "shown to the librarian only" } },
+	unpinned: { memberLoans: { reason: "shown to the librarian only" } },
 	emits: ["BookLoaned"],
 	handle: (input, chain) =>
 		chain.add("loan", {
@@ -251,13 +251,13 @@ describe("Footprint of a template (QL05)", () => {
 	const OnLoanFn = Query.make("OnLoanFn", {
 		description: "Whether a book was ever loaned, by any role.",
 		params: { book: Id("BookAdded") },
-		sources: ({ book }) => Filter.tag(["BookLoaned", "BookReturned"]).tracesTo(book, { anyRole: "BookAdded" }),
+		sources: ({ book }) => Filter.tag("BookLoaned", "BookReturned").tracesTo(book, { anyRole: "BookAdded" }),
 		fold: (f) => f.exists(),
 	})
 	const OnLoan = Query.make("OnLoan", {
 		description: "Whether a book was ever loaned, by any role.",
 		params: { book: Id("BookAdded") },
-		sources: { template: (p) => Filter.tag(["BookLoaned", "BookReturned"]).tracesTo(p.book, { anyRole: "BookAdded" }) },
+		sources: { template: (p) => Filter.tag("BookLoaned", "BookReturned").tracesTo(p.book, { anyRole: "BookAdded" }) },
 		fold: (f) => f.exists(),
 	})
 
@@ -279,7 +279,7 @@ describe("Footprint of a template (QL05)", () => {
 			offline: false,
 			input: { book: Id("BookAdded"), loan: Id("BookLoaned"), member: Id("MemberRegistered") },
 			requires: (input) => [state.for({ book: input.book, loan: input.loan }), onLoan.for({ book: input.book })],
-			advisory: { [onLoan.name]: { reason: "shown only" } },
+			unpinned: { [onLoan.name]: { reason: "shown only" } },
 			emits: ["BookLoaned"],
 			handle: (input, chain) =>
 				chain.add("loan", { tag: "BookLoaned", payload: {}, backlinks: { book: input.book, member: input.member } }),

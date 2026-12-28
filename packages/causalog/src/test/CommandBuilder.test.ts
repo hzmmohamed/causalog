@@ -452,7 +452,7 @@ describe("The command pipeline - execution (T34)", () => {
 							requires: () => counted.map((requirement) => requirement.for({})),
 							emits: ["Organization"],
 							handle: openOrg,
-							...(limit === undefined ? {} : { limits: { requirementConcurrency: limit } }),
+							...(limit === undefined ? {} : { tuning: { requirementConcurrency: limit } }),
 						})
 						const result = yield* cmd.execute({})
 						expect(result._tag).toBe("Success")
@@ -468,7 +468,7 @@ describe("The command pipeline - execution (T34)", () => {
 						input: {},
 						emits: ["Organization"],
 						handle: openOrg,
-						limits: { requirementConcurrency: 0 },
+						tuning: { requirementConcurrency: 0 },
 					})
 				).toThrow()
 			})
@@ -577,7 +577,7 @@ describe("The command pipeline - execution (T34)", () => {
 						Command.make("Pins", {
 							...base,
 							reads: (input) => ({ posts: postsOf(input.org) }),
-							advisory: { posts: { reason: "display" } },
+							unpinned: { posts: { reason: "display" } },
 						})
 					)
 				).toEqual({ captures: 1, appends: [false] })

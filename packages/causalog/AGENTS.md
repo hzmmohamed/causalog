@@ -141,7 +141,10 @@ Each rule is a trap the library's own API review found, with the right call.
    `event.backlinks.book`, and selected in a fold as `"backlinks.member"`. In `addBacklink`'s `migrate`, `backlinks`
    holds the ids and `follow` reads the event a key names: `returned.follow.loan.pipe(Effect.map((loan) =>
    loan.backlinks.book))`.
-4. **Several tags in one filter:** `Filter.tag(["BookLoaned", "BookReturned"])`, then `.tracesTo(id, { via })`.
+4. **Several tags in one filter:** `Filter.tag("BookLoaned", "BookReturned")`, the tags as arguments (never an
+   array), then `.tracesTo(id, { via })`. Narrow by payload with `.where({ title: "Metis" })` or a comparison
+   (`.where({ weight: { gt: 20 } })`), by time with `.within({ from, to })`; a query's answer says where it read up
+   to as `answer.position`.
 5. **Name an id through the kit:** `const BookId = Id("BookAdded")` and `type BookId = typeof BookId.Type`. Never
    write `EventIdBrand<"BookAdded">` by hand (a typo in it compiles) and never cast a string to an id: ids come
    from a command's result (`.ids.<name>`).

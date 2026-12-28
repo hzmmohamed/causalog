@@ -106,7 +106,7 @@ describe("Filter.tag(…).tracesTo", () => {
 	})
 
 	it("narrows each leaf of a filter over several tags", () => {
-		const filter = Filter.tag(["ShiftStarted", "CourierOnboarded"]).tracesTo(ann, { anyRole: "AccountOpened" })
+		const filter = Filter.tag("ShiftStarted", "CourierOnboarded").tracesTo(ann, { anyRole: "AccountOpened" })
 		expect(filter._tag).toBe("FilterOr")
 		if (filter._tag !== "FilterOr") return
 		expect(filter.filters.map((f) => (f._tag === "LineageEventFilter" ? f.lineage : undefined))).toEqual([
@@ -148,10 +148,15 @@ describe("Filter.tag(…).only and .where", () => {
 		expect(matches(registered("P-1", 3))).toBe(false)
 	})
 
-	it("where: joins the payload option's predicate", () => {
-		const filter = Filter.tag("PackageRegistered", { payload: { ">": [{ var: "weight" }, 1] } }).where({ ref: "P-1" })
-		expect(leafOf(filter).payloadPredicate).toEqual({
-			and: [{ ">": [{ var: "weight" }, 1] }, { "==": [{ var: "ref" }, "P-1"] }],
-		})
+	it("wherePredicate after where adds to its predicate, as where after wherePredicate does", () => {
+		const rule = { ">": [{ var: "weight" }, 1] } as const
+		const after = Filter.tag("PackageRegistered").where({ ref: "P-1" }).wherePredicate(rule)
+		expect(leafOf(after).payloadPredicate).toEqual({ and: [{ "==": [{ var: "ref" }, "P-1"] }, rule] })
+		const before = Filter.tag("PackageRegistered").wherePredicate(rule).where({ ref: "P-1" })
+		expect(leafOf(before).payloadPredicate).toEqual({ and: [rule, { "==": [{ var: "ref" }, "P-1"] }] })
+	})
+
+	it("within: a window with no bound leaves the filter without one", () => {
+		expect(Filter.tag("PackageRegistered").within({})).toEqual(makeLineageEventFilter(shipping, "PackageRegistered"))
 	})
 })

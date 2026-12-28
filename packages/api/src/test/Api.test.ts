@@ -42,7 +42,7 @@ const scenario = (client: Client) =>
 /**
  * A watch through a client of the group (U03): the answer at the head, none
  * for an append the query does not read, one for a loan; then resumed from
- * the first answer's frontier, it answers the loan at once.
+ * the first answer's position, it answers the loan at once.
  */
 const watchScenario = (client: Client) =>
 	Effect.gen(function* () {
@@ -52,12 +52,12 @@ const watchScenario = (client: Client) =>
 		expect(first.value).toBe(0)
 		yield* client.AddBook({ title: "Metis", member: "Tom" })
 		const loaned = yield* client.LoanBook({ book, member })
-		expect(yield* Queue.take(answers)).toEqual({ value: 1, frontier: loaned.position })
-		const [resumed] = yield* client["LoansOf.watch"]({ params: { book }, from: first.frontier }).pipe(
+		expect(yield* Queue.take(answers)).toEqual({ value: 1, position: loaned.position })
+		const [resumed] = yield* client["LoansOf.watch"]({ params: { book }, from: first.position }).pipe(
 			Stream.take(1),
 			Stream.runCollect
 		)
-		expect(resumed).toEqual({ value: 1, frontier: loaned.position })
+		expect(resumed).toEqual({ value: 1, position: loaned.position })
 		const [afterToken] = yield* client["LoansOf.watch"]({ params: { book }, after: loaned.position }).pipe(
 			Stream.take(1),
 			Stream.runCollect

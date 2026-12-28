@@ -3,7 +3,7 @@
  * §1, defined from the library registry's kit, answered by the one-shot
  * reference engine with the same value on every store. The engine folds in
  * `(occurredAt, id)` order whatever order the store reads in, and an answer
- * carries the store head (or the `upTo` it was asked for) as its frontier.
+ * carries the store head (or the `upTo` it was asked for) as its position.
  *
  * Sources as templates: `OpenLoansTemplate` and `LoanCountTemplate`
  * are `OpenLoans` and `LoanCount` with `sources: { template }`, and answer
@@ -46,7 +46,7 @@ export const OpenLoans = Query.make("OpenLoans", {
 	description: "A book's loans that have not been returned, in the order they were made.",
 	params: { book: Id("BookAdded") },
 	sources: ({ book }) =>
-		Filter.tag(["BookLoaned", "BookReturned"]).tracesTo(book, { anyRole: "BookAdded" }),
+		Filter.tag("BookLoaned", "BookReturned").tracesTo(book, { anyRole: "BookAdded" }),
 	fold: (f) =>
 		f.reduce<ReadonlyArray<LoanId>>([], (open, event) =>
 			event.tag === "BookLoaned"
@@ -60,7 +60,7 @@ const OpenLoansTemplate = Query.make("OpenLoansTemplate", {
 	description: "A book's loans that have not been returned, in the order they were made.",
 	params: { book: Id("BookAdded") },
 	sources: {
-		template: (p) => Filter.tag(["BookLoaned", "BookReturned"]).tracesTo(p.book, { anyRole: "BookAdded" }),
+		template: (p) => Filter.tag("BookLoaned", "BookReturned").tracesTo(p.book, { anyRole: "BookAdded" }),
 	},
 	fold: (f) =>
 		f.reduce<ReadonlyArray<LoanId>>([], (open, event) =>
@@ -156,7 +156,7 @@ export const describeQueryContract = (subject: ConformanceStore) => {
 
 				const one = yield* Queries.run(OpenLoans, { book: s.book1 })
 				expect(one.value).toEqual([s.later])
-				expect(one.frontier).toEqual(head)
+				expect(one.position).toEqual(head)
 
 				const two = yield* Queries.run(OpenLoans, { book: s.book2 })
 				expect(two.value).toHaveLength(1)
@@ -172,10 +172,10 @@ export const describeQueryContract = (subject: ConformanceStore) => {
 				const asOf = yield* Queries.run(
 					OpenLoans,
 					{ book: s.book1 },
-					{ upTo: s.beforeReturn }
+					{ upTo: { position: s.beforeReturn } }
 				)
 				expect(asOf.value).toEqual([s.earlier, s.later])
-				expect(asOf.frontier).toEqual(s.beforeReturn)
+				expect(asOf.position).toEqual(s.beforeReturn)
 			}).pipe(Effect.provide(subject.layer(libraryRegistry)))
 		)
 
@@ -184,7 +184,7 @@ export const describeQueryContract = (subject: ConformanceStore) => {
 				const s = yield* seed
 				for (const book of [s.book1, s.book2, s.member as unknown as EventIdBrand<"BookAdded">]) {
 					for (const upTo of [undefined, s.beforeReturn]) {
-						const options = upTo === undefined ? {} : { upTo }
+						const options = upTo === undefined ? {} : { upTo: { position: upTo } }
 						const open = yield* Queries.run(OpenLoans, { book }, options)
 						const openT = yield* Queries.run(OpenLoansTemplate, { book }, options)
 						expect(openT).toEqual(open)
@@ -205,7 +205,7 @@ export const describeQueryContract = (subject: ConformanceStore) => {
 				expect((yield* Queries.run(LoanCount, { book: s.book2 })).value).toBe(1)
 				expect((yield* Queries.run(EverLoaned, { book: s.book2 })).value).toBe(true)
 				expect(
-					(yield* Queries.run(EverLoaned, { book: s.book2 }, { upTo: s.beforeReturn }))
+					(yield* Queries.run(EverLoaned, { book: s.book2 }, { upTo: { position: s.beforeReturn } }))
 						.value
 				).toBe(false)
 			}).pipe(Effect.provide(subject.layer(libraryRegistry)))
@@ -226,8 +226,8 @@ export const describeQueryContract = (subject: ConformanceStore) => {
 				const answer = yield* Queries.run(OpenLoans, { book: s.book1 }, { after: result.success })
 				// The command runs at the test clock, before the seed's loans: order by `occurredAt` aside, both are open.
 				expect([...answer.value].sort()).toEqual([s.later, written].sort())
-				// The answer's frontier is at or past the token: the token is in it.
-				yield* Queries.run(OpenLoans, { book: s.book1 }, { after: { position: answer.frontier } })
+				// The answer's position is at or past the token: the answer, as a token, is in it.
+				yield* Queries.run(OpenLoans, { book: s.book1 }, { after: answer })
 			}).pipe(Effect.provide(subject.layer(libraryRegistry)))
 		)
 

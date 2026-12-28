@@ -32,7 +32,7 @@ describe("serve", () => {
 		// 409 { "_tag": "BookAlreadyLoaned", "requirement": "BookIsAvailable",
 		//       "message": "This book is on loan.", "others": [] }
 		const loans = await post("/queries/LoansOfMember", { member: mary })
-		// 200 { "value": [{ "loan": "bciq…", "book": "bciq…" }], "frontier": "…" }
+		// 200 { "value": [{ "loan": "bciq…", "book": "bciq…" }], "position": "…" }
 		// #endregion http
 		expect(loaned.status).toBe(200)
 		expect(refused.status).toBe(409)

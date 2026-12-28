@@ -147,7 +147,7 @@ export const queries: ReadonlyArray<AnyQuery> = [
 	Query.make("KeptByStore", {
 		description: "Every store's kept quantity.",
 		params: {},
-		sources: () => Filter.tag(["ItemSold", "SaleRefunded"]),
+		sources: () => Filter.tag("ItemSold", "SaleRefunded"),
 		fold: (f) =>
 			f.groupBy("StoreOpened", { ItemSold: "item.store" }, {
 				kept: f.sum("ItemSold", "payload.qty").exclude("SaleRefunded", "sale"),
