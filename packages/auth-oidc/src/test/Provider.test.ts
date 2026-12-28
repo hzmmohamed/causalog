@@ -78,6 +78,41 @@ describe("#538: Oidc.provider", () => {
 		})
 	)
 
+	it.effect.fails("#538: Oidc.provider refuses a token it cannot verify, and answers 503 when the key set is unreachable", () =>
+		Effect.gen(function* () {
+			const k1 = yield* makeKey("k1")
+			const stranger = yield* makeKey("k-unknown")
+			const served = endpoint([k1.publicJwk])
+			const options = { issuer, audience, jwks: jwksUrl, claims: S.Struct({ email: S.optional(S.String) }) }
+
+			// @ts-expect-error #538: not built yet
+			const p: Remote<{ readonly email?: string | undefined }> = Oidc.provider(options)
+			const authenticate = (token: string) =>
+				p.authenticate(bearer(token)).pipe(Effect.provideService(HttpClient.HttpClient, keySetClient(served)))
+
+			const now = yield* claimsFor("mary")
+			const refused = [
+				yield* stranger.sign(now),
+				yield* k1.sign({ ...now, iss: "https://other.example.test/" }),
+				yield* k1.sign({ ...now, aud: "https://other.example.test" }),
+				yield* k1.sign({ ...now, exp: now.iat - 60 }),
+				yield* k1.sign({ ...now, nbf: now.iat + 3600 }),
+			]
+			for (const token of refused) expect(yield* tagOf(authenticate(token))).toBe("Unauthenticated")
+
+			// The refusals are not a provider that refuses everything.
+			expect((yield* authenticate(yield* k1.sign(now))).subject.id).toBe("mary")
+
+			const down = endpoint([k1.publicJwk])
+			down.down = true
+			// @ts-expect-error #538: not built yet
+			const p2: Remote<{ readonly email?: string | undefined }> = Oidc.provider(options)
+			const unreachable = p2.authenticate(bearer(yield* k1.sign(now))).pipe(Effect.provideService(HttpClient.HttpClient, keySetClient(down)))
+			// The error Api.withAuthentication answers as 503 (I06), not Unauthenticated.
+			expect(yield* tagOf(unreachable)).toBe("AuthenticationUnavailable")
+		})
+	)
+
 	it.effect("#538: Oidc.layer still verifies a token and decodes its claims", () =>
 		Effect.gen(function* () {
 			const k = yield* makeKey("k-ed", "EdDSA")
