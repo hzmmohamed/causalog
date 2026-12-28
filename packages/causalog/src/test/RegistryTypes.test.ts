@@ -152,12 +152,12 @@ describe("#532: the registry's and ids' types", () => {
 
 		const paths = tracked().filter(
 			(path) =>
-				(path.startsWith("docs-site/") || path.startsWith("examples/")) &&
+				(path.startsWith("docs-site/") || path.startsWith("examples/") || path.startsWith("packages/causalog/examples/")) &&
 				!path.startsWith("docs-site/.vitepress/cache/") &&
 				!path.startsWith("docs-site/reference/")
 		)
-		// The walk reaches the guide and the examples, so an empty result is not an empty walk.
-		for (const prefix of ["docs-site/guide/", "examples/"]) {
+		// The walk reaches the guide, the examples and the library example, so an empty result is not an empty walk.
+		for (const prefix of ["docs-site/guide/", "examples/", "packages/causalog/examples/"]) {
 			expect(
 				paths.some((path) => path.startsWith(prefix)),
 				prefix
