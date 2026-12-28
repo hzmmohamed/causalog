@@ -94,7 +94,7 @@ export const newest = (questions: ReadonlyArray<QuestionSummary>, limit: number,
 export const UserActivity = Query.make("UserActivity", {
 	description: "How many questions and answers a user posted.",
 	params: { user: UserId },
-	sources: { template: ({ user }) => Filter.tag("QuestionAsked", "AnswerPosted").tracesTo(user, { via: "owner" }) },
+	sources: ({ user }) => Filter.tag("QuestionAsked", "AnswerPosted").tracesTo(user, { via: "owner" }),
 	fold: (f) => f.all({ questions: f.count("QuestionAsked"), answers: f.count("AnswerPosted") }),
 	bound: { events: 100_000 },
 })
@@ -127,7 +127,7 @@ export interface UserPost {
 export const UserPosts = Query.make("UserPosts", {
 	description: "A user's questions and answers, oldest first.",
 	params: { user: UserId },
-	sources: { template: ({ user }) => Filter.tag("QuestionAsked", "AnswerPosted").tracesTo(user, { via: "owner" }) },
+	sources: ({ user }) => Filter.tag("QuestionAsked", "AnswerPosted").tracesTo(user, { via: "owner" }),
 	fold: (f) =>
 		f.list(
 			(event): UserPost =>

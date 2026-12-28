@@ -1,16 +1,19 @@
 /**
- * Sources as templates (`docs/architecture/query-language.md` §3.5): a
- * query's sources written once over *slots*, one per parameter, instead of
- * over parameter values. `Query.make` calls the template once with the slots
- * and keeps the filter expression it returns; the expression has a slot
+ * A query's sources as a template (`docs/architecture/query-language.md`
+ * §3.5): `Query.make` calls the sources once with *slots*, one per
+ * parameter, in place of the parameters' values, and keeps the filter
+ * expression they return when they return one. The expression has a slot
  * wherever an id of a parameter goes, so its shape (tags, roles, anchors) is
- * read without parameters, and `sources(params)` is the expression with each
- * slot filled in.
+ * read without parameters (`Footprint.of`, a command's footprint), and
+ * {@link fill} puts the ids in.
  *
- * A slot stands only where an id goes (`tracesTo`, `only`). Anything else
- * (reading a property, comparing, building a string, a payload predicate)
- * throws at definition: the sources then depend on the parameters' values,
- * and the function form is the one to write.
+ * A slot stands only where an id goes (`tracesTo`, `tracesToAll`, `only`).
+ * Reading it (a property, a spread of its fields, a string) throws, and a
+ * slot placed anywhere else (a window's bound, a predicate's value) would
+ * stay unfilled: either way the sources have no template, and are probed. A comparison (`===`, `typeof`, a test of
+ * truth) reads nothing, so the slots cannot see it: the template is one
+ * branch, and `Queries.shadow()` checks that the sources and the filled
+ * template agree on every run.
  *
  * Not part of the public surface.
  *
@@ -39,7 +42,7 @@ export const slotName = (slot: Slot): string => slot[SLOT]
  * The slots of a query's parameters, by name: values that refuse every use
  * but being placed in a filter where an id goes.
  */
-export const slots = (query: string, names: ReadonlyArray<string>): Readonly<Record<string, Slot>> =>
+export const slots = (_query: string, names: ReadonlyArray<string>): Readonly<Record<string, Slot>> =>
 	Object.fromEntries(
 		names.map((name) => [
 			name,
@@ -47,9 +50,15 @@ export const slots = (query: string, names: ReadonlyArray<string>): Readonly<Rec
 				has: (_, key) => key === SLOT,
 				get: (_, key) => {
 					if (key === SLOT) return name
-					throw new Error(
-						`Query "${query}": the template reads its parameter "${name}" (${String(key)}); a template places a parameter where an id goes (tracesTo, only) and nothing else. Write sources as a function of the parameters instead`
-					)
+					// The sources read the parameter's value: they have no template (`detect`).
+					throw new Error(name)
+				},
+				// Listing or spreading its fields (`{ ...window }`) reads it too.
+				ownKeys: () => {
+					throw new Error(name)
+				},
+				getOwnPropertyDescriptor: () => {
+					throw new Error(name)
 				},
 			}) as Slot,
 		])
@@ -105,4 +114,59 @@ export const fill = <Reg extends SealedEventRegistry>(
 		} as never
 	}
 	return visit(template)
+}
+
+/**
+ * The template of `sources`: the expression they return when called with the
+ * slots of `names`, or `undefined` when they throw (they read a parameter's
+ * value), return no filter expression, or the parameters have no names.
+ */
+export const detect = <Reg extends SealedEventRegistry>(
+	query: string,
+	names: ReadonlyArray<string> | undefined,
+	sources: (params: never) => unknown
+): FilterExpr<Reg> | undefined => {
+	try {
+		const expr = names && (sources(slots(query, names) as never) as FilterExpr<Reg> | undefined)
+		// Something else than a filter expression (a cast) is no template either, nor one with a slot that `fill`
+		// would not fill (a window's bound, say).
+		return expr?._tag === undefined || strays(expr) ? undefined : expr
+	} catch {
+		return undefined
+	}
+}
+
+/** Whether `expr` holds a slot anywhere but where an id goes (a leaf's `ids`, a lineage entry's ids). */
+const strays = (expr: FilterExpr<SealedEventRegistry>): boolean => {
+	if (expr._tag !== "LineageEventFilter") return expr.filters.some(strays)
+	const { ids: _ids, lineage, ...rest } = expr
+	return (
+		holdsSlot(rest) ||
+		Object.values(lineage as Readonly<Record<string, LineageIds | undefined>>).some(
+			(entry) => entry !== undefined && !isIdList(entry) && holdsSlot({ ...entry, ids: [] })
+		)
+	)
+}
+
+/** Whether a slot is in `value`, through arrays and plain objects. */
+const holdsSlot = (value: unknown): boolean =>
+	isSlot(value) ||
+	(Array.isArray(value)
+		? value.some(holdsSlot)
+		: typeof value === "object" && value !== null && [Object.prototype, null].includes(Object.getPrototypeOf(value))
+			? Object.values(value).some(holdsSlot)
+			: false)
+
+/**
+ * Whether two filter expressions are the same data (the second a thunk: one that throws is not the same): their own fields, deeply,
+ * in order, a field that is `undefined` read as absent. What the shadow read
+ * compares the sources with the filled template by: `fill` keeps the
+ * template's order of fields, which is the order `Filter` builds them in.
+ */
+export const sameFilter = (a: unknown, b: () => unknown): boolean => {
+	try {
+		return JSON.stringify(a) === JSON.stringify(b())
+	} catch {
+		return false
+	}
 }

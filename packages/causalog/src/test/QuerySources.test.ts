@@ -47,7 +47,7 @@ const defectOf = (exit: Exit.Exit<unknown, unknown>): string | undefined =>
 	Exit.isFailure(exit) && Cause.hasDies(exit.cause) ? String(Cause.squash(exit.cause)) : undefined
 
 describe("#503: sources as a function, the template detected (QR-2)", () => {
-	it.effect.fails("#503: a query written as a function has a template, read without calling it", () =>
+	it.effect("#503: a query written as a function has a template, read without calling it", () =>
 		Effect.gen(function* () {
 			let calls = 0
 			const Loans = Query.make("Loans", {
@@ -95,7 +95,7 @@ describe("#503: sources as a function, the template detected (QR-2)", () => {
 		}).pipe(Effect.provide(Memory.layer(registry)))
 	)
 
-	it.effect.fails("#503: a command over function-form queries has its footprint from their templates", () =>
+	it.effect("#503: a command over function-form queries has its footprint from their templates", () =>
 		Effect.gen(function* () {
 			const Loans = Query.make("Loans", {
 				description: "A book's loans.",
@@ -153,7 +153,7 @@ describe("#503: sources as a function, the template detected (QR-2)", () => {
 		})
 	)
 
-	it.fails("#503: Query.make takes sources only as a function", () => {
+	it("#503: Query.make takes sources only as a function", () => {
 		const one = thrown(() =>
 			untypedMake("Templated", {
 				description: "A book's loans, as a template.",
@@ -188,7 +188,7 @@ describe("#503: sources as a function, the template detected (QR-2)", () => {
 		expect(two).toContain("function")
 	})
 
-	it.effect.fails("#503: under the shadow read, sources that differ from their detected template die naming the query", () =>
+	it.effect("#503: under the shadow read, sources that differ from their detected template die naming the query", () =>
 		Effect.gen(function* () {
 			// The slots cannot see `=== undefined`: the template detected is the BookReturned branch.
 			const Opt = Query.make("Opt", {
@@ -276,7 +276,7 @@ const oldForms = (files: ReadonlyArray<{ readonly path: string; readonly text: s
 	)
 
 describe("#503: the shipped text", () => {
-	it.fails("#503: the shipped text writes sources as a function and several ancestors with tracesToAll or tracesToAny", () => {
+	it("#503: the shipped text writes sources as a function and several ancestors with tracesToAll or tracesToAny", () => {
 		// The matcher reports planted lines, so an empty result below is not a matcher that matches nothing.
 		expect(
 			oldForms([

@@ -26,9 +26,9 @@
  * `forEach` tag. `laws/Rules.ts` reads both kinds to skip commands that cannot
  * affect a rule and to lint a command that can break one without pinning.
  *
- * **Templates.** A query whose sources are a template
- * (`sources: { template: (p) => … }`) has its shape as data, so it is read,
- * not probed: {@link of} given a query reads its template; given a command
+ * **Templates.** A query whose sources place its parameters only where ids
+ * go has a template (`Query.template`, detected when it is made), its shape
+ * as data, so it is read, not probed: {@link of} given a query reads its template; given a command
  * whose reads are all requirements over such queries (no `reads` of its own),
  * it reads their templates and runs nothing
  * (`from: "templates"`, zero probes). Anything else is probed as above.

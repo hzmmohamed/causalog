@@ -116,17 +116,16 @@ export type AssignmentId = typeof AssignmentId.Type
 // ============================================================================
 // Queries: sources computed from parameters, and a fold. Four of the six folds are reducers
 // (`docs/architecture/reducers.md` §7.3): data, answered by one SQL statement on Postgres and SQLite and in
-// process on memory, order-independent by their laws. The two timelines stay lists. The queries requirements are
-// over give their sources as a template (`{ template: (p) => … }`, QL05): the parameter only goes where an id
-// goes, so what a command pins through them is read from the template without running the command
-// (`Footprint.of`). The others keep the function form, which is probed.
+// process on memory, order-independent by their laws. The two timelines stay lists. The sources of the queries
+// requirements are over place the parameter only where an id goes, so `Query.make` detects their template, and what
+// a command pins through them is read from it without running the command (`Footprint.of`).
 // ============================================================================
 
 /** A package's assignments, and the latest one: more than one would break `OneAssignmentPerPackage`. */
 export const CurrentAssignment = Query.make("CurrentAssignment", {
 	description: "Who a package is assigned to.",
 	params: { pkg: PackageId },
-	sources: { template: (p) => Filter.tag("PackageAssigned").tracesTo(p.pkg, { via: "package" }) },
+	sources: ({ pkg }) => Filter.tag("PackageAssigned").tracesTo(pkg, { via: "package" }),
 	fold: (f) =>
 		f.all({
 			assignments: f.count(),
@@ -195,13 +194,11 @@ export const PackageTimeline = Query.make("PackageTimeline", {
 export const CasesAboutScan = Query.make("CasesAboutScan", {
 	description: "The open cases about a scan.",
 	params: { scan: Id("PackageScanned") },
-	sources: {
-		template: (p) =>
-			Filter.or(
-				Filter.tag("CaseOpened").tracesTo(p.scan, { via: "about" }),
-				Filter.tag("CaseResolved").tracesTo(p.scan, { via: "case.about" })
-			),
-	},
+	sources: ({ scan }) =>
+		Filter.or(
+			Filter.tag("CaseOpened").tracesTo(scan, { via: "about" }),
+			Filter.tag("CaseResolved").tracesTo(scan, { via: "case.about" })
+		),
 	fold: (f) => f.set("CaseOpened", "id").exclude("CaseResolved", "case"),
 	bound: { events: 1_000 },
 })
@@ -223,7 +220,7 @@ export const CasesByDepot = Query.make("CasesByDepot", {
 export const CaseResolution = Query.make("CaseResolution", {
 	description: "Whether a case was resolved.",
 	params: { case: Id("CaseOpened") },
-	sources: { template: (p) => Filter.tag("CaseResolved").tracesTo(p.case, { via: "case" }) },
+	sources: (p) => Filter.tag("CaseResolved").tracesTo(p.case, { via: "case" }),
 	fold: (f) => f.exists(),
 	bound: { events: 100 },
 })

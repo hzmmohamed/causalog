@@ -203,11 +203,13 @@ export interface Definition<
 	 * command's type.
 	 *
 	 * **The list is the same for every input; only the parameters differ**
-	 * (DR-69). The library calls `requires` once, when the command is defined,
-	 * with a stand-in input, to read the requirements' names (the Api's error
+	 * (DR-69). The library calls `requires` when the command is defined, with
+	 * stand-in inputs, to read the requirements' names (the Api's error
 	 * documentation and `Verify`'s declared outcomes read them); so it must not
-	 * branch on the input. A run whose list names other requirements, or names
-	 * them in another order, dies with a defect naming the command. A
+	 * branch on the input. A list that differs across the stand-ins
+	 * (`input.urgent ? [A] : [B]`) is refused there, naming the command and
+	 * both lists; a run whose list names other requirements, or names them in
+	 * another order, dies with a defect naming the command. A
 	 * requirement is listed at most once (a repeated one does not compile:
 	 * `handle` gets each one's answer by its name, `{ answers }`).
 	 */
@@ -319,6 +321,27 @@ export const make = <Reg extends SealedEventRegistry>(
 	const twice = names.filter((required, index) => names.indexOf(required) !== index)
 	if (twice.length > 0)
 		throw new Error(`Command "${name}": requires lists ${[...new Set(twice)].join(", ")} more than once`)
+	/** `list`, refused when its names are not the ones read at definition. */
+	const same = (list: ReadonlyArray<Requirement.AnyBound>, input: string, before: string) => {
+		const now = namesOf(list)
+		if (now.length !== names.length || now.some((required, index) => required !== names[index]))
+			throw new Error(
+				`Command "${name}": requires returned [${now.join(", ")}] for ${input}, not [${names.join(", ")}] ${before}; the list must be the same for every input`
+			)
+		return list
+	}
+	// Two more stand-ins, whose every property is `true`, then `undefined`: a list that branches on a field
+	// (`input.urgent ? [A] : [B]`, `input.strict === true ? …`) differs across the three, and is refused here.
+	// A list a stand-in throws on (or no `requires`) is not compared.
+	for (const leaf of [true, undefined]) {
+		let list = listed
+		try {
+			list = requires!(new Proxy({}, { get: () => leaf }) as never)
+		} catch {
+			// not compared
+		}
+		same(list, "a stand-in input", "as for another")
+	}
 
 	// The run's list, read once per run (by the first requirement's map) and
 	// checked against the one read at definition.
@@ -327,12 +350,7 @@ export const make = <Reg extends SealedEventRegistry>(
 		const key = typeof input === "object" && input !== null ? input : undefined
 		const cached = key === undefined ? undefined : runList.get(key)
 		if (cached !== undefined) return cached
-		const list = requires!(input as never)
-		const now = namesOf(list)
-		if (now.length !== names.length || now.some((required, index) => required !== names[index]))
-			throw new Error(
-				`Command "${name}": requires returned [${now.join(", ")}] for this input, not [${names.join(", ")}] as when it was defined; the list must be the same for every input`
-			)
+		const list = same(requires!(input as never), "this input", "as when it was defined")
 		if (key !== undefined) runList.set(key, list)
 		return list
 	}

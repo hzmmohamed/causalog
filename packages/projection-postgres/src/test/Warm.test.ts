@@ -77,7 +77,7 @@ describe("warm tables: names and what is not warmable (QL03b)", () => {
 			queryKit(registry).Query.make("Prices", {
 				description: "",
 				params: { store: queryKit(registry).Id("StoreOpened") },
-				sources: { template: (p) => queryKit(registry).Filter.tag("ItemListed").tracesTo(p.store, { via: "store" }) },
+				sources: (p) => queryKit(registry).Filter.tag("ItemListed").tracesTo(p.store, { via: "store" }),
 				fold: fold as never,
 			}) as unknown as AnyQuery
 		const a = planOf(make(((f: { sum: (t: string, s: string) => unknown }) => f.sum("ItemListed", "payload.price")) as never))
@@ -98,7 +98,7 @@ describe("warm tables: names and what is not warmable (QL03b)", () => {
 		const list = Query.make("Rows", {
 			description: "",
 			params: { store: Id("StoreOpened") },
-			sources: { template: (p) => Filter.tag("ItemListed").tracesTo(p.store, { via: "store" }) },
+			sources: (p) => Filter.tag("ItemListed").tracesTo(p.store, { via: "store" }),
 			fold: (f) => f.list({ sku: "payload.sku" }),
 		})
 		expect(Warm.analyse(list as never)).toMatchObject({ _tag: "NotWarmable", reason: expect.stringContaining("not a reducer") })

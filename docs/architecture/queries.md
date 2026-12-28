@@ -33,18 +33,22 @@ with `f: FoldKit<Event<T>>` checks on both compilers, and so does `Match.exhaust
 `Filter` and `Id` come from the registry they are typed by (`Model.kit(registry)` or `registry.query(…)`), never
 as free functions that would need one global registry.
 
-**Sources as a template** (QL05, DR-79). When the parameters only go where ids go, `sources` may be a template
-over their slots instead of a function of their values:
+**Sources and their template** (QL05, DR-79; one form since #503, QR-2). `sources` is a function of the
+parameters. `Query.make` calls it once with a slot per parameter (typed as the parameter, so a slot of
+`Id("CaseOpened")` traces only to `CaseOpened`); when the slots go only where ids go (`tracesTo`, `tracesToAll`,
+`only`), the filter expression it returns is kept as data (`query.template`):
 
 ```ts
-sources: { template: (p) => Filter.tag("CaseResolved").tracesTo(p.case, { via: "case" }) },
+sources: ({ scan }) => Filter.tag("CaseResolved").tracesTo(scan, { via: "case.about" }),
 ```
 
-`Query.make` calls it once with a slot per parameter (typed as the parameter, so a slot of `Id("CaseOpened")`
-traces only to `CaseOpened`) and keeps the filter expression as data (`query.template`); a template that reads a
-slot (a property, a comparison, a payload value) throws there. The query answers exactly as the function form
-(the slots filled in), and its watch shapes are read from the template: `Footprint.of` neither calls its sources
-nor runs a command whose reads are all requirements over template queries. The function form stays, probed.
+Sources that read a slot (a property, a string, a payload value, a spread of its fields) throw on it, and sources
+that pass a slot anywhere but an id (a window's bound, `.within({ from: since })`) would leave it unfilled: either
+way they have no template, and are probed, as before. Every run calls the function; its watch shapes are read from the template: `Footprint.of`
+neither calls its sources nor runs a command whose reads are all requirements over queries with templates. A
+comparison (`===`, `typeof`, a test of truth) reads nothing, so the template of branching sources is one branch;
+under `Queries.shadow()` each run checks the function's filter against the filled template and dies naming the
+query when they differ. The `{ template: (p) => … }` form of before is refused.
 
 From that one definition the library derives: the one-shot answer, the live answer, the requirement a command
 pins (section 5), the selection a device or replica syncs, and, later, a materialised table as a policy.

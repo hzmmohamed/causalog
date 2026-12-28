@@ -53,21 +53,6 @@ describe("Filter.tag(…).tracesTo", () => {
 		expect(matches(scanOf(pkg2))).toBe(false)
 	})
 
-	it("takes several ids (all of them) and composes with another lineage", () => {
-		const both = Filter.tag("PackageScanned")
-			.tracesTo([pkg1], { via: "assignment.package" })
-			.tracesTo(depot, { via: "shift.courier.depot" })
-		expect(leafOf(both).lineage).toEqual({
-			PackageRegistered: { ids: [pkg1], via: "assignment.package" },
-			DepotOpened: { ids: [depot], via: "shift.courier.depot" },
-		})
-		expect(filterMatcher(both)(scanOf(pkg1))).toBe(true)
-		const again = Filter.tag("PackageScanned")
-			.tracesTo(pkg1, { via: "assignment.package" })
-			.tracesTo(pkg2, { via: "assignment.package" })
-		expect(leafOf(again).lineage).toEqual({ PackageRegistered: { ids: [pkg1, pkg2], via: "assignment.package" } })
-	})
-
 	it("is path-free with anyRole (DR-06)", () => {
 		const any = Filter.tag("ShiftStarted").tracesTo(ann, { anyRole: "AccountOpened" })
 		expect(leafOf(any).lineage).toEqual({ AccountOpened: { ids: [ann], anyRole: true } })

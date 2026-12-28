@@ -253,24 +253,7 @@ describe("Rules (V06)", () => {
 		})
 	)
 
-	it.effect("without a store to probe over, a command naming stored events is not probed: the lint says so", () =>
-		Effect.gen(function* () {
-			const findings = yield* Rules.lint(library(true, [OneOpenLoanPerBook]), { depth: 3 })
-			expect(findings.map((f) => [f.command, f.probed])).toEqual([
-				["LoanBook", false],
-				["ReturnBook", false],
-			])
-			expect(Rules.describeUnpinned(findings[0]!)).toContain("its pins are unknown")
-			// Over the setup alone ReturnBook (its input names a loan) is unprobed:
-			// check reports it without failing, and skips nothing.
-			const report = yield* Rules.check(library(false, [OneOpenLoanPerBook]), { depth: 3, staleness: 1, setup })
-			expect(report.lint.map((f) => [f.command, f.probed])).toEqual([["ReturnBook", false]])
-			expect(report.skipped).toEqual([])
-			expect(report.results[0]!.verdict._tag).toBe("Holds")
-		})
-	)
-
-	it.effect.fails("#503: without a store to probe over, a command over function-form queries is linted from their templates", () =>
+	it.effect("#503: without a store to probe over, a command over function-form queries is linted from their templates", () =>
 		Effect.gen(function* () {
 			// The fixture's queries are all functions; their templates are detected, so no store is needed.
 			const advisory = yield* Rules.lint(library(true, [OneOpenLoanPerBook]), { depth: 3 })

@@ -99,33 +99,6 @@ describe("Command.make(name, { … }) (AE05)", () => {
 		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 	)
 
-	it.effect("refuses at run time a requires list that differs from the one read at definition (DR-69)", () =>
-		Effect.gen(function* () {
-			const { book, mary } = yield* seed
-			const Branching = Command.make("Branching", {
-				description: "Lists another requirement for some inputs: not allowed.",
-				offline: false,
-				input: { book: Id.existing("BookAdded"), member: Id.existing("MemberRegistered"), strict: S.Boolean },
-				requires: (input) =>
-					input.strict === true
-						? [NoLoansYet.for({ member: input.member })]
-						: [NotOnLoan.for({ book: input.book })],
-				emits: ["BookLoaned"],
-				handle: (input, chain) =>
-					chain.add("loan", { tag: "BookLoaned", payload: {}, backlinks: { book: input.book, member: input.member } }),
-			})
-			// The stand-in input is not `true`: the list read at definition is NotOnLoan's.
-			expect(Branching.requirementErrors.map((refusal) => refusal.tag)).toEqual(["BookOnLoan"])
-			const same = yield* Branching.execute({ book, member: mary, strict: false })
-			expect(same._tag).toBe("Success")
-			const other = yield* Effect.exit(Branching.execute({ book, member: mary, strict: true }))
-			expect(Exit.isFailure(other)).toBe(true)
-			const defect = Exit.isFailure(other) ? Cause.squash(other.cause) : undefined
-			expect(Exit.isFailure(other) && Cause.hasDies(other.cause)).toBe(true)
-			expect(String(defect)).toContain(`Command "Branching": requires returned [NoLoansYet]`)
-		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
-	)
-
 	it("refuses at definition a requirement listed twice", () => {
 		expect(() =>
 			Command.make("Twice", {

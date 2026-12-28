@@ -73,13 +73,11 @@ export type BookId = typeof BookId.Type
 export const BookLoans = Query.make("BookLoans", {
 	description: "A book's loans: how many, which are open, and the last borrower.",
 	params: { book: BookId },
-	sources: {
-		template: (p) =>
-			Filter.or(
-				Filter.tag("BookLoaned").tracesTo(p.book, { via: "book" }),
-				Filter.tag("BookReturned").tracesTo(p.book, { via: "loan.book" })
-			),
-	},
+	sources: ({ book }) =>
+		Filter.or(
+			Filter.tag("BookLoaned").tracesTo(book, { via: "book" }),
+			Filter.tag("BookReturned").tracesTo(book, { via: "loan.book" })
+		),
 	fold: (f) =>
 		f.all({
 			loans: f.count("BookLoaned"),
@@ -93,7 +91,7 @@ export const BookLoans = Query.make("BookLoans", {
 export const LoansPerBook = Query.make("LoansPerBook", {
 	description: "How many times each book was loaned.",
 	params: {},
-	sources: { template: () => Filter.tag("BookLoaned") },
+	sources: () => Filter.tag("BookLoaned"),
 	fold: (f) => f.groupBy("BookAdded", { BookLoaned: "book" }, f.count()),
 	bound: { events: 100_000 },
 })
@@ -146,18 +144,31 @@ every event a `count` counted, the events an `exclude` left out with the revoker
 Each run records which way it took: the span's `query.engine` attribute, and for the cache its outcome (`miss`,
 `advanced`, `refold`, `dropped`, `behind`) as `foldCache.outcome` and the `causalog_fold_cache_total` metric.
 
-## Sources as templates
+## Sources and their template
 
-A query's sources can be a function of its parameters, `sources: ({ book }) => …`, or a **template**,
-`sources: { template: (p) => … }`, as above. A template is called once, when the query is made, with stand-ins for
-the parameters, and they may only go where an id goes (`tracesTo`, `only`); reading, comparing or computing with
-one throws at once, with a message that says to use the function form instead. At run time the stand-ins are filled
-from the parameters, so the answer is the same as the function form's.
+A query's sources are a function of its parameters, `sources: ({ book }) => …`. When the query is made,
+`Query.make` calls the function once with a stand-in for each parameter, and if the stand-ins go only where an id
+goes (`tracesTo`, `tracesToAll`, `only`), the filter it returns is the query's **template**: its shape, with the
+parameters still to fill in. Sources that read a parameter's value (`book.length`, a template string, `.where({
+title })`) throw on a stand-in, and sources that pass one anywhere else (a window's bound, `.within({ from: since
+})`) leave it where no id goes: either way they have no template; that is not an error. A run always calls the
+function.
+
+The template is made once, when the query is made, so anything else the sources read is frozen into it then.
+Sources that read the clock (`.within({ from: DateTime.nowUnsafe() })`) get a template holding the time the query
+was made: a run reads the clock again, and under `Queries.shadow()` it differs from the template. Write such
+sources so that they do not read the clock: take the time as a parameter (`params: { since: S.DateTimeUtc }`).
 
 What a template buys is that the library knows the query's footprint without running it. `Model.make` reads the
-tags a template selects directly, where for the function form it calls `sources` on generated parameters to find
+tags a template selects directly, where for sources without one it calls `sources` on generated parameters to find
 them out (and warns with `QuerySourcesUnprobed` when none of them work); a command whose requirements read only
-template queries has a footprint known without probing anything.
+queries with templates has a footprint known without probing anything.
+
+A comparison reads nothing, so a stand-in cannot see it: sources written `loan === undefined ? A : B` get the
+template of one branch. Under `Queries.shadow()`, the shadow read of tests, every `Queries.run` of a query with a
+template checks that the function's filter for the parameters is the template filled in with them, and dies naming
+the query when it is not. Sources that branch so are written to read the value they branch on, or split into two
+queries.
 
 ## Printing a query as a pattern
 

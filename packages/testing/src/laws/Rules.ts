@@ -106,8 +106,9 @@ export interface CheckOptions extends Explore.ExploreOptions {
 /**
  * The unpinned-filter lint's finding: `command` can break `rule` (it emits
  * `emits`, tags the rule's query reads) and pins no filter over the rule's
- * `sources`. `probed` is false when no probe of the command reached
- * `captureContext`: its pins are then unknown, not absent, and {@link check}
+ * `sources`. `probed` is true when its pins are known: read from its
+ * queries' templates, or from a probe that reached `captureContext`. When it
+ * is false its pins are unknown, not absent, and {@link check}
  * does not fail on it.
  */
 export interface Unpinned {
@@ -232,6 +233,10 @@ const footprintsOf = (model: RuleModel, options: CheckOptions) =>
 		return { rules, commands } satisfies Footprints
 	})
 
+/** Whether a command's reads are known: read from its queries' templates, or reached by a probe. */
+const readsKnown = (command: Footprints["commands"][number]): boolean =>
+	command.from === "templates" || command.probes.captured > 0
+
 const lintOf = (model: RuleModel, footprints: Footprints): ReadonlyArray<Unpinned> =>
 	footprints.commands.flatMap((command) =>
 		model.rules.flatMap((rule, i): ReadonlyArray<Unpinned> => {
@@ -240,7 +245,7 @@ const lintOf = (model: RuleModel, footprints: Footprints): ReadonlyArray<Unpinne
 			const emits = command.emits.filter((tag) => sources.includes(tag))
 			if (emits.length === 0) return []
 			if (command.pins.some((shape) => sources.includes(shape.tag))) return []
-			return [{ command: command.command, rule: rule.name, emits, sources, probed: command.probes.captured > 0 }]
+			return [{ command: command.command, rule: rule.name, emits, sources, probed: readsKnown(command) }]
 		})
 	)
 
@@ -268,7 +273,7 @@ const coneOf = (model: RuleModel, footprints: Footprints, options: CheckOptions)
 			grew = true
 			const definition = model.commands[command.command]!
 			const reads =
-				command.probes.captured === 0
+				!readsKnown(command)
 					? everyTag
 					: [
 							...command.reads,

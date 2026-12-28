@@ -33,7 +33,6 @@ export const noPath: never = null as unknown as PathsTo<Events, "PackageRegister
 // A correct path compiles.
 Filter.tag("PackageScanned").tracesTo(pkg, { via: "assignment.package" })
 Filter.tag("PackageScanned").tracesTo(depot, { via: "shift.courier.depot" })
-Filter.tag("PackageScanned").tracesTo([pkg, pkg], { via: "assignment.package" })
 Filter.tag("ShiftStarted").tracesTo(account, { anyRole: "AccountOpened" })
 Filter.tag("PackageScanned")
 	.tracesTo(pkg, { via: "assignment.package" })
@@ -54,6 +53,12 @@ Filter.tag("PackageScanned")
 	.tracesToAny([depot], { via: "shift.courier.depot" })
 	.where({ by: "ann" })
 Filter.tag("PackageScanned", "PackageAssigned").tracesToAny([pkg], { anyRole: "PackageRegistered" })
+// #503 (FL-3): tracesToAll, the same ids and paths as tracesToAny, every one of the ids.
+Filter.tag("PackageScanned")
+	.tracesToAll([pkg, pkg], { via: "assignment.package" })
+	.tracesTo(depot, { via: "shift.courier.depot" })
+	.where({ by: "ann" })
+Filter.tag("PackageScanned", "PackageAssigned").tracesToAll([pkg], { anyRole: "PackageRegistered" })
 
 // @ts-expect-error a misspelt path
 Filter.tag("PackageScanned").tracesTo(pkg, { via: "assignment.pakage" })
@@ -75,6 +80,24 @@ Filter.tag("PackageScanned").tracesToAny([pkg], { via: "shift.courier" })
 Filter.tag("PackageScanned", "PackageAssigned").tracesToAny([pkg], { via: "assignment.package" })
 // @ts-expect-error tracesToAny: an ancestor the tag cannot reach, path-free
 Filter.tag("PackageRegistered").tracesToAny([scan], { anyRole: "PackageScanned" })
+// @ts-expect-error #503: tracesTo takes one id; several are tracesToAll or tracesToAny
+Filter.tag("PackageScanned").tracesTo([pkg, pkg], { via: "assignment.package" })
+// @ts-expect-error #503: tracesTo takes one id, not an array of one
+Filter.tag("PackageScanned").tracesTo([pkg], { via: "assignment.package" })
+// @ts-expect-error tracesToAll: an id that is not branded
+Filter.tag("PackageScanned").tracesToAll(["pkg-1"], { via: "assignment.package" })
+// @ts-expect-error tracesToAll: one id, not an array
+Filter.tag("PackageScanned").tracesToAll(pkg, { via: "assignment.package" })
+// @ts-expect-error tracesToAll: a misspelt path
+Filter.tag("PackageScanned").tracesToAll([pkg], { via: "assignment.pakage" })
+// @ts-expect-error tracesToAll: a path that leads to another tag than the ids'
+Filter.tag("PackageScanned").tracesToAll([pkg], { via: "shift.courier" })
+// @ts-expect-error tracesToAll: a path that is not one from every tag of the filter
+Filter.tag("PackageScanned", "PackageAssigned").tracesToAll([pkg], { via: "assignment.package" })
+// @ts-expect-error tracesToAll: an ancestor the tag cannot reach, path-free
+Filter.tag("PackageRegistered").tracesToAll([scan], { anyRole: "PackageScanned" })
+// @ts-expect-error tracesToAll: anyRole names the ids' own tag
+Filter.tag("PackageScanned").tracesToAll([pkg], { anyRole: "DepotOpened" })
 // @ts-expect-error an id of another tag
 Filter.tag("PackageRegistered").only(depot)
 // @ts-expect-error a payload field the tag does not have

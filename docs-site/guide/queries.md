@@ -13,16 +13,18 @@ projection to keep up to date: the DAG is the index.
 
 <<< @/../examples/getting-started/src/queries.ts
 
-Several ids in `tracesTo` mean all of them. For any of them, `tracesToAny(ids, { via })` takes the same path:
+`tracesTo` takes one id. Several are named by what they mean, with the same path: `tracesToAll(ids, { via })`
+selects the events that trace to every one of them, and `tracesToAny(ids, { via })` those that trace to one of them.
 `Filter.tag("BookLoaned").tracesToAny([book1, book2], { via: "book" })` selects the loans of either book. It is
 `Filter.or` of one `tracesTo` per id, and every store reads it as that `or`: a command that read through it
-conflicts with a later loan of one of those books, not of another.
+conflicts with a later loan of one of those books, not of another. A query's parameter that is a list of ids goes
+in `tracesToAll`.
 
 The fold says what the answer is: `list` maps each event, `exists` answers whether any event matched. Both are
 order-independent by construction, so two replicas that hold the same events give the same answer whatever order
 the events arrived in. `bound` declares the most events the query may fold; `Model.make` warns about a query
 that has neither a bound nor a materialisation policy (`QueryUnbounded`). The rest of the fold kit (`count`, `sum`,
-`min` and `max`, `latest` and `first`, `set`, `exclude`, `groupBy`), sources written as templates, and
+`min` and `max`, `latest` and `first`, `set`, `exclude`, `groupBy`), the template detected from a query's sources, and
 `Query.toCypher` are on [Reducers and query patterns](./query-language).
 
 ## Running them

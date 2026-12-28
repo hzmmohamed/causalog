@@ -51,7 +51,7 @@ export const shop = Registry.define({
 
 const { Query, Filter, Id } = queryKit(shop)
 
-const items = { template: (p: { readonly store: never }) => Filter.tag("ItemListed").tracesTo(p.store, { via: "store" }) }
+const items = ({ store }: { readonly store: never }) => Filter.tag("ItemListed").tracesTo(store, { via: "store" })
 
 const salesOf = (store: never) =>
 	Filter.or(
