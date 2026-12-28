@@ -218,28 +218,25 @@ const hiding = (
 ): EventStoreReaderShape => ({
 	...reader,
 	query: ((filter: never, options?: { readonly onUndecodable?: (u: UndecodableEvent) => Effect.Effect<void> }) =>
-		Effect.map(
-			(reader.query as unknown as (
+		Stream.suspend(() => {
+			queries.count += 1
+			const stream = (reader.query as unknown as (
 				f: never,
 				o?: unknown
-			) => Effect.Effect<Stream.Stream<{ readonly id: string; readonly tag: string }, unknown>, unknown>)(
-				filter,
-				options
-			).pipe(Effect.tap(() => Effect.sync(() => void (queries.count += 1)))),
-			(stream) =>
-				Stream.filterEffect(stream, (event) => {
-					const seq = sequenceOf(event as never)
-					if (!hidden.has(seq)) return Effect.succeed(true)
-					const marker = new UndecodableEvent({
-						sequenceNumber: seq,
-						eventId: event.id,
-						tag: event.tag,
-						reason: "PAYLOAD",
-						detail: "hidden by the test",
-					})
-					return Effect.as(options?.onUndecodable?.(marker) ?? Effect.void, false)
+			) => Stream.Stream<{ readonly id: string; readonly tag: string }, unknown>)(filter, options)
+			return Stream.filterEffect(stream, (event) => {
+				const seq = sequenceOf(event as never)
+				if (!hidden.has(seq)) return Effect.succeed(true)
+				const marker = new UndecodableEvent({
+					sequenceNumber: seq,
+					eventId: event.id,
+					tag: event.tag,
+					reason: "PAYLOAD",
+					detail: "hidden by the test",
 				})
-		)) as unknown as EventStoreReaderShape["query"],
+				return Effect.as(options?.onUndecodable?.(marker) ?? Effect.void, false)
+			})
+		})) as unknown as EventStoreReaderShape["query"],
 })
 
 /** A range read as the tests compare it: each row's sequence and kind, and how far the read is complete. */

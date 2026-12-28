@@ -1,6 +1,6 @@
 import { RpcTest } from "effect/rpc"
 import { describe, expect, it } from "@effect/vitest"
-import { Cause, DateTime, Effect, Exit, Option, Result, Layer, Schema as S } from "effect"
+import { Cause, DateTime, Effect, Exit, Option, Result, Layer, Schema as S, Stream } from "effect"
 
 import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
 import { WireChainSchema } from "../protocol/WireChain.js"
@@ -243,7 +243,9 @@ const makeFailingStoreRpcLayer = (failure: unknown) => {
 		Effect.map(EventStore, (store) => ({
 			...store,
 			getById: (() => Effect.fail(failure as never)) as never,
-			query: (() => Effect.fail(failure as never)) as never,
+			findById: (() => Effect.fail(failure as never)) as never,
+			query: (() => Stream.fail(failure as never)) as never,
+			queryEncoded: (() => Stream.fail(failure as never)) as never,
 		}))
 	)
 	return rpcHandlers.pipe(

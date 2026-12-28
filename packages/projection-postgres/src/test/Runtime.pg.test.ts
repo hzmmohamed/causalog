@@ -304,8 +304,9 @@ const countingReads = (reader: EventStoreReaderShape, sequenced: Sequenced["Serv
 	return {
 		reader: {
 			...reader,
+			// Each run of a read is counted on its own.
 			query: ((...args: Parameters<EventStoreReaderShape["query"]>) =>
-				Effect.map((reader.query as (...a: typeof args) => Effect.Effect<Stream.Stream<unknown, unknown>, unknown>)(...args), counted)) as EventStoreReaderShape["query"],
+				Stream.suspend(() => counted((reader.query as (...a: typeof args) => Stream.Stream<unknown, unknown>)(...args)))) as unknown as EventStoreReaderShape["query"],
 		} satisfies EventStoreReaderShape,
 		sequenced: {
 			...sequenced,

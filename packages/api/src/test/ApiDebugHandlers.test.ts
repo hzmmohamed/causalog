@@ -20,7 +20,7 @@ const rejectingReads = (() => {
 		Effect.map(Effect.context<Layer.Success<typeof memory>>(), (context) =>
 			Context.add(context, EventStoreReader, {
 				...Context.get(context, EventStoreReader),
-				query: () => Effect.fail(new StorageRejected({ message: 'relation "events" does not exist' })) as never,
+				query: () => Stream.fail(new StorageRejected({ message: 'relation "events" does not exist' })) as never,
 			})
 		)
 	).pipe(Layer.provide(memory))

@@ -571,7 +571,7 @@ describe("causalog CLI", () => {
 			expect(unbuilt).toMatchObject({ code: 1, out: "", err: "inspect: the store failed: the disk is gone" })
 
 			const unreadable = yield* cli(["inspect", fixtureModule, "Titles", "--params", "{}"], {
-				store: Layer.succeed(EventStore, { ...store, query: () => Effect.fail(new Error("the read broke off")) } as never),
+				store: Layer.succeed(EventStore, { ...store, query: () => Stream.fail(new Error("the read broke off")) } as never),
 			})
 			expect(unreadable).toMatchObject({ code: 1, out: "", err: "inspect: the store failed: the read broke off" })
 		}).pipe(Effect.scoped)

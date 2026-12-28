@@ -5,7 +5,7 @@
  * never a defect.
  */
 import { describe, expect, it } from "@effect/vitest"
-import { Cause, DateTime, Effect, Exit, Layer, Ref, Result, Schema as S } from "effect"
+import { Cause, DateTime, Effect, Exit, Layer, Ref, Result, Schema as S, Stream } from "effect"
 import * as Causalog from "causalog"
 
 import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
@@ -95,6 +95,8 @@ const failingReads = Layer.effect(
 			...real,
 			getById: (() =>
 				Effect.fail(new StorageUnreachable({ message: "read failed" }))) as unknown as typeof real.getById,
+			findById: (() =>
+				Effect.fail(new StorageUnreachable({ message: "read failed" }))) as unknown as typeof real.findById,
 		}
 	})
 )
@@ -303,7 +305,9 @@ describe("a hub whose store fails (#366)", () => {
 			Effect.map(EventStore, (store) => ({
 				...store,
 				getById: (() => Effect.fail(failure as never)) as never,
-				query: (() => Effect.fail(failure as never)) as never,
+				findById: (() => Effect.fail(failure as never)) as never,
+				query: (() => Stream.fail(failure as never)) as never,
+				queryEncoded: (() => Stream.fail(failure as never)) as never,
 			}))
 		)
 

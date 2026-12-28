@@ -11,7 +11,7 @@ import type { LineageEventFilter, QueryBounds } from "causalog/store"
 import type { ConformanceStore } from "./store.js"
 
 /**
- * `query` with `decode: false`, the same in every store: for the same filters and
+ * `queryEncoded`, the same in every store: for the same filters and
  * bounds it returns the same events in the same order as `query`, each
  * with the payload exactly as stored (the encoded form) and the same metadata,
  * and it never runs the payload's decode.

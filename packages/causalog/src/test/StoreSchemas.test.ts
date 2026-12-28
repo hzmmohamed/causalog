@@ -16,6 +16,7 @@ const failingReader = Layer.effect(
 	Effect.map(EventStoreReader, (reader) => ({
 		...reader,
 		getById: () => Effect.fail(storageError),
+		findById: () => Effect.fail(storageError),
 	}))
 ).pipe(Layer.provide(memory))
 

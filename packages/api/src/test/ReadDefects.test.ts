@@ -25,8 +25,9 @@ const refused = new BacklinkMigrationThrew({
 const unmigratableReads = (() => {
 	const memory = Memory.layer(libraryRegistry)
 	const failing = {
-		query: () => Effect.fail(refused) as never,
+		query: () => Stream.fail(refused) as never,
 		getById: () => Effect.fail(refused) as never,
+		findById: () => Effect.fail(refused) as never,
 		captureContext: () => Effect.fail(refused) as never,
 	}
 	return Layer.effectContext(

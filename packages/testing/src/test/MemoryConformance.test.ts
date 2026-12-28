@@ -46,6 +46,9 @@ const divergent = (change: <A>(read: ReadonlyArray<A>) => ReadonlyArray<A>) => (
 			query: ((filter: Parameters<typeof store.query>[0], options: Parameters<typeof store.query>[1]) =>
 				Stream.fromIterableEffect(Effect.map(Stream.runCollect(store.query(filter, options)), (all) => change(all)))
 			) as unknown as typeof store.query,
+			queryEncoded: ((filter: Parameters<typeof store.queryEncoded>[0], options: Parameters<typeof store.queryEncoded>[1]) =>
+				Stream.fromIterableEffect(Effect.map(Stream.runCollect(store.queryEncoded(filter, options)), (all) => change(all)))
+			) as unknown as typeof store.queryEncoded,
 		}))
 	).pipe(Layer.provide(Memory.layer(registry)))
 
