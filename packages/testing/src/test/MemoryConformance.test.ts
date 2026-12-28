@@ -13,7 +13,15 @@ import { Memory } from "causalog/memory"
 import { DraftEventChain } from "causalog/store"
 import { hashEvent } from "causalog/store/authoring"
 
-import { compare, everyCapability, libraryRegistry, runConformance, runDifferential } from "../store.js"
+import {
+	compare,
+	differential,
+	everyCapability,
+	libraryRegistry,
+	runConformance,
+	runDifferential,
+	StoreDifferedFromMemory,
+} from "../store.js"
 import * as History from "../laws/History.js"
 
 import type { Registry } from "causalog"
@@ -62,6 +70,29 @@ describe("the differential test catches a divergent store", () => {
 	)
 
 	it.effect("the memory store itself", () => compare((registry) => Memory.layer(registry), plan))
+})
+
+describe("#505: differential", () => {
+	it.effect.fails("#505: differential is an Effect that fails with the smallest history a store differs on", () =>
+		Effect.gen(function* () {
+			const memory = (registry: Registry.Any) => Memory.layer(registry)
+			for (const seed of [1, 2]) {
+				// @ts-expect-error #505: not built yet
+				const run: Effect.Effect<void, unknown> = differential(memory, { runs: 3, seed })
+				expect(Effect.isEffect(run)).toBe(true)
+				yield* run
+			}
+			// The store that reads children before parents, above.
+			const reversed = divergent((read) => [...read].reverse())
+			for (const seed of [1, 2]) {
+				// @ts-expect-error #505: not built yet
+				const run: Effect.Effect<void, unknown> = differential(reversed, { runs: 20, seed })
+				const error = yield* Effect.flip(run)
+				expect(error).toBeInstanceOf(StoreDifferedFromMemory)
+				expect((error as StoreDifferedFromMemory).message).toContain("before its parent")
+			}
+		})
+	)
 })
 
 // ============================================================================

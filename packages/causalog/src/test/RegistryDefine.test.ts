@@ -13,6 +13,7 @@ import { PersonalCommitmentSchema } from "../EventHash.js"
 import { EventRegistry, type AnyRegistry } from "../EventRegistry.js"
 import * as Registry from "../Registry.js"
 import * as Access from "../access/Access.js"
+import * as Fixtures from "./registryEvolutionFixtures.js"
 
 const noMigrate = () => Effect.succeed(Option.none())
 /** A registry's definitions with the bookkeeping fields (`agree`, `deprecation`) its per-tag type leaves out. */
@@ -328,5 +329,97 @@ describe("#251: the Secret guard", () => {
 		expect(
 			refusalOf(() => Registry.define({ Identity: { PasswordSet: { payload: { note: S.String }, oneFactPer: "occurrence" } } }))
 		).toBeUndefined()
+	})
+})
+
+// ============================================================================
+// #505 (RG-2): the evolution methods take `define`'s shapes
+// ============================================================================
+
+/** A `migrate` these tests never run: they read the description and the fingerprint. */
+const unread = () => Effect.die("not run: the test reads the description")
+
+/** A registry's evolution methods as untyped code calls them, past the type. */
+interface Untyped {
+	readonly revisePayload: (tag: string, options: unknown) => unknown
+	readonly addBacklink: (tag: string, backlinks: unknown, options?: unknown) => unknown
+}
+const untyped = (registry: unknown) => registry as Untyped
+
+/** The `Registry.RegistryInvalid` `run` throws (failing the test when it throws nothing, or something else). */
+const invalidOf = (run: () => unknown): Registry.RegistryInvalid => {
+	try {
+		run()
+	} catch (error) {
+		expect(error).toBeInstanceOf(Registry.RegistryInvalid)
+		return error as Registry.RegistryInvalid
+	}
+	throw new Error("expected Registry.RegistryInvalid, and nothing was thrown")
+}
+
+describe("#505: evolution in define's shapes", () => {
+	it.fails("#505: revisePayload takes plain fields, as define does", () => {
+		// The literals are main's, from the same revisions written with S.Struct: the shape moves no fingerprint.
+		// @ts-expect-error #505: not built yet
+		const revised = defined().revisePayload("PackageRegistered", { payload: { ref: S.String, weight: S.Number }, upcast: (old) => ({ ...old, weight: 0 }) })
+		expect(revised.events.PackageRegistered.revision).toBe(1)
+		expect(S.decodeUnknownSync(revised.events.PackageRegistered.payload)({ ref: "p-1" })).toEqual({ ref: "p-1", weight: 0 })
+		expect(Registry.fingerprint(revised)).toBe("bciqkvj7reup2xrhjpmqlgl7ysxrw6wyypr7y5dgoq6qll2vfa4zqyjy")
+
+		// A nested field.
+		// @ts-expect-error #505: not built yet
+		const nested = Fixtures.base.revisePayload("NoteWritten", { payload: { text: S.String, meta: S.Struct({ lang: S.String }) }, upcast: (old) => ({ ...old, meta: { lang: "en" } }) })
+		expect(Registry.fingerprint(nested)).toBe("bciqiofw2hjdaendcpzp6o7mututqw6wvb5vtehjaelnk4wosq4zn3ty")
+
+		// From untyped code, the old shape is refused, naming the tag.
+		const refused = invalidOf(() =>
+			untyped(defined()).revisePayload("PackageRegistered", {
+				payload: S.Struct({ ref: S.String, weight: S.Number }),
+				upcast: (old: object) => ({ ...old, weight: 0 }),
+			})
+		)
+		expect(refused.message).toContain("PackageRegistered")
+		expect(refused.message).toContain("plain fields")
+	})
+
+	it.fails("#505: addBacklink takes the backlink as define writes it, and requiredFrom or migrate as options", () => {
+		// The literals are main's, from the same backlinks written { key, target, required }: the shape moves no fingerprint.
+		// @ts-expect-error #505: not built yet
+		const fromNow = defined().addBacklink("PackageScanned", { depot: "DepotOpened" }, { requiredFrom: "now" })
+		const scanned = Registry.describe(fromNow).PackageScanned!
+		expect(scanned.revision).toBe(1)
+		expect(scanned.backlinks["depot"]).toEqual({ targets: ["DepotOpened"], union: false, required: true, requiredFrom: 1 })
+		expect(Registry.fingerprint(fromNow)).toBe("bciqkcgxzbgzf6t72firgyoi6ikxkixqpb7asebopx2yre4tfz77ltyi")
+
+		// @ts-expect-error #505: not built yet
+		const optional = defined().addBacklink("PackageRegistered", { depot: Registry.optional("DepotOpened") }, { migrate: unread })
+		expect(Registry.describe(optional).PackageRegistered!.backlinks["depot"]).toEqual({ targets: ["DepotOpened"], union: false, required: false })
+		expect(Registry.fingerprint(optional)).toBe("bciqfmsro2rqo66zjxgzd6gpv6edoisdpjmlpwycuq6vputixe4u6y7y")
+
+		// @ts-expect-error #505: not built yet
+		const required = defined().addBacklink("PackageRegistered", { depot: "DepotOpened" }, { migrate: unread })
+		expect(Registry.describe(required).PackageRegistered!.backlinks["depot"]).toEqual({ targets: ["DepotOpened"], union: false, required: true })
+		expect(Registry.fingerprint(required)).toBe("bciqdimainwdzgcbtgim2n76ponrdjhwoekcyk4c664rsqisbu5jxily")
+
+		// The same three forms on the evolution fixtures' base: NoteWritten gains route.
+		// @ts-expect-error #505: not built yet
+		const routeFromNow = Fixtures.base.addBacklink("NoteWritten", { route: "RouteAdded" }, { requiredFrom: "now" })
+		expect(Registry.fingerprint(routeFromNow)).toBe("bciqodr5rhbuy2xqoljwjyuh4csmwa2i7rb3pjzy2mzrfyqhcte6n5zi")
+		// @ts-expect-error #505: not built yet
+		const routeOptional = Fixtures.base.addBacklink("NoteWritten", { route: Registry.optional("RouteAdded") }, { migrate: unread })
+		expect(Registry.fingerprint(routeOptional)).toBe("bciqm4pk3eoqvtnuze2rraaugpqe7tycagu5m2pnxg6jic5ryefaeq4y")
+		// @ts-expect-error #505: not built yet
+		const routeRequired = Fixtures.base.addBacklink("NoteWritten", { route: "RouteAdded" }, { migrate: unread })
+		expect(Registry.fingerprint(routeRequired)).toBe("bciqihrk2hkjujojsv74fu4j62kqsrcke4lv4an2liuo6uinytaze5kq")
+
+		// From untyped code, the old shape is refused, and so are two backlinks in one call.
+		const oldShape = invalidOf(() =>
+			untyped(defined()).addBacklink("PackageRegistered", { key: "depot", target: "DepotOpened", migrate: unread })
+		)
+		expect(oldShape.message).toContain("PackageRegistered")
+		const twoKeys = invalidOf(() =>
+			untyped(defined()).addBacklink("PackageRegistered", { depot: "DepotOpened", courier: "CourierOnboarded" }, { migrate: unread })
+		)
+		expect(twoKeys.message).toContain("PackageRegistered")
 	})
 })

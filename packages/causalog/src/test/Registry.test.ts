@@ -181,3 +181,65 @@ describe("Registry.evolution", () => {
 		])
 	})
 })
+
+// ============================================================================
+// #505 (RG-4): the check named for what it returns, taking registries or descriptions
+// ============================================================================
+
+describe("#505: Registry.incompatibilities", () => {
+	it.fails("#505: Registry.incompatibilities takes registries or descriptions, from the deployed side to the next", async () => {
+		// The registries of "refuses a removed tag, …" above: C removed, and C's either narrowed to A (its a removed).
+		const withoutC = Registry.define({
+			Test: {
+				A: { payload: { a: S.String }, oneFactPer: ["a"] },
+				B: { payload: { b: S.String }, oneFactPer: ["b"] },
+			},
+		})
+		const narrower = Registry.define({
+			Test: {
+				A: { payload: { a: S.String }, oneFactPer: ["a"] },
+				B: { payload: { b: S.String }, oneFactPer: ["b"] },
+				C: { payload: {}, backlinks: { either: ["A"] }, oneFactPer: ["either"] },
+			},
+		})
+		const forms = (previous: Registry.Any, next: Registry.Any) => [
+			// @ts-expect-error #505: not built yet
+			Registry.incompatibilities(previous, next),
+			// @ts-expect-error #505: not built yet
+			Registry.incompatibilities(Registry.describe(previous), Registry.describe(next)),
+			// @ts-expect-error #505: not built yet
+			Registry.incompatibilities(previous, Registry.describe(next)),
+			// @ts-expect-error #505: not built yet
+			Registry.incompatibilities(Registry.describe(previous), next),
+		]
+		const messagesOf = (found: ReadonlyArray<{ readonly message: unknown }>) => found.map((i) => i.message)
+
+		const removed = forms(abFirst(), withoutC)
+		expect(removed).toHaveLength(4)
+		for (const found of removed) {
+			expect(found).toMatchObject([{ _tag: "TagRemoved", tag: "C" }])
+			for (const message of messagesOf(found)) expect(typeof message === "string" && message.length > 0).toBe(true)
+		}
+
+		const narrowed = forms(abFirst(), narrower)
+		for (const found of narrowed) {
+			expect(found).toMatchObject([
+				{ _tag: "BacklinkRemoved", tag: "C", key: "a" },
+				{ _tag: "BacklinkTargetRemoved", tag: "C", key: "either", target: "B" },
+			])
+			for (const message of messagesOf(found)) expect(typeof message === "string" && message.length > 0).toBe(true)
+		}
+		// @ts-expect-error #505: not built yet
+		expect(Registry.incompatibilities(abFirst(), abFirst())).toEqual([])
+
+		// The module and the root entry name it so, and the old name is gone.
+		const Root = await import("../index.js")
+		for (const keys of [Object.keys(Registry), Object.keys(Root.Registry)]) {
+			expect(keys).toContain("incompatibilities")
+			expect(keys).not.toContain("evolution")
+		}
+		// G4f's DP-4: the deployed side first, the wanted side next.
+		// @ts-expect-error #505: not built yet
+		expect(String(Registry.incompatibilities)).toMatch(/^(function\s*\w*\s*)?\(previous, next\)/)
+	})
+})

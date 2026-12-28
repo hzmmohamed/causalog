@@ -12,6 +12,7 @@ import { EventStore, Model } from "causalog"
 import { Memory } from "causalog/memory"
 import * as Explore from "../laws/Explore.js"
 import * as Report from "../laws/Report.js"
+import * as Rules from "../laws/Rules.js"
 import * as Story from "../Story.js"
 import * as Verify from "../Verify.js"
 import {
@@ -568,6 +569,69 @@ describe("the verdicts, named by the rule (#523)", () => {
 			const names = namesOf(yield* Effect.promise(() => import("../index.js")))
 			expect(names).not.toContain("VerifyFailed")
 			expect(names).not.toContain("StoryFailed")
+		})
+	)
+})
+
+// ============================================================================
+// #505 (TE-4, V-1): the store footprints are probed over is named for what it is
+// ============================================================================
+
+/** The fixture's Library, which the #505 variant below shadows. */
+const LibraryFixture = Library
+
+describe("#505: footprintSetup", () => {
+	/**
+	 * Library with ReturnBook reading its loan's returns itself, in place of the LoanIsOpen requirement (owner
+	 * amendment (1) of #505): its reads are not a query template, so its footprint is probed, and the setup holds no
+	 * loan to probe it over.
+	 */
+	const kit = Model.kit(registry)
+	const probedReturnBook = kit.Command.make("ReturnBook", {
+		description: "Returns a loan, reading the loan's returns itself.",
+		offline: true,
+		input: { loan: kit.Id.existing("BookLoaned") },
+		reads: (input) => ({ returns: kit.Filter.tag("BookReturned").tracesTo(input.loan, { via: "loan" }) }),
+		emits: ["BookReturned"],
+		handle: (input, chain) => chain.add("return", { tag: "BookReturned", payload: {}, backlinks: { loan: input.loan } }),
+	})
+	const Library = Model.make("Library", {
+		events: registry,
+		commands: [loanBook, probedReturnBook, registerMember],
+		queries: LibraryFixture.queries,
+		rules: LibraryFixture.rules,
+	})
+
+	it.effect.fails("#505: the store footprints are probed over is footprintSetup", () =>
+		Effect.gen(function* () {
+			// @ts-expect-error #505: not built yet
+			const probed = yield* Verify.model(Library, { setup, footprintSetup: probeSetup, budget: Verify.budget.small, seed: 1 })
+			expect(probed.summary.passed).toBe(true)
+			expect(probed.text).not.toContain("no probe reached")
+			expect(probed.summary.lines.filter((line) => line.detail.includes("no probe reached"))).toEqual([])
+
+			// Without it, ReturnBook cannot be probed over the setup (it takes a loan the setup does not hold).
+			const unprobed = yield* Effect.flip(Verify.model(Library, { setup, budget: Verify.budget.small, seed: 1 }))
+			expect(unprobed).toBeInstanceOf(Verify.ModelUnverified)
+			const lint = unprobed.report.summary.lines.filter((line) => line.section === "Not done" && line.subject === "lint of ReturnBook")
+			expect(lint.length).toBeGreaterThan(0)
+			for (const line of lint) {
+				expect(line.detail).toContain("footprintSetup")
+				expect(line.detail).not.toContain("probeSetup")
+			}
+
+			// The rules lint.
+			// @ts-expect-error #505: not built yet
+			expect(yield* Rules.lint(Library, { setup, footprintSetup: probeSetup })).toEqual([])
+			const findings = yield* Rules.lint(Library, { setup })
+			expect(findings.map((finding) => [finding.command, finding.probed])).toEqual([
+				["ReturnBook", false],
+				["ReturnBook", false],
+			])
+			for (const finding of findings) {
+				expect(Rules.describeUnpinned(finding)).toContain("footprintSetup")
+				expect(Rules.describeUnpinned(finding)).not.toContain("probeSetup")
+			}
 		})
 	)
 })
