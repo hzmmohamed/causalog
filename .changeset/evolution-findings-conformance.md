@@ -49,8 +49,10 @@ Migration:
 | `Registry.evolution(Registry.describe(a), Registry.describe(b))` | `Registry.incompatibilities(a, b)` (registries or descriptions) |
 | `Verify.model(model, { probeSetup })`, `Rules.lint(model, { probeSetup })` | `{ footprintSetup }` |
 | `runConformance(name, layer, caps, knownBugs, views, { live, reopen })` | `Conformance.suite({ name, layer, capabilities: caps, knownGaps, views, live, reopen })` |
-| `knownBugs: ["B20"]` | `knownGaps: [{ case: "<the case's full title>", because: "B20" }]` |
+| `knownBugs: ["B20"]` | one `knownGaps` entry per case the bug marked, each `{ case: "<the case's full title>", because: "B20" }` (one old id can cover several cases: `B20` marked 4, `T23` 3). A gap naming a case this store skips is now an error at collection, like a gap naming no case |
 | `everyCapability`, `noCapability` | `Conformance.everyCapability`, `Conformance.noCapability` |
 | `BugId`, `TodoId`, `KnownGap` | removed (a gap's `because` is free text) |
 | `ConformanceStore.knownBugs` | removed (`Conformance.suite`'s `knownGaps`) |
 | `await differential(layer, options)` | `yield* differential(layer, options)` (an Effect) |
+| `differential(layer, { outside })` with a layer that has requirements | `differential(layer, options).pipe(Effect.provide(outside))`: `differential` takes the layer's requirements from its context and ignores `outside` (`runDifferential` still reads it) |
+| a `Deployment.Finding` or `Model.ModelProblem` built by hand, or compared with `toEqual` | add its `message`, the text `Deployment.describeFinding` and `ModelInvalid.message` write |
