@@ -240,9 +240,11 @@ describePg("unreadable stored rows", () => {
 
 					// Asked: reported per event, left out, the read goes on.
 					const query = yield* collector
-					const read = yield* Stream.runCollect(store.query(or(...filters), {
+					const read = yield* Stream.runCollect(
+						store.query(or(...filters), {
 							onUndecodable: query.report,
-						}))
+						})
+					)
 					expect(Arr.map(Array.from(read), (e) => e.id)).toEqual([w.ids.org, w.ids.ok1, w.ids.ok2])
 					expect(yield* query.reported).toEqual([badReport(w)])
 

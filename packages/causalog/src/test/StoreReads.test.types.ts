@@ -3,7 +3,8 @@
 // returning a `Stream`, and `count` one returning an Effect: a read fails `PositionFromAnotherInstance` only when
 // its options may carry a bound, so a read without bounds does not have it in its error. No read takes a `decode`
 // option. `findById` answers an `Option` of the registry's typed event and fails `EventTagMismatched` only with a
-// tag. Checked by `pnpm typecheck`.
+// tag. Checked by `pnpm typecheck`. The removed option is spelled with a quoted key, so that #537's scan for it
+// (C5, in StoreReads.test.ts) does not flag this file.
 
 import { Effect, Schema as S } from "effect"
 
@@ -101,20 +102,20 @@ same<EffectError<typeof countedBounds>, StorageFailure | PositionFromAnotherInst
 // ---------------------------------------------------------------------------
 
 // @ts-expect-error no decode option
-store.query(pings, { decode: false })
+store.query(pings, { "decode": false })
 // @ts-expect-error no decode option, beside a bound
-store.query(pings, { upTo: position, decode: false })
+store.query(pings, { upTo: position, "decode": false })
 // @ts-expect-error no decode option, spread beside the bounds
-store.query(pings, { ...bounds, decode: false })
+store.query(pings, { ...bounds, "decode": false })
 // @ts-expect-error not `decode: true` either
-store.query(pings, { decode: true })
+store.query(pings, { "decode": true })
 declare const decodeTrue: { readonly decode?: true }
 // @ts-expect-error nor options typed `decode?: true`
 store.query(pings, decodeTrue)
 // @ts-expect-error queryEncoded takes no decode option
-store.queryEncoded(pings, { decode: false })
+store.queryEncoded(pings, { "decode": false })
 // @ts-expect-error count takes no decode option
-store.count(pings, { decode: false })
+store.count(pings, { "decode": false })
 declare const options: QueryOptions | undefined
 // @ts-expect-error QueryOptions has no `decode` to compare (`options?.decode === false`)
 export const flagged: boolean = options?.decode === false

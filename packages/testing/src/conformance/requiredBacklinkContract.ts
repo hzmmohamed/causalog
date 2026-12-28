@@ -192,9 +192,11 @@ export const describeRequiredBacklinkContract = (subject: ConformanceStore) =>
 							const inbox = yield* SyncInbox
 							for (const event of [depot, device, newWith]) yield* inbox.insertReplicatedEvent(event)
 							const reports: Array<UndecodableEvent> = []
-							const decoded = yield* Stream.runCollect(store.query(Model.kit(before).Filter.tag("Onboarded"), {
+							const decoded = yield* Stream.runCollect(
+								store.query(Model.kit(before).Filter.tag("Onboarded"), {
 									onUndecodable: (e) => Effect.sync(() => void reports.push(e)),
-								}))
+								})
+							)
 							expect(Array.from(decoded)).toEqual([])
 							expect(reports.map((r) => [r.eventId, r.reason])).toEqual([[newWith.id, "NEWER_REVISION"]])
 							const encoded = yield* Stream.runCollect(store.queryEncoded(Model.kit(before).Filter.tag("Depot", "Device", "Onboarded")))

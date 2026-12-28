@@ -14,6 +14,7 @@ export const storedFormOf = (id: string): Effect.Effect<EncodedEventNode, unknow
 		const store = yield* EventStoreReader
 		const event = yield* store.getById(id)
 		const stream = store.queryEncoded(
-			makeLineageEventFilter(store.registry, event.tag, { lineage: {}, ids: [event.id] }))
+			makeLineageEventFilter(store.registry, event.tag, { lineage: {}, ids: [event.id] })
+		)
 		return Option.getOrThrow(yield* Stream.runHead(stream))
 	})

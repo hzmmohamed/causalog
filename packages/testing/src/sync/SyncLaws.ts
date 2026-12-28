@@ -245,9 +245,11 @@ export const evolutionAcrossReplicas = <R>(
 		Effect.gen(function* () {
 			const store = yield* EventStore
 			const reports: Array<{ readonly id: string; readonly tag: string; readonly reason: string }> = []
-			const nodes = yield* Stream.runCollect(store.query(everything, {
+			const nodes = yield* Stream.runCollect(
+				store.query(everything, {
 					onUndecodable: (e) => Effect.sync(() => void reports.push({ id: String(e.eventId), tag: e.tag, reason: e.reason })),
-				}))
+				})
+			)
 			return { decoded: Array.from(nodes, (node) => String(node.id)), reports }
 		}).pipe(Effect.mapError((e) => violation(`${where}: reading failed: ${describeFailure(e)}`)))
 

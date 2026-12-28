@@ -1258,9 +1258,11 @@ export const evolution = <R>(
 					knownTags.length === 0
 						? []
 						: Array.from(
-								yield* Stream.runCollect(store.query(Model.kit(narrowed).Filter.tag(...knownTags), {
+								yield* Stream.runCollect(
+									store.query(Model.kit(narrowed).Filter.tag(...knownTags), {
 										onUndecodable: (e) => Effect.sync(() => void reports.push(`${e.eventId} (${e.tag}): ${e.reason}`)),
-									})).pipe(
+									})
+								).pipe(
 										Effect.mapError((e) => violation(`a store without ${unknown}: reading failed: ${describeFailure(e)}`))
 									)
 							)
