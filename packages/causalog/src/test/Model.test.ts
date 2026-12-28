@@ -274,3 +274,53 @@ describe("Model.make (MD01)", () => {
 		expect(model.warnings.map((w) => w._tag)).toEqual(["RuleSourcesUnprobed"])
 	})
 })
+
+// ============================================================================
+// #505 (RG-4, V-2): a model problem carries its message, as every other finding does
+// ============================================================================
+
+describe("#505: model problems", () => {
+	/** The ModelInvalid `make` throws (failing the test when it throws nothing, or something else). */
+	const refusal = (make: () => unknown): Model.ModelInvalid => {
+		try {
+			make()
+		} catch (error) {
+			expect(error).toBeInstanceOf(Model.ModelInvalid)
+			return error as Model.ModelInvalid
+		}
+		throw new Error("expected Model.ModelInvalid, and nothing was thrown")
+	}
+
+	it.fails("#505: every problem a refused model lists carries its message", () => {
+		// Shipping alone, the assets query listed twice, as "refuses a query selecting a tag not in the registry" does.
+		const shippingError = refusal(() => Model.make("Shipping", { events: shipping, commands: [], queries: [DeviceHolder, DeviceHolder] }))
+		const problems = shippingError.problems
+		expect(problems).toHaveLength(3)
+		// @ts-expect-error #505: not built yet
+		const messages = problems.map((problem) => problem.message)
+		for (const message of messages) expect(typeof message === "string" && message.length > 0).toBe(true)
+		expect(messages[0]).toBe('query "DeviceHolder" selects "DeviceReturned", which is not in the registry')
+		expect(messages[1]).toBe('query "DeviceHolder" is listed more than once')
+		expect(shippingError.message).toBe(`Model "Shipping" is invalid: ${messages.join("; ")}.`)
+
+		// The Company model with the fleet's command, as "refuses a command whose emitted tag is not in the registry" builds it.
+		const fleet = {
+			events: {
+				...assets.events,
+				...Registry.define({ Fleet: { VehicleRegistered: { payload: {}, oneFactPer: "occurrence" } } }).events,
+			},
+		}
+		const RegisterVehicle = Model.kit(fleet).Command.make("RegisterVehicle", {
+			description: "Registers a vehicle.",
+			offline: true,
+			input: {},
+			emits: ["VehicleRegistered"],
+			handle: (_input, chain) => chain.add("vehicle", { tag: "VehicleRegistered", payload: {}, backlinks: {} }),
+		})
+		const fleetCommands = [RegisterVehicle]
+		const companyError = refusal(() => Model.make("Company", { events: company, commands: fleetCommands, queries: [] }))
+		expect(companyError.problems).toHaveLength(1)
+		// @ts-expect-error #505: not built yet
+		expect(companyError.problems[0]!.message).toBe('command "RegisterVehicle" emits "VehicleRegistered", which is not in the registry')
+	})
+})

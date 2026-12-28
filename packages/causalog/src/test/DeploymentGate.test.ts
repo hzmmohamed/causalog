@@ -354,3 +354,42 @@ describe("Deployment's gate, named by the rule (#523)", () => {
 		})
 	)
 })
+
+// ============================================================================
+// #505 (RG-4, V-2): a gate finding carries its message, as every other finding does
+// ============================================================================
+
+describe("#505: the gate's findings", () => {
+	it.effect.fails("#505: every finding of the deploy gate carries its message", () =>
+		Effect.gen(function* () {
+			const files = memoryFileSystem({})
+			// The pairs of "#434: check reports registry evolution against the previous manifest".
+			for (const [before, after] of [
+				[r1, r2],
+				[r1Retyped, r1],
+			] as const) {
+				const previous = Deployment.manifest(bare("Catalog", before), { store })
+				const found = yield* inFiles(files, Deployment.check(bare("Catalog", after), { previous }))
+				expect(found.length).toBeGreaterThan(0)
+				for (const finding of found) {
+					// @ts-expect-error #505: not built yet
+					const message: unknown = finding.message
+					expect(message).toBe(Deployment.describeFinding(finding))
+					expect(finding._tag).toBe("RegistryIncompatible")
+					if (finding._tag === "RegistryIncompatible") expect(message).toContain(finding.incompatibility.message)
+				}
+			}
+
+			// The stranded device of "#434: check reports a device the registry would strand, seen within the window".
+			yield* TestClock.setTime(T)
+			const { recorded } = recorder(stranding)
+			const stranded = yield* inFiles(files, Deployment.check(bare("Devices", xAtRevision1), { devices: { recorded, published, seen: { within: "30 days" } } }))
+			expect(stranded).toHaveLength(1)
+			// @ts-expect-error #505: not built yet
+			const message: unknown = stranded[0]!.message
+			expect(message).toBe(Deployment.describeFinding(stranded[0]!))
+			expect(message).toContain("X")
+			expect(message).toContain("fp")
+		})
+	)
+})
