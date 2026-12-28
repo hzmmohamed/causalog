@@ -194,7 +194,7 @@ export interface WalkOptions extends Omit<ExploreOptions, "budget"> {
 
 /** What the explorer reads of a model: its event registry and its commands by name (a `Model.Model` is one). */
 export interface ModelCommands {
-	readonly registry: Registry.Any
+	readonly events: Registry.Any
 	readonly commands: Readonly<Record<string, AnyCommandDefinition>>
 }
 
@@ -513,7 +513,7 @@ const stateKey = (view: StateView, sequence: ReadonlyArray<Taken>, staleness: nu
 const searchSpace = (model: ModelCommands, options: ExploreOptions) =>
 	Effect.gen(function* () {
 		const staleness = options.staleness ?? 1
-		const eventRegistry = model.registry
+		const eventRegistry = model.events
 		const names = options.commands ?? Object.keys(model.commands)
 		const models = yield* Effect.forEach(names, (name) => {
 			const command = model.commands[name]
@@ -701,7 +701,7 @@ export const replay = <A, E>(
 			)
 		}
 		return yield* then
-	}).pipe(Effect.provide(Memory.layer(model.registry)))
+	}).pipe(Effect.provide(Memory.layer(model.events)))
 
 // ============================================================================
 // Seeded walks

@@ -225,7 +225,7 @@ const footprintsOf = (model: RuleModel, options: CheckOptions) =>
 			const command = model.commands[name]
 			return command === undefined
 				? Effect.die(new Error(`Rules: no command "${name}" in the registry`))
-				: Footprint.of(command, model.registry, {
+				: Footprint.of(command, model.events, {
 						...(options.probes === undefined ? {} : { probes: options.probes }),
 						...(setup === undefined ? {} : { setup }),
 					})
@@ -263,7 +263,7 @@ export const lint = (model: RuleModel, options: CheckOptions = {}): Effect.Effec
 const coneOf = (model: RuleModel, footprints: Footprints, options: CheckOptions): ReadonlyArray<string> => {
 	const all = footprints.commands.map((command) => command.command)
 	if (footprints.rules.some((rule) => rule.reads === undefined)) return all
-	const everyTag = Object.keys(model.registry.events)
+	const everyTag = Object.keys(model.events.events)
 	const read = new Set(footprints.rules.flatMap((rule) => rule.reads!))
 	const inCone = new Set<string>()
 	for (let grew = true; grew; ) {
@@ -503,7 +503,7 @@ const evaluateWith = (model: RuleModel, options: CheckOptions, footprints: Footp
 				: footprints.commands.map((command) => command.command).filter((name) => !explored.includes(name))
 		const exploration =
 			options.exploration ?? (yield* Explore.run(model, { ...options, commands: explored }))
-		const registry = model.registry
+		const registry = model.events
 		const limit = options.downSets ?? 10_000
 		// Shortest first, in the order explored among equals.
 		const histories = [[], ...exploration.sequences]

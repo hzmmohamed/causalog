@@ -359,7 +359,7 @@ export const make = (
 	Effect.gen(function* () {
 		const k = options.replicas ?? 3
 		if (!Number.isInteger(k) || k < 1) return yield* Effect.die(new RangeError(`Replicas: ${k} replicas`))
-		const eventRegistry = model.registry
+		const eventRegistry = model.events
 		const network = yield* transportOf(options.transport).connect(eventRegistry, k)
 		const stores = network.stores
 		if (stores.length !== k) return yield* Effect.die(new RangeError(`Replicas: the transport built ${stores.length} stores of ${k}`))
@@ -915,7 +915,7 @@ const twoBranches = (
 ) =>
 	Effect.gen(function* () {
 		const found: Found = new Map()
-		const registry = model.registry
+		const registry = model.events
 		/** The setup and the transport every cluster of the search is made with. */
 		const placed = {
 			...(options.setup === undefined ? {} : { setup: options.setup }),
@@ -998,7 +998,7 @@ const sampled = (
 	Effect.gen(function* () {
 		const count = options.schedules ?? 20
 		if (count === 0 || found.size === rules.length) return 0
-		const registry = model.registry
+		const registry = model.events
 		const report = yield* converge(model, {
 			...options,
 			commands: names,

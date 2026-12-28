@@ -86,7 +86,7 @@ export const isRef = (value: unknown): value is Ref =>
 /** What a story reads of a model: its commands and its rules (a `Model.Model` is one). */
 export interface StoryModel {
 	readonly name?: string
-	readonly registry: Explore.ModelCommands["registry"]
+	readonly events: Explore.ModelCommands["events"]
 	readonly commands: Explore.ModelCommands["commands"]
 	readonly rules: ReadonlyArray<AnyRule>
 }
@@ -270,7 +270,7 @@ const nameOf = (model: StoryModel, command: AnyCommandDefinition, step: "given" 
 	return command.name
 }
 
-type ModelRegistry<M extends StoryModel> = M["registry"]
+type ModelRegistry<M extends StoryModel> = M["events"]
 type ModelCommands<M extends StoryModel> = M["commands"][keyof M["commands"]]
 
 /** A story of `model`, with nothing given yet. */
@@ -418,7 +418,7 @@ export const play = <Reg extends Registry.Any, Commands extends AnyCommandDefini
 	options: PlayOptions = {}
 ): Effect.Effect<Played> =>
 	Effect.gen(function* () {
-		const { registry, commands, rules } = story.model
+		const { events: registry, commands, rules } = story.model
 		const store = yield* EventStore
 		const sequenced = yield* Sequenced
 		const position = Effect.orDie(sequenced.head.current)
@@ -537,7 +537,7 @@ export const play = <Reg extends Registry.Any, Commands extends AnyCommandDefini
 			: []
 		const broken = failures.flatMap((failure, i) => (failure === undefined ? [] : [{ rule: rules[i]!.name, failure }]))
 		return { steps, events, refs, problem, broken } satisfies Played
-	}).pipe(Effect.provide(Memory.layer(story.model.registry)))
+	}).pipe(Effect.provide(Memory.layer(story.model.events)))
 
 /**
  * Runs a given by command at logical time 0: the names its `as` binds, to

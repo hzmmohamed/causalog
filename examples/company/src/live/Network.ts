@@ -149,7 +149,7 @@ export const makeNetwork = (model: AnyModel, options: NetworkOptions = {}): Effe
 		const demoTime = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
 			Clock.clockWith((clock) => (clock === base ? Effect.provideService(effect, Clock.Clock, demoClock) : effect))
 		const now = demoTime(Clock.clockWith((clock) => Effect.map(clock.currentTimeMillis, timeOfDay)))
-		const tags = Object.keys(model.registry.events)
+		const tags = Object.keys(model.events.events)
 		const hub = yield* Layer.build(Layer.fresh(hubLayer(model))).pipe(Effect.orDie)
 
 		const meta = Object.fromEntries(
@@ -176,7 +176,7 @@ export const makeNetwork = (model: AnyModel, options: NetworkOptions = {}): Effe
 		/** The pull of everything: one selection per event tag (an unfiltered pull is not offered over RPC). */
 		const everything = ReplicationStream.constant(
 			"all",
-			tags.map((tag) => makeLineageEventFilter(model.registry, tag as never, {}))
+			tags.map((tag) => makeLineageEventFilter(model.events, tag as never, {}))
 		)
 
 		const live = (stored: ReadonlyMap<string, Stored>, mine: DeviceId | "hub", extra: (id: string) => Partial<LiveEvent>): ReadonlyArray<LiveEvent> =>
@@ -297,7 +297,7 @@ export const makeNetwork = (model: AnyModel, options: NetworkOptions = {}): Effe
 					PushWorker.drainPending({
 						batchSize: 16,
 						maxEventsPerBatch: 256,
-						handshake: SyncProtocol.handshakeRequest(model.registry, origins[device]),
+						handshake: SyncProtocol.handshakeRequest(model.events, origins[device]),
 					})
 				)
 				if (drained.stoppedBy === "DONE") {

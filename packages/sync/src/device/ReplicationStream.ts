@@ -36,6 +36,7 @@ import { Data, Schema as S } from "effect"
 import { hashCanonical } from "causalog/store/authoring"
 import { lineageConditions, lineageIds } from "causalog/internal"
 
+import type { Registry } from "causalog"
 import type { FilterExpr, LineageEventFilter } from "causalog/store"
 import type { LineageIds } from "causalog/store/authoring"
 import type { StreamSeed } from "causalog/sync-ports"

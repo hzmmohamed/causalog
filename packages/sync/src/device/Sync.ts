@@ -66,6 +66,7 @@ import { defaultConfig as defaultWorkerConfig, drainPending, handshake } from ".
 import type { Scope } from "effect"
 import type { HttpClient } from "effect/http"
 import type { RpcClientError, RpcMiddleware } from "effect/rpc"
+import type { Registry } from "causalog"
 import type { Store } from "causalog/store"
 import type { HubService, ProtocolTooNew, ProtocolTooOld, StreamStateKV } from "causalog/sync-ports"
 

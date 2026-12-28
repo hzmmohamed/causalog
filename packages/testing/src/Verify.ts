@@ -556,7 +556,7 @@ const rulesPart = (model: Model.Model, settings: Settings) =>
 		const setup = settings.setup === undefined ? {} : { setup: settings.setup }
 		const common = { ...setup, ...(settings.inputs === undefined ? {} : { inputs: settings.inputs }) }
 		const probeSetup = settings.probeSetup === undefined ? {} : { probeSetup: settings.probeSetup }
-		const ruleModel: Rules.RuleModel = { registry: model.registry, commands: model.commands, rules: model.rules }
+		const ruleModel: Rules.RuleModel = { events: model.events, commands: model.commands, rules: model.rules }
 		const sections = emptySections()
 		const scopes: Partial<Record<Report.SectionName, string>> = {}
 
@@ -698,7 +698,7 @@ const ordersPart = (model: Model.Model, settings: Settings) =>
 				} else {
 					const outcome = yield* Effect.result(
 						OrderIndependence.orderIndependent(query as never, {
-							registry: model.registry,
+							registry: model.events,
 							params: params.params as never,
 							histories,
 							history: { maxEvents },
@@ -755,7 +755,7 @@ const storeNameOf = (store: StoreLayer<any> | Store<any>, index: number): string
 const layerOf = <R>(store: StoreLayer<R> | Store<R>): StoreLaws.StoreLayer<R> => (typeof store === "function" ? store : store.layer)
 
 /** The store laws on one store over generated histories: the first violation, or the tally. */
-const storeLaws = <R>(registry: Model.Model["registry"], layer: StoreLaws.StoreLayer<R>, settings: Settings) =>
+const storeLaws = <R>(registry: Model.Model["events"], layer: StoreLaws.StoreLayer<R>, settings: Settings) =>
 	Effect.gen(function* () {
 		const seed = settings.seed
 		const plans = fc.sample(History.accepted(registry, { maxEvents: settings.storeLaws.maxEvents }).arbitrary, {
@@ -784,7 +784,7 @@ const storesPart = <R>(model: Model.Model, stores: ReadonlyArray<StoreLayer<R> |
 		let storeHistories = 0
 		for (const [i, store] of stores.entries()) {
 			const name = storeNameOf(store, i)
-			const outcome = yield* Effect.result(storeLaws(model.registry, layerOf(store), settings))
+			const outcome = yield* Effect.result(storeLaws(model.events, layerOf(store), settings))
 			if (outcome._tag === "Failure") {
 				const violation = outcome.failure
 				sections.Checked.push(Report.line("✗", name, `store law ${violation.law} violated`, { more: violation.message.split("\n") }))
@@ -815,7 +815,7 @@ const mergePart = (model: Model.Model, settings: Settings) =>
 	Effect.gen(function* () {
 		const sections = emptySections()
 		const scopes: Partial<Record<Report.SectionName, string>> = {}
-		const ruleModel: Rules.RuleModel = { registry: model.registry, commands: model.commands, rules: model.rules }
+		const ruleModel: Rules.RuleModel = { events: model.events, commands: model.commands, rules: model.rules }
 		let merge: Replicas.MergeReport | undefined
 		if (model.rules.some((rule) => rule.kind !== "sometimes")) {
 			const replicas = settings.replicas

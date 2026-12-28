@@ -47,7 +47,7 @@ import { ADMISSION_BUDGETS } from "../protocol/SyncProtocol.js"
 import type { ChainBudgets, EventChain } from "causalog/sync-ports"
 import type { FilterExpr } from "causalog/store"
 import type { ChainBounds, PendingChainsOptions } from "causalog/store/authoring"
-import type { StorageFailure } from "causalog"
+import type { Registry, StorageFailure } from "causalog"
 
 // ============================================================================
 // Windows

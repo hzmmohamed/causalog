@@ -107,7 +107,7 @@ const propsOf = <E, R>({ model, ...options }: GateOptions<E, R>) =>
 			const findings = yield* Deployment.check(model, options)
 			return {
 				model: model.name,
-				registry: { fingerprint: Registry.fingerprint(model.registry), description: Registry.describe(model.registry) },
+				registry: { fingerprint: Registry.fingerprint(model.events), description: Registry.describe(model.events) },
 				lock: options.lock === undefined ? null : { path: options.lock, hash: yield* lockHash(options.lock) },
 				baseline: options.domains?.baseline ?? null,
 				findings,
