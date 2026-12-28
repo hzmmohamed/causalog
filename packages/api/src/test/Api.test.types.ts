@@ -52,15 +52,15 @@ Api.make(library, { expose: { queries: [AddBook] } })
 // AP-7: an `Api` keeps its handlers to itself. `Api.layerHandlers` gives the group's handlers as a layer, and
 // `Api.tap` is an `Api` of the same type.
 // @ts-expect-error -- the RPC group's handlers are `Api.layerHandlers(api)`
-LibraryApi.handlers
+export const handlers = LibraryApi.handlers
 // @ts-expect-error -- the handlers by name are the Api's own: `Api.clientInProcess(api)` calls them
-LibraryApi.procedures
+export const procedures = LibraryApi.procedures
 // @ts-expect-error -- the watch handlers are the Api's own: a client's `<name>.watch` calls them
-LibraryApi.watchers
+export const watchers = LibraryApi.watchers
 // @ts-expect-error -- the planners are the Api's own: `Api.layerMcp`'s confirmation calls them
-LibraryApi.planners
+export const planners = LibraryApi.planners
 // @ts-expect-error -- the plan runners are the Api's own: `Api.confirm` calls them
-LibraryApi.planRunners
+export const planRunners = LibraryApi.planRunners
 expectTypeOf(Api.tap(LibraryApi, { command: () => Effect.void })).toEqualTypeOf<typeof LibraryApi>()
 expectTypeOf<Layer.Success<ReturnType<typeof Api.layerHandlers<typeof LibraryApi>>>>().toEqualTypeOf<
 	Rpc.ToHandler<Api.RpcsOf<typeof LibraryApi>>
