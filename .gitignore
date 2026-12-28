@@ -9,3 +9,5 @@ docs-site/reference/
 docs-site/.vitepress/dist/
 docs-site/.vitepress/cache/
 packages/causalog/examples/docs/
+# the roadmap page's issues, fetched by scripts/roadmap-data.ts at build time
+docs-site/roadmap/issues.json
