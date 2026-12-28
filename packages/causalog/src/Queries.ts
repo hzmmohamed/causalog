@@ -177,7 +177,7 @@ export function run<Q extends Query<string, never, unknown, any>>(
 		// The head as a position: an empty context reads nothing and carries `at`.
 		// A bare position is a type error; a cast one would otherwise read at the head, unnoticed.
 		if (typeof options?.upTo === "string" || typeof options?.after === "string")
-			return yield* Effect.die(new Error("Queries.run: upTo and after take a commit token ({ position }), not a bare position"))
+			return yield* Effect.die(new Error("Queries.run: upTo and after take { position }"))
 		const frontier = options?.upTo?.position ?? (yield* store.captureContext({})).at
 		// One store: the head is at or past every position it issued, so `after` is a check, not a wait.
 		if (options?.after !== undefined) yield* Effect.fromResult(positionAtOrBefore(options.after.position, frontier))

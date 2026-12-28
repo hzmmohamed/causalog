@@ -35,6 +35,9 @@ Filter and query shapes (API G4d, #500).
 - `Filter.tag("T", { payload: rule })` → `Filter.tag("T").wherePredicate(rule)`; `Filter.tag("T", { occurredAt:
   window })` → `Filter.tag("T").within(window)`. A `payload` rule that only compares fields can be
   `.where({ weight: { gt: 20 } })`.
+- The type `Filter.TagOptions` is gone, with the options it typed: `.wherePredicate` takes the rule
+  (`TypedRulesLogic` of the payload) and `.within` the window (`OccurredAtWindow`). `.where`'s argument is
+  `Filter.WhereFields`, each field a value or a `Filter.Comparison`.
 - `answer.frontier` → `answer.position`.
 - `Queries.run(q, params, { upTo: position })` → `{ upTo: answer }` or `{ upTo: { position } }`.
 - On the wire: a client that reads `frontier` from a query's answer (HTTP body, SSE data, RPC answer, MCP tool

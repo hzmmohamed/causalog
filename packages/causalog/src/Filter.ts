@@ -401,20 +401,9 @@ export const tag = <Reg extends SealedEventRegistry, const Tag extends Tags<Reg>
 	registry: Reg,
 	...tags: ReadonlyArray<Tag>
 ): TagFilter<Reg, Tag> => {
-	const known = Object.keys(registry.events).join(", ")
-	// The type refuses anything but the registry's tags; a cast one is refused here, in the same words.
-	const given: ReadonlyArray<unknown> = tags
-	const notTag = given.find((t) => typeof t !== "string")
-	if (notTag !== undefined)
-		throw new Error(
-			Array.isArray(notTag)
-				? `Filter.tag takes its tags as arguments, not an array: write Filter.tag(${notTag.map((t) => JSON.stringify(t)).join(", ")}); its tags are ${known}`
-				: `Filter.tag takes only tags (narrow with .where, .wherePredicate and .within), not ${JSON.stringify(notTag)}; its tags are ${known}`
-		)
-	const unknown = tags.filter((t) => !Object.hasOwn(registry.events, t))
-	if (unknown.length > 0)
-		throw new Error(
-			`Filter.tag: ${unknown.map((t) => `"${t}"`).join(", ")} ${unknown.length === 1 ? "is not a tag" : "are not tags"} of the registry; its tags are ${known}`
-		)
+	// The type refuses anything but the registry's tags as arguments (no array, no options); a cast one is refused here.
+	const bad = (tags as ReadonlyArray<unknown>).find((t) => typeof t !== "string" || !Object.hasOwn(registry.events, t))
+	if (bad !== undefined)
+		throw new Error(`Filter.tag takes tags as arguments: ${JSON.stringify(bad)} is not one; they are ${Object.keys(registry.events).join(", ")}`)
 	return build({ registry, tags, lineage: [], anyOf: [] }) as never
 }

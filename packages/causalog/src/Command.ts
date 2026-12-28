@@ -313,7 +313,7 @@ export const make = <Reg extends SealedEventRegistry>(
 	// The keys these were named before: refused, not ignored, so a spread or a cast one does not go unnoticed.
 	for (const [before, now] of [["advisory", "unpinned"], ["limits", "tuning"]] as const)
 		if (Object.hasOwn(definition, before))
-			throw new Error(`Command "${name}": \`${before}\` is named \`${now}\` now`)
+			throw new Error(`Command "${name}": ${before} is now ${now}`)
 	const listed = requires === undefined ? [] : requires(standIn as never)
 	const names = namesOf(listed)
 	const twice = names.filter((required, index) => names.indexOf(required) !== index)
@@ -340,9 +340,7 @@ export const make = <Reg extends SealedEventRegistry>(
 	// The type requires a reason; a cast entry without one is refused here.
 	for (const [key, why] of Object.entries(advised))
 		if (why !== undefined && !(typeof why === "object" && why !== null && typeof why.reason === "string" && why.reason.trim() !== ""))
-			throw new Error(
-				`Command "${name}": unpinned.${key} needs a reason, a non-empty string saying why its reads may be left out of the conflict check`
-			)
+			throw new Error(`Command "${name}": unpinned.${key} needs a reason`)
 	// Each requirement under its name, in the order `requires` lists them.
 	const requirements: Record<string, AnyBoundRequirement> = {}
 	for (const [index, bound] of listed.entries()) {
