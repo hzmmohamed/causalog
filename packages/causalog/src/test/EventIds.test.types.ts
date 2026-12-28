@@ -15,6 +15,7 @@ import { libraryRegistry } from "./libraryFixture.js"
 
 import type { Effect } from "effect"
 import type { StoredEventSingle } from "../Event.js"
+import type { AppendResult } from "../EventStore.js"
 import type { EventId, Registry } from "../index.js"
 import type { InputInvalid } from "../InputInvalid.js"
 
@@ -56,6 +57,15 @@ takesBook(mine)
 // @ts-expect-error nor where a query takes a book's id
 Queries.run(OpenLoans, { book: mine })
 Queries.run(OpenLoans, { book })
+
+// An id typed as several tags (an append result's ids) is refused where one tag's id is wanted.
+declare const appended: AppendResult<typeof libraryRegistry>
+// @ts-expect-error an id of any of the library's tags is not a book's
+takesBook(appended.all[0]!)
+declare const anyOf: EventId<"BookAdded" | "MemberRegistered">
+// @ts-expect-error nor is one of a book or a member
+takesBook(anyOf)
+takesAnyId(appended.all[0]!)
 
 // `Registry.IdOf` is constrained by the registry: a misspelt tag does not compile.
 // @ts-expect-error "BookAded" is not a tag of the library

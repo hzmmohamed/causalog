@@ -3,10 +3,11 @@ declare const EventIdTypeId: unique symbol
 
 /**
  * The brand an {@link EventId} carries: under a key that exists only in types, each tag the id is of, mapped to
- * itself (the shape of Effect's own brands). An interface, so that a declaration file names it.
+ * the whole of `Tag` (the shape of Effect's own brands), so an id of several tags is not taken for one tag's. An
+ * interface, so that a declaration file names it.
  */
 export interface EventTagBrand<Tag extends string> {
-	readonly [EventIdTypeId]: { readonly [K in Tag]: K }
+	readonly [EventIdTypeId]: { readonly [K in Tag]: Tag }
 }
 
 /**
