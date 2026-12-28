@@ -153,3 +153,19 @@ describe("#370: the entries of @causalog/testing", () => {
 		})
 	})
 })
+
+// ============================================================================
+// #505 (TE-8, V-5): a store author's suite is the Conformance namespace
+// ============================================================================
+
+describe("#505: @causalog/testing/store", () => {
+	it.fails("#505: @causalog/testing/store exports the Conformance namespace and no bug or todo id types", async () => {
+		const store: Record<string, unknown> = await import("../store.js")
+		const keys = Object.keys(store)
+		for (const key of ["Conformance", "runDifferential", "differential", "compare"]) expect(keys).toContain(key)
+		for (const key of ["runConformance", "everyCapability", "noCapability"]) expect(keys).not.toContain(key)
+		const conformance = Object.keys(store["Conformance"] as object)
+		for (const key of ["suite", "everyCapability", "noCapability"]) expect(conformance).toContain(key)
+		expect(readFileSync(join(src, "store.ts"), "utf8")).not.toMatch(/\b(BugId|TodoId|KnownGap)\b/)
+	})
+})
