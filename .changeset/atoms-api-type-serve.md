@@ -25,7 +25,9 @@ own request context (AT-1, AT-2, AT-4, AP-7, AL-7).
   handlers as a layer are `Api.layerHandlers(api)` (new); `Api.clientInProcess(api)` calls them by name, as before.
 - **`Api.tap(api, { command })` (new)** is an `Api` of the same type whose commands run `command(name, success)` after
   each success, with its commit token (`success.position`), on RPC, HTTP and MCP (a confirmed proposal included) and
-  in process. A refusal, a failure and a query's answer run nothing. A tap of a tapped `Api` runs both hooks.
+  in process. A refusal, a failure, a proposal made and a query's answer run nothing. A tap is an observer: a hook
+  that fails or dies is logged with the command's name, and the command still answers the success it committed. A
+  tap of a tapped `Api` runs both hooks, the earlier first.
 - **`@causalog/alchemy`: `serve(api, { store, http, rpc, mcp })` (AL-7).** The `context` option, the
   `WorkerRequestContext` type and the `WorkerRequest` type go: give `serve` an `Api` that carries its request context
   (`Api.withRequestContext(api, context)`, `Api.withAuthentication(api)`). A context that needs the Worker request
@@ -46,6 +48,9 @@ The wire does not change: the same RPC tags, HTTP paths, MCP tools and fields.
 | `QueryAtom.make(query, params, { source: client, runtime? })` | `Atoms.client(api, client, { runtime? }).query(query, params)` |
 | `CommandAtom.make(command, { source: client, runtime? })` | `Atoms.client(api, client, { runtime? }).command(command)` |
 | `QueryAtom.Value`, `QueryAtom.LocalError`, `QueryAtom.AnyQuery` | `Atoms.Value`, `Atoms.LocalError`, `Atoms.AnyQuery` |
+| `QueryAtom.LocalOptions`, `CommandAtom.LocalOptions` (`{ source: "local", runtime }`) | gone: `Atoms.local(runtime)` takes the runtime; its type is `Atoms.Local<R, ER>` |
+| `QueryAtom.ClientOptions`, `CommandAtom.ClientOptions` (`{ source: client, runtime? }`) | `Atoms.ClientOptions<C, ER>`: `Atoms.client`'s `{ runtime }`, required when the client needs services; the atoms' type is `Atoms.ClientAtoms` |
+| `CommandAtom.ClientInput`, `CommandAtom.ClientSuccess` | `Atoms.ClientInput`, `Atoms.ClientSuccess` |
 | `answer.lastSyncedAt` | gone (always none until now) |
 | `Atom.family((params) => QueryAtom.make(query, params, …))` | `atoms.query(query, params)` |
 | `api.handlers` | `Api.layerHandlers(api)` |

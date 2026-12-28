@@ -251,8 +251,8 @@ describe("#506: Atoms.local and Atoms.client", () => {
 				// Atoms.local: a command, and the query atoms of the same runtime, from either local object.
 				const registry = AtomRegistry.make()
 				const runtime = Atom.runtime(services())
-						const local = AtomPackage.Atoms.local(runtime)
-						const again = AtomPackage.Atoms.local(runtime)
+				const local = AtomPackage.Atoms.local(runtime)
+				const again = AtomPackage.Atoms.local(runtime)
 				const notes: NotesAtom = local.query(Notes, {})
 				const sameRuntime: NotesAtom = again.query(Notes, {})
 				const unmount = registry.mount(notes)
@@ -276,8 +276,8 @@ describe("#506: Atoms.local and Atoms.client", () => {
 				const viaClient = AtomRegistry.make()
 				const clientRuntime = Atom.runtime(services())
 				const spied = spyClient()
-						const writer = AtomPackage.Atoms.client(NotebookApi, spied.client, { runtime: clientRuntime })
-						const reader = AtomPackage.Atoms.client(NotebookApi, spied.client, { runtime: clientRuntime })
+				const writer = AtomPackage.Atoms.client(NotebookApi, spied.client, { runtime: clientRuntime })
+				const reader = AtomPackage.Atoms.client(NotebookApi, spied.client, { runtime: clientRuntime })
 				const read: NotesAtom = reader.query(Notes, {})
 				const unmountRead = viaClient.mount(read)
 				yield* until(viaClient, read, () => true)
@@ -293,8 +293,8 @@ describe("#506: Atoms.local and Atoms.client", () => {
 				const mixed = AtomRegistry.make()
 				const mixedRuntime = Atom.runtime(services())
 				const other = spyClient()
-						const remote = AtomPackage.Atoms.client(NotebookApi, other.client, { runtime: mixedRuntime })
-						const nearby = AtomPackage.Atoms.local(mixedRuntime)
+				const remote = AtomPackage.Atoms.client(NotebookApi, other.client, { runtime: mixedRuntime })
+				const nearby = AtomPackage.Atoms.local(mixedRuntime)
 				const remoteNotes: NotesAtom = remote.query(Notes, {})
 				const unmountRemote = mixed.mount(remoteNotes)
 				yield* until(mixed, remoteNotes, () => true)
@@ -334,8 +334,8 @@ describe("#506: Atoms.local and Atoms.client", () => {
 
 			// The answer, from a local query atom over a store without sync ports, and through a client.
 			const registry = AtomRegistry.make()
-				const local = AtomPackage.Atoms.local(Atom.runtime(readerOnly()))
-				const client = AtomPackage.Atoms.client(NotebookApi, Api.clientInProcess(NotebookApi), {
+			const local = AtomPackage.Atoms.local(Atom.runtime(readerOnly()))
+			const client = AtomPackage.Atoms.client(NotebookApi, Api.clientInProcess(NotebookApi), {
 				runtime: Atom.runtime(services()),
 			})
 			const answers: ReadonlyArray<NotesAtom> = [local.query(Notes, {}), client.query(Notes, {})]

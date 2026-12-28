@@ -31,7 +31,9 @@ registry.get(loans)                    // AsyncResult of { value, position, pend
 - **`Atoms.local(runtime)`** holds the atoms of the in-process engine over the store `runtime` provides;
   **`Atoms.client(api, client, { runtime? })`** those of a client of `api` (the runtime is required when the
   client's calls need services, as `Api.clientInProcess`'s do). A query or command the `Api` does not expose, or
-  the client does not hold, is a type error.
+  the client does not hold, is a type error. `Atoms.local`'s methods check the runtime's services through their
+  `this` type, so call them on the object (`atoms.query(…)`, `atoms.command(…)`): a method taken off it
+  (`const { query } = atoms`) is a type error.
 - **`.query(query, params)`** watches the query: locally with the in-process engine (`Queries.watch`), through a
   client by its `<name>.watch`. It is the same atom for the same query and equal parameters. Its value is an
   `AsyncResult` of the answer, its `position`, `pendingLocal` (events authored on this store that the hub has

@@ -2,12 +2,13 @@
 // MCP), and never on a query's answer or a refusal.
 import { describe, expect, it } from "@effect/vitest"
 import { Context, Effect, Layer } from "effect"
-import { McpClient, McpProtocol } from "effect/ai"
+import { McpClient, McpProtocol, McpTest } from "effect/ai"
 import { FetchHttpClient, HttpRouter } from "effect/http"
 import { Actor, EventStore, Model } from "causalog"
 import { Memory } from "causalog/memory"
 
 import { Api } from "../index.js"
+import { defaultMcpProtocols, mcpTools } from "../Ai.js"
 import { AddBook, JoinLibrary, library, LibraryActor, libraryRegistry, LoanBook, Titles } from "./fixture.js"
 
 /** The member running a command: by the `x-member` header, as `Ai.test.ts` builds it. */
@@ -122,6 +123,78 @@ describe("#506: Api.tap", () => {
 				return { members, tag: event.tag, payload: event.payload }
 			}).pipe(Effect.provideContext(second))
 			expect(stored).toEqual({ members: 1, tag: "MemberRegistered", payload: { name: "Ada" } })
+		}).pipe(Effect.scoped)
+	)
+})
+
+describe("Api.tap's hooks", () => {
+	/** How many events of `tag` the store holds. */
+	const count = (tag: "BookAdded" | "BookLoaned") =>
+		Effect.flatMap(EventStore, (events) => events.count(Model.kit(libraryRegistry).Filter.tag(tag)))
+
+	it.effect("a hook that fails or dies is logged; the command still answers its success, appended once", () =>
+		Effect.gen(function* () {
+			const api = Api.make(library, { expose: { commands: [AddBook] } })
+			for (const hook of [() => Effect.die("the hook died"), () => Effect.fail("the hook failed"), () => {
+				throw new Error("the hook threw")
+			}]) {
+				const services = yield* memoryStore
+				const tapped = Api.tap(api, { command: hook as never })
+				// In process.
+				const added = yield* Api.clientInProcess(tapped).AddBook({ title: "Metis", member: "Mary" }).pipe(
+					Effect.provideContext(services)
+				)
+				expect(typeof added.position).toBe("string")
+				// Over HTTP: the answer is the success.
+				const fetch = yield* routerFetch(Api.layer(tapped).pipe(Layer.provide(Layer.succeedContext(services))))
+				const viaHttp = yield* post(fetch, "/commands/AddBook", { title: "Seeing Like a State", member: "Tom" })
+				expect(viaHttp.status).toBe(200)
+				expect(typeof viaHttp.json["position"]).toBe("string")
+				expect(yield* count("BookAdded").pipe(Effect.provideContext(services))).toBe(2)
+			}
+		}).pipe(Effect.scoped)
+	)
+
+	it.effect("a proposal runs nothing; the hook runs once, when Api.confirm appends it", () =>
+		Effect.gen(function* () {
+			const record: Array<readonly [string, string]> = []
+			const tapped = Api.tap(Api.make(library, { expose: { commands: [AddBook, LoanBook] } }), {
+				command: (name, success) => Effect.sync(() => record.push([name, success.position])),
+			})
+			const client = yield* McpTest.makeClient(mcpTools(tapped, { confirm: ["LoanBook"] } as never), {
+				protocols: defaultMcpProtocols,
+			})
+			const added = yield* client.callTool({ name: "AddBook", arguments: { title: "Metis", member: "Mary" } })
+			const { ids } = added.structuredContent as { ids: { book: string; member: string } }
+			expect(record.map(([name]) => name)).toEqual(["AddBook"])
+			const proposed = yield* client.callTool({ name: "LoanBook", arguments: ids })
+			const { proposal } = proposed.structuredContent as { proposal: { id: string } }
+			expect(record.map(([name]) => name)).toEqual(["AddBook"])
+			expect(yield* count("BookLoaned")).toBe(0)
+
+			const ran = (yield* Api.confirm(tapped, proposal.id)) as { position: string }
+			expect(record).toEqual([record[0], ["LoanBook", ran.position]])
+			expect(yield* count("BookLoaned")).toBe(1)
+		}).pipe(Effect.scoped, Effect.provide([Memory.layer(libraryRegistry), Api.Proposals.layerMemory]))
+	)
+
+	it.effect("a tap of a tap runs both hooks, the earlier first", () =>
+		Effect.gen(function* () {
+			const services = yield* memoryStore
+			const order: Array<string> = []
+			const first = Api.tap(Api.make(library, { expose: { commands: [AddBook] } }), {
+				command: (name) => Effect.sync(() => order.push(`first ${name}`)),
+			})
+			const both = Api.tap(first, { command: (name) => Effect.sync(() => order.push(`second ${name}`)) })
+			yield* Api.clientInProcess(both)
+				.AddBook({ title: "Metis", member: "Mary" })
+				.pipe(Effect.provideContext(services))
+			expect(order).toEqual(["first AddBook", "second AddBook"])
+			// The Api it wraps keeps only its own hook.
+			yield* Api.clientInProcess(first)
+				.AddBook({ title: "Metis", member: "Tom" })
+				.pipe(Effect.provideContext(services))
+			expect(order).toEqual(["first AddBook", "second AddBook", "first AddBook"])
 		}).pipe(Effect.scoped)
 	)
 })

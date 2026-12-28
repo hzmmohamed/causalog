@@ -324,8 +324,10 @@ export interface TapOptions {
 	/**
 	 * Runs after each command's success, with the command's name and its
 	 * success, before the answer leaves: on RPC, HTTP and MCP (a confirmed
-	 * proposal included) and in process. A refused or failed command, and a
-	 * query's answer, run nothing.
+	 * proposal included, a proposal made runs nothing) and in process. A
+	 * refused or failed command, and a query's answer, run nothing. A hook
+	 * that fails or dies is logged with the command's name, and the command
+	 * still answers its success: its events are appended.
 	 */
 	readonly command?: (name: string, success: CommandSucceeded) => Effect.Effect<unknown>
 }
@@ -333,9 +335,11 @@ export interface TapOptions {
 /**
  * `api` with a host's hooks on its handlers: `command` runs after each
  * exposed command's success, on every surface `api` is served on. The result
- * is an `Api` of the same type. A tap of a tapped `Api` runs both hooks, the
- * earlier first; a request context applied before or after the tap still
- * runs the command.
+ * is an `Api` of the same type. A tap is an observer: it never changes an
+ * answer, so a hook that fails or dies is logged (with the command's name)
+ * and the command still answers the success it committed. A tap of a tapped
+ * `Api` runs both hooks, the earlier first; a request context applied before
+ * or after the tap still runs the command.
  *
  *     const audited = Api.tap(LibraryApi, {
  *       command: (name, success) => Effect.log(`${name} at ${success.position}`),
@@ -348,7 +352,11 @@ export const tap = <A extends Any>(api: A, options: TapOptions): A => {
 	const after = (handler: Handler, name: string): Handler =>
 		commands.has(name)
 			? (payload, request) =>
-					Effect.tap(handler(payload, request), (success) => command(name, success as CommandSucceeded))
+					Effect.tap(handler(payload, request), (success) =>
+						Effect.catchCause(Effect.suspend(() => command(name, success as CommandSucceeded)), (cause) =>
+							Effect.logError(`Api.tap: the command hook of ${name} failed; its answer stands`, cause)
+						)
+					)
 			: handler
 	return withInternal(api, (handlers) => ({
 		procedures: mapHandlers(handlers.procedures, after),
