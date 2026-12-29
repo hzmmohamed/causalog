@@ -38,6 +38,9 @@
  * packages' other entries.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @experimental
  */
 import { Registry } from "causalog"
 import { Memory } from "causalog/memory"
@@ -58,6 +61,10 @@ import type { HubPort } from "./hubInProcess.js"
 
 export type { HubPort } from "./hubInProcess.js"
 
+/**
+ * @since 0.1.0
+ * @experimental
+ */
 export interface SyncTransportOptions {
 	/**
 	 * Which tags the hub admits from a device: `"everything"` (the default:
@@ -80,6 +87,9 @@ export interface SyncTransportOptions {
 /**
  * `registry` with every tag of authoring class `"device"` (a tag already
  * `"device"` keeps its write relation).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const deviceAuthored = (registry: Registry.Any): Registry.Any =>
 	Object.freeze({
@@ -93,7 +103,12 @@ export const deviceAuthored = (registry: Registry.Any): Registry.Any =>
 		),
 	}) as Registry.Any
 
-/** The hub's clock, in seconds after `Explore.EPOCH`: a year, past any logical time a cluster reaches. */
+/**
+ * The hub's clock, in seconds after `Explore.EPOCH`: a year, past any logical time a cluster reaches.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const HUB_TIME = 365 * 24 * 60 * 60
 
 /** Runs `effect` with the hub's clock (see {@link HUB_TIME}). */
@@ -111,6 +126,9 @@ interface Heard {
 /**
  * The `"sync"` transport: each replica a device of one hub, every sync step
  * a push to the hub and a fetch from it (see the module comment).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const transport = (options: SyncTransportOptions = {}): Transport => ({
 	name: "sync",

@@ -28,6 +28,9 @@
  * one-store histories of `Rules.ts`.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @experimental
  */
 import { Effect } from "effect"
 
@@ -37,6 +40,10 @@ import * as Explore from "./Explore.js"
 import type { EventStore } from "causalog"
 import type * as Rules from "./Rules.js"
 
+/**
+ * @since 0.1.0
+ * @experimental
+ */
 export interface ShrinkOptions {
 	/** The setup the counterexample was found from (run at logical time 0). */
 	readonly setup?: Effect.Effect<unknown, unknown, EventStore>
@@ -48,7 +55,12 @@ export interface ShrinkOptions {
 	readonly downSets?: number
 }
 
-/** A shrunk counterexample: the smaller history, the failure there, and what it took. */
+/**
+ * A shrunk counterexample: the smaller history, the failure there, and what it took.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Shrunk {
 	readonly counterexample: Rules.Counterexample
 	/** Commands in the history before shrinking. */
@@ -89,6 +101,9 @@ const bindOf = (i: number) => `s${i}.`
  * (see the module comment). The result's history is a sub-history of the
  * original with each kept command as small as the passes make it; when no
  * candidate keeps the failure, it is the original, replayed.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const counterexample = (
 	model: Story.StoryModel,

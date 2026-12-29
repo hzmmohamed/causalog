@@ -20,6 +20,9 @@
  * run without it.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @experimental
  */
 import { Actor, EventStore, Model, Registry } from "causalog"
 import { DeviceClock, DraftEventChain, makeLineageEventFilter } from "causalog/store"
@@ -43,21 +46,37 @@ import { StoreLawViolated } from "../laws/StoreLaws.js"
  * time it is built, with what a hub needs of it (`Sync.HubStore`: the event
  * store, its sequence, the sync inbox, the device ledger and the alias
  * table).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type HubStoreLayer<R = never> = (registry: Registry.Any) => Layer.Layer<Sync.HubStore, unknown, R>
 
-/** What a device needs of its store: the event store and the two sync ports the push worker and the replicator use. */
+/**
+ * What a device needs of its store: the event store and the two sync ports the push worker and the replicator use.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type DeviceStore = EventStore | SyncInbox | SyncQueue
 
 /**
  * A device's storage: `open(registry)` opens it under a registry. Opening it
  * again under another registry is the app updating on the same device.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface DeviceStorage<R = never> {
 	readonly open: (registry: Registry.Any) => Layer.Layer<DeviceStore, unknown, R>
 }
 
-/** The two sides of {@link evolutionAcrossReplicas}. */
+/**
+ * The two sides of {@link evolutionAcrossReplicas}.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Sides<R = never> {
 	readonly hub: HubStoreLayer<R>
 	/**
@@ -74,13 +93,23 @@ export interface Sides<R = never> {
 	readonly persistent?: boolean
 }
 
-/** The histories {@link evolutionAcrossReplicas} writes: one on the device (under `before`), one on the hub (under `after`). */
+/**
+ * The histories {@link evolutionAcrossReplicas} writes: one on the device (under `before`), one on the hub (under `after`).
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface ReplicaPlans {
 	readonly device: History.HistoryPlan
 	readonly hub: History.HistoryPlan
 }
 
-/** What {@link evolutionAcrossReplicas} covered for one pair of plans. */
+/**
+ * What {@link evolutionAcrossReplicas} covered for one pair of plans.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface ReplicaEvolutionCoverage {
 	/** Events the device wrote and pushed. */
 	readonly pushed: number
@@ -183,6 +212,9 @@ const describeFailure = (error: unknown): string =>
  *
  * Fails with a {@link StoreLawViolated} (law `"evolution"`) naming the step;
  * returns what it covered.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const evolutionAcrossReplicas = <R>(
 	before: Registry.Any,
@@ -355,6 +387,9 @@ export const evolutionAcrossReplicas = <R>(
  * The registry {@link skewedClocks} writes: notes by a device (`writer`) with
  * their write's index (`n`), each a `NoteOpened` or a `NoteContinued`, which
  * backlinks the last note the same device opened.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const skewedClocksRegistry = Registry.define({
 	Notes: {
@@ -368,22 +403,42 @@ export const skewedClocksRegistry = Registry.define({
 	},
 })
 
-/** The three devices of {@link skewedClocks}, by their clocks. */
+/**
+ * The three devices of {@link skewedClocks}, by their clocks.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type SkewedDevice = "correct" | "fast" | "slow"
 
-/** One write of {@link skewedClocks}: which device writes, and whether it continues the last note it opened. */
+/**
+ * One write of {@link skewedClocks}: which device writes, and whether it continues the last note it opened.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface SkewedWrite {
 	readonly device: SkewedDevice
 	readonly follows: boolean
 }
 
-/** The two sides of {@link skewedClocks}: the hub's store, and a new device's storage per call. */
+/**
+ * The two sides of {@link skewedClocks}: the hub's store, and a new device's storage per call.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface SkewedSides<R = never> {
 	readonly hub: HubStoreLayer<R>
 	readonly device: () => DeviceStorage<R>
 }
 
-/** What {@link skewedClocks} covered for one list of writes. */
+/**
+ * What {@link skewedClocks} covered for one list of writes.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface SkewedClocksCoverage {
 	readonly written: number
 	/** Events the hub quarantined for `ClockAhead` when they were pushed. */
@@ -436,6 +491,9 @@ const START = DateTime.makeUnsafe("2026-06-01T00:00:00.000Z")
  * The law runs on its own test clock and registry ({@link skewedClocksRegistry}).
  * Fails with a {@link StoreLawViolated} (law `"skewedClocks"`) naming the
  * step; returns what it covered.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const skewedClocks = <R>(
 	sides: SkewedSides<R>,

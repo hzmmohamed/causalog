@@ -47,6 +47,9 @@
  * Out of scope here: clock skew, more than one partition by default.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @experimental
  */
 import { EventStore, Model } from "causalog"
 import { Sequenced } from "causalog/store"
@@ -67,23 +70,43 @@ import type { Scope } from "effect"
 // Options and steps
 // ============================================================================
 
-/** One replica's store, as a {@link Transport} builds it. */
+/**
+ * One replica's store, as a {@link Transport} builds it.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type ReplicaStore = Layer.Layer<EventStore | Sequenced | SyncInbox>
 
-/** An event a transport did not deliver, and why. */
+/**
+ * An event a transport did not deliver, and why.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Withheld {
 	readonly id: string
 	readonly reason: string
 }
 
-/** What a transport carried from one replica toward another. */
+/**
+ * What a transport carried from one replica toward another.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Carried {
 	/** The events that reached the receiver's side, as it receives them, in the order given. */
 	readonly arrived: ReadonlyArray<FetchEventResponse>
 	readonly withheld: ReadonlyArray<Withheld>
 }
 
-/** The replicas' stores and the way between them, for one cluster. */
+/**
+ * The replicas' stores and the way between them, for one cluster.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Network {
 	/** One store per replica, empty. */
 	readonly stores: ReadonlyArray<ReplicaStore>
@@ -98,6 +121,9 @@ export interface Network {
 /**
  * How replicas reach each other: `connect` builds `replicas` stores of
  * `registry` and the way between them, living as long as the scope.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface Transport {
 	/** Names the transport in reports (`"merge"`, `"sync"`). */
@@ -105,7 +131,12 @@ export interface Transport {
 	readonly connect: (registry: Registry.Any, replicas: number) => Effect.Effect<Network, never, Scope.Scope>
 }
 
-/** In-memory merging: `k` memory stores, the events handed over in process, none withheld. */
+/**
+ * In-memory merging: `k` memory stores, the events handed over in process, none withheld.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const merge: Transport = {
 	name: "merge",
 	connect: (registry, replicas) =>
@@ -121,6 +152,10 @@ export const merge: Transport = {
 const transportOf = (transport: ReplicasOptions["transport"]): Transport =>
 	transport === undefined || transport === "merge" ? merge : transport
 
+/**
+ * @since 0.1.0
+ * @experimental
+ */
 export interface ReplicasOptions {
 	/** How many replicas, `k` (default 3). */
 	readonly replicas?: number
@@ -143,9 +178,16 @@ export interface ReplicasOptions {
  * The order a sync step delivers its events in: `"parents-first"` (sequence
  * order on the sender), `"children-first"` (the reverse: every event but the
  * roots parks, then applies) or `"shuffled"` (a seeded random order).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type Delivery = "parents-first" | "children-first" | "shuffled"
 
+/**
+ * @since 0.1.0
+ * @experimental
+ */
 export interface SyncOptions {
 	/**
 	 * The events to move (default: every event `from` holds that `to` lacks).
@@ -161,7 +203,12 @@ export interface SyncOptions {
 	readonly seed?: number
 }
 
-/** One thing that happened to the cluster, in order. */
+/**
+ * One thing that happened to the cluster, in order.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type Step =
 	| {
 			readonly _tag: "Run"
@@ -191,7 +238,12 @@ export type Step =
 	| { readonly _tag: "Partition"; readonly groups: ReadonlyArray<ReadonlyArray<number>> }
 	| { readonly _tag: "Heal" }
 
-/** One stored event as replicas are compared. */
+/**
+ * One stored event as replicas are compared.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface StoredEvent {
 	readonly id: string
 	readonly tag: string
@@ -203,7 +255,12 @@ export interface StoredEvent {
 	readonly closure: ReadonlyArray<string>
 }
 
-/** Whether every replica holds the same events with nothing parked, and where not. */
+/**
+ * Whether every replica holds the same events with nothing parked, and where not.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Comparison {
 	readonly equal: boolean
 	/** Per replica: how many events it holds. */
@@ -215,7 +272,12 @@ export interface Comparison {
 	readonly differences: ReadonlyArray<string>
 }
 
-/** What {@link Cluster.quiesce} did. */
+/**
+ * What {@link Cluster.quiesce} did.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Quiescence {
 	/** Rounds of syncing every reachable ordered pair, the last of which moved nothing. */
 	readonly rounds: number
@@ -223,7 +285,12 @@ export interface Quiescence {
 	readonly applied: number
 }
 
-/** `k` replicas of one model (see the module comment). */
+/**
+ * `k` replicas of one model (see the module comment).
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Cluster {
 	readonly size: number
 	/** Runs `command` with `input` (encoded) on `replica`, at the next logical tick. */
@@ -351,6 +418,9 @@ const insert = (wire: FetchEventResponse) =>
 /**
  * Builds `k` replicas of `registry`'s event registry, each with `setup` run at
  * logical time 0 (see the module comment). The stores live as long as the scope.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const make = (
 	model: Explore.ModelCommands,
@@ -580,6 +650,10 @@ export const make = (
 // Sampled schedules
 // ============================================================================
 
+/**
+ * @since 0.1.0
+ * @experimental
+ */
 export interface ConvergeOptions<A = unknown> extends ReplicasOptions {
 	/** Seeds every schedule (schedule `i` draws from `seed + i`; default 0). */
 	readonly seed?: number
@@ -599,7 +673,12 @@ export interface ConvergeOptions<A = unknown> extends ReplicasOptions {
 	readonly afterQuiescence?: (cluster: Cluster, schedule: number) => Effect.Effect<A>
 }
 
-/** One sampled schedule and how it ended. */
+/**
+ * One sampled schedule and how it ended.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Schedule<A = unknown> {
 	readonly seed: number
 	readonly steps: ReadonlyArray<Step>
@@ -609,12 +688,21 @@ export interface Schedule<A = unknown> {
 	readonly result: A | undefined
 }
 
+/**
+ * @since 0.1.0
+ * @experimental
+ */
 export interface ConvergenceReport<A = unknown> {
 	readonly schedules: ReadonlyArray<Schedule<A>>
 	readonly text: string
 }
 
-/** A schedule after which the replicas differ, healed and quiesced. */
+/**
+ * A schedule after which the replicas differ, healed and quiesced.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export class Diverged extends Data.TaggedError("Diverged")<{
 	readonly seed: number
 	readonly steps: ReadonlyArray<Step>
@@ -645,7 +733,12 @@ export class Diverged extends Data.TaggedError("Diverged")<{
 	}
 }
 
-/** One step as a line of text. */
+/**
+ * One step as a line of text.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const describeStep = (step: Step): string => {
 	switch (step._tag) {
 		case "Run":
@@ -697,6 +790,9 @@ const drawRun = (
  * of what the receiver lacks, in a random delivery order), heal, quiesce and
  * compare. Fails with {@link Diverged} on the first schedule whose replicas
  * differ.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const converge = <A = undefined>(
 	model: Explore.ModelCommands,
@@ -778,9 +874,18 @@ const describe = (
 // Rules under merge (V07, second half)
 // ============================================================================
 
-/** One command run on a replica. */
+/**
+ * One command run on a replica.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type RunStep = Extract<Step, { _tag: "Run" }>
 
+/**
+ * @since 0.1.0
+ * @experimental
+ */
 export interface UnderMergeOptions extends Omit<ConvergeOptions, "afterQuiescence" | "schedules"> {
 	/** The most commands on each branch of the two-branch search (default 1). */
 	readonly branch?: number
@@ -792,14 +897,24 @@ export interface UnderMergeOptions extends Omit<ConvergeOptions, "afterQuiescenc
 	readonly downSets?: number
 }
 
-/** One side of a two-branch counterexample: the commands one replica ran, and the rule's answer there before the merge. */
+/**
+ * One side of a two-branch counterexample: the commands one replica ran, and the rule's answer there before the merge.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Branch {
 	readonly replica: number
 	readonly steps: ReadonlyArray<RunStep>
 	readonly answer: unknown
 }
 
-/** Where a rule fails after replicas merge. */
+/**
+ * Where a rule fails after replicas merge.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type MergeCounterexample =
 	| {
 			/**
@@ -826,7 +941,12 @@ export type MergeCounterexample =
 			readonly failure: Rules.Failure
 	  }
 
-/** How one rule fares under merge. */
+/**
+ * How one rule fares under merge.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface MergeResult {
 	readonly rule: string
 	readonly kind: Exclude<Kind, "sometimes">
@@ -845,6 +965,10 @@ export interface MergeResult {
 	readonly offlineCounterexample: MergeCounterexample | undefined
 }
 
+/**
+ * @since 0.1.0
+ * @experimental
+ */
 export interface MergeReport {
 	/** One per always or stable rule, in the model's order (sometimes rules are not about merging). */
 	readonly results: ReadonlyArray<MergeResult>
@@ -857,7 +981,12 @@ export interface MergeReport {
 	readonly text: string
 }
 
-/** A rule whose classification under merge contradicts its `underMerge` or its commands' `offline` declarations. */
+/**
+ * A rule whose classification under merge contradicts its `underMerge` or its commands' `offline` declarations.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export class UnderMergeContradicted extends Data.TaggedError("UnderMergeContradicted")<{
 	readonly rule: string
 	readonly report: MergeReport
@@ -1040,6 +1169,9 @@ const search = (
  * marked `offline: true` break on their own (the search re-run with only
  * them), is a contradiction. Never fails on a rule (see {@link checkUnderMerge});
  * fails with {@link Diverged} if replicas do not converge.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const classify = (
 	model: Rules.RuleModel,
@@ -1090,7 +1222,12 @@ const commandsOf = (counterexample: MergeCounterexample): ReadonlyArray<string> 
 	return [...new Set(steps.map((step) => step.command))]
 }
 
-/** {@link classify}, failing with {@link UnderMergeContradicted} on the first rule, in the model's order, whose classification contradicts its declarations. */
+/**
+ * {@link classify}, failing with {@link UnderMergeContradicted} on the first rule, in the model's order, whose classification contradicts its declarations.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const checkUnderMerge = (
 	model: Rules.RuleModel,
 	options: UnderMergeOptions = {}
@@ -1228,7 +1365,12 @@ const describeCounterexample = (counterexample: MergeCounterexample, rule: AnyRu
 // Transports agree (V11)
 // ============================================================================
 
-/** What {@link agree} found: the convergence and under-merge reports, one per transport, in the order given. */
+/**
+ * What {@link agree} found: the convergence and under-merge reports, one per transport, in the order given.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Agreement {
 	readonly transports: readonly [string, string]
 	readonly convergence: readonly [ConvergenceReport, ConvergenceReport]
@@ -1252,6 +1394,9 @@ const mergeAnswer = (report: MergeReport): string => JSON.stringify(report.resul
  * the same counterexample. Fails with {@link Diverged} when a transport's
  * replicas do not converge, or when the two answers differ: then `answers`
  * holds both (each transport's reports as text) and `differences` says where.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const agree = (
 	model: Rules.RuleModel,

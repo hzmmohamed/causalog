@@ -19,17 +19,32 @@ import { libraryRegistry } from "./libraryRegistry.js"
 
 import type { Registry } from "causalog"
 
-/** A store under the differential test: an empty store of `registry` each time it is built. */
+/**
+ * A store under the differential test: an empty store of `registry` each time it is built.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type DifferentialLayer<R = never> = (registry: Registry.Any) => Layer.Layer<EventStore, unknown, R>
 
-/** The store under test held something other than the memory store, or read a child before its parent. */
+/**
+ * The store under test held something other than the memory store, or read a child before its parent.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export class StoreDifferedFromMemory extends Data.TaggedError("StoreDifferedFromMemory")<{
 	/** The history that showed it, as plan events (tag, parents by index). */
 	readonly plan: History.HistoryPlan
 	readonly message: string
 }> {}
 
-/** Options of {@link differential} and {@link runDifferential}. */
+/**
+ * Options of {@link differential} and {@link runDifferential}.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface DifferentialOptions<R = never> {
 	/** The registry the histories are drawn from (default: the library fixture). */
 	readonly registry?: Registry.Any
@@ -118,6 +133,9 @@ const differ = (got: ReadonlyArray<Held>, want: ReadonlyArray<Held>): string | u
  * One history on both stores: appended chain by chain to a fresh memory store and a fresh store from
  * `layer`, then read back. Fails with {@link StoreDifferedFromMemory} when the store under test refuses an
  * append the memory store took, holds other events, or reads a child before its parent.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const compare = <R>(
 	layer: DifferentialLayer<R>,
@@ -152,6 +170,9 @@ const describe = (error: unknown): string =>
  * ```ts
  * yield* differential((registry) => Memory.layer(registry), { runs: 20, seed: 1 })
  * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const differential = <R = never>(
 	layer: DifferentialLayer<R>,
@@ -185,6 +206,9 @@ export const differential = <R = never>(
 /**
  * Registers {@link differential} as one test named after the store, on the live clock; its layer's requirements
  * are built once from `outside`.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const runDifferential = <R = never>(name: string, layer: DifferentialLayer<R>, options: DifferentialOptions<R> = {}) =>
 	it.live(

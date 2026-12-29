@@ -21,6 +21,9 @@
  * id map for the copy. A query with no parameters returns `[{}]`.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @experimental
  */
 import { EventStore, Model, Rewrite } from "causalog"
 import { Memory } from "causalog/memory"
@@ -33,20 +36,35 @@ import * as History from "./History.js"
 
 import type { Scope } from "effect"
 
-/** One event of the original history, as a `params` function sees it. */
+/**
+ * One event of the original history, as a `params` function sees it.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface HeldEvent {
 	readonly id: string
 	readonly tag: string
 }
 
-/** A query of the law and how its parameter sets are drawn from the original history. */
+/**
+ * A query of the law and how its parameter sets are drawn from the original history.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface LawQuery {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the registry varies per query
 	readonly query: Query<string, never, unknown, any>
 	readonly params: (events: ReadonlyArray<HeldEvent>) => ReadonlyArray<unknown>
 }
 
-/** A query of the law (typed by the query's parameters). */
+/**
+ * A query of the law (typed by the query's parameters).
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the registry varies per query
 export const query = <Q extends Query<string, never, unknown, any>>(
 	q: Q,
@@ -54,7 +72,12 @@ export const query = <Q extends Query<string, never, unknown, any>>(
 	params: (events: ReadonlyArray<HeldEvent>) => ReadonlyArray<Q extends Query<string, infer P, unknown, any> ? P : never>
 ): LawQuery => ({ query: q, params })
 
-/** What the law is checked with. */
+/**
+ * What the law is checked with.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface LawOptions {
 	readonly registry: History.HistoryRegistry
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the registry varies per transform
@@ -69,7 +92,12 @@ export interface LawOptions {
 	readonly history?: History.ArbitraryOptions
 }
 
-/** The law's verdict on one history. */
+/**
+ * The law's verdict on one history.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type Outcome =
 	| {
 			readonly _tag: "Held"
@@ -86,7 +114,12 @@ const memory = (registry: History.HistoryRegistry) => Layer.build(Memory.layer(r
 
 const paramsOf = (events: ReadonlyArray<HeldEvent>) => (q: LawQuery) => Rewrite.check(q.query, q.params(events) as never)
 
-/** The law on one history plan (see the module comment). */
+/**
+ * The law on one history plan (see the module comment).
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const check = (options: LawOptions, plan: History.HistoryPlan): Effect.Effect<Outcome, never, Scope.Scope> =>
 	Effect.gen(function* () {
 		const registry = options.registry as Registry.Any
@@ -132,6 +165,9 @@ export const check = (options: LawOptions, plan: History.HistoryPlan): Effect.Ef
  * The law as a fast-check property over the memory store's accepted plans of
  * {@link History.arbitrary}: throws, naming the reason, on the first history
  * it does not hold for.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const property = (options: LawOptions): fc.IPropertyWithHooks<[History.HistoryPlan]> =>
 	fc.property(History.accepted(options.registry, options.history).arbitrary, (plan) => {

@@ -43,6 +43,9 @@
  * closure (as a set). The expected events are computed from the plan alone:
  * ids by `resolveChain` (the hash every store uses), closures from the plan's
  * parents.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 import { Data, DateTime, Duration, Effect, Layer, Option, Stream } from "effect"
 
@@ -68,10 +71,18 @@ import * as Orders from "./Orders.js"
  * A store under the laws: a Layer that builds an empty store of `registry`
  * every time it is built, with its `SyncInbox` (the laws that receive
  * events use it). `R` is what it needs from outside (a SQL client).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type StoreLayer<R = never> = (registry: Registry.Any) => Layer.Layer<EventStore | SyncInbox, unknown, R>
 
-/** A law broken: which law, in which order of the plan, and what differed. */
+/**
+ * A law broken: which law, in which order of the plan, and what differed.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export class StoreLawViolated extends Data.TaggedError("StoreLawViolated")<{
 	readonly law: "idempotence" | "order" | "missingParent" | "filterAlgebra" | "filterAgreement" | "conformance" | "convergence" | "positions" | "evolution" | "pruning" | "skewedClocks"
 	/** The arrival order (plan indices), when the law ran one. */
@@ -83,7 +94,12 @@ export class StoreLawViolated extends Data.TaggedError("StoreLawViolated")<{
 // Expected events
 // ============================================================================
 
-/** One stored event as the laws compare it. */
+/**
+ * One stored event as the laws compare it.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface StoredEvent {
 	readonly id: string
 	readonly tag: string
@@ -95,7 +111,12 @@ export interface StoredEvent {
 	readonly closure: ReadonlyArray<string>
 }
 
-/** A plan made concrete: each event resolved (its id fixed), by plan index, with its closure by index. */
+/**
+ * A plan made concrete: each event resolved (its id fixed), by plan index, with its closure by index.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface ResolvedHistory {
 	readonly plan: History.HistoryPlan
 	readonly chains: ReadonlyArray<History.RealisedChain>
@@ -108,7 +129,12 @@ export interface ResolvedHistory {
 /** Any fixed instant: every realised event has its own `occurredAt`. */
 const NOW = DateTime.makeUnsafe(0)
 
-/** Resolves `plan`'s events: realised as `History.realise` does, each id computed as the stores compute it. */
+/**
+ * Resolves `plan`'s events: realised as `History.realise` does, each id computed as the stores compute it.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const resolve = (registry: Registry.Any, plan: History.HistoryPlan): ResolvedHistory => {
 	const chains = History.realise(registry, plan)
 	const events: Array<ResolvedEvent> = []
@@ -260,6 +286,9 @@ const describeFailure = (error: unknown): string =>
  * Appending the plan's chains twice changes nothing: the second append of each
  * chain succeeds, returns the same ids, and the store holds exactly the plan's
  * events afterwards.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const idempotence = <R>(
 	registry: Registry.Any,
@@ -301,6 +330,9 @@ export const idempotence = <R>(
  * Every order `Orders.choose` picks for the plan, appended one event per
  * append on a fresh store, stores the plan's events with the plan's ids and
  * ancestor closures. Returns what it covered.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const order = <R>(
 	registry: Registry.Any,
@@ -338,7 +370,12 @@ export const order = <R>(
 // Missing parent
 // ============================================================================
 
-/** Options of {@link missingParent}. */
+/**
+ * Options of {@link missingParent}.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface MissingParentOptions {
 	/**
 	 * How the order arrives: `"events"` one event per append (default), or
@@ -355,6 +392,9 @@ export interface MissingParentOptions {
  * Up to `n` orders of `plan` that are not linear extensions: a sampled linear
  * extension with one child moved to just before one of its parents. Empty
  * when the plan has no backlink (every order is then an extension).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const nonExtensions = (plan: History.HistoryPlan, n: number, seed: number): ReadonlyArray<Orders.Order> => {
 	const edges = plan.events.flatMap((event, child) =>
@@ -388,6 +428,9 @@ export const nonExtensions = (plan: History.HistoryPlan, n: number, seed: number
  *   the same chain) fails with `CausalParentMissing` and the store stays empty.
  *
  * Returns how many orders it tried.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const missingParent = <R>(
 	registry: Registry.Any,
@@ -502,6 +545,9 @@ type Expr = FilterExpr<Registry.Any, string>
 /**
  * The plan's events as `filterMatcher` sees them, one per id: encoded payload,
  * ancestor closure and `backlink_paths` built as the stores build them.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const matchables = (registry: Registry.Any, history: ResolvedHistory): ReadonlyArray<MatchableEvent> => {
 	const paths: Array<Record<string, unknown>> = []
@@ -633,7 +679,12 @@ const randomExpr = (registry: Registry.Any, rng: Rng, events: ReadonlyArray<Matc
 	return (rng.chance(0.6) ? Model.kit(registry).Filter.or(...parts) : Model.kit(registry).Filter.and(...parts)) as Expr
 }
 
-/** An expression as plain JSON, for a violation's message. */
+/**
+ * An expression as plain JSON, for a violation's message.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const describeExpr = (expr: Expr): unknown =>
 	expr._tag === "LineageEventFilter"
 		? {
@@ -679,10 +730,20 @@ const answer = (expr: Expr, full: boolean, until: string | undefined) =>
 		return { read, count, subscribed } satisfies Answer
 	})
 
-/** Which parts of {@link filters} to check. */
+/**
+ * Which parts of {@link filters} to check.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type FilterCheck = "algebra" | "agreement" | "conformance"
 
-/** Options of {@link filters}. */
+/**
+ * Options of {@link filters}.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface FilterLawOptions {
 	/** Expressions per history for agreement and conformance (default 4). */
 	readonly expressions?: number
@@ -692,7 +753,12 @@ export interface FilterLawOptions {
 	readonly seed?: number
 }
 
-/** What {@link filters} covered on one history. */
+/**
+ * What {@link filters} covered on one history.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface FilterCoverage {
 	/** Expressions whose answers were compared. */
 	readonly expressions: number
@@ -732,6 +798,9 @@ const identities = (
  *   filter compiler agrees with the reference.
  * - `"conformance"`: the same three answers equal the memory store's, given
  *   the same history.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const filters = <R>(
 	registry: Registry.Any,
@@ -815,7 +884,12 @@ export const filters = <R>(
 // Convergence
 // ============================================================================
 
-/** Options of {@link convergence}. */
+/**
+ * Options of {@link convergence}.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface ConvergenceOptions {
 	/** Seed of the halves and of each replica's order (default 0). */
 	readonly seed?: number
@@ -829,6 +903,9 @@ export interface ConvergenceOptions {
  * receiving the other half with `insertReplicatedEvent`, as a peer sends it.
  * Both replicas then hold the same events, and those are the plan's, with
  * the plan's ids and ancestor closures.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const convergence = <R>(
 	registry: Registry.Any,
@@ -900,7 +977,12 @@ export const convergence = <R>(
 // Positions
 // ============================================================================
 
-/** Options of {@link positions}. */
+/**
+ * Options of {@link positions}.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface PositionsOptions {
 	/** Seed of the arrival order and of the live cut (default 0). */
 	readonly seed?: number
@@ -908,7 +990,12 @@ export interface PositionsOptions {
 	readonly timeout?: Duration.Input
 }
 
-/** What {@link positions} covered for one plan. */
+/**
+ * What {@link positions} covered for one plan.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface PositionCoverage {
 	/** Subscriptions resumed (from a delivered position, an append's position or the beginning). */
 	readonly resumes: number
@@ -947,6 +1034,9 @@ interface Resume {
  *
  * Two cuts per plan: after every event (backlog only) and one drawn from
  * `seed` (backlog and tail). Returns what it covered.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const positions = <R>(
 	registry: Registry.Any,
@@ -1085,7 +1175,12 @@ const lastNew = (ids: ReadonlyArray<string>): number => {
 // Evolution
 // ============================================================================
 
-/** What {@link evolution} covered for one plan. */
+/**
+ * What {@link evolution} covered for one plan.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface EvolutionCoverage {
 	/** Events read under the later revision. */
 	readonly events: number
@@ -1134,6 +1229,9 @@ const backlinkIds = (value: unknown): ReadonlyArray<string> =>
  * so the narrowed registry is one a build could have) are all held, as
  * written, those of the unknown tag encoded; and a read of the tags it knows
  * decodes every other event. Returns what it covered.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const evolution = <R>(
 	before: Registry.Any,
@@ -1286,13 +1384,21 @@ export const evolution = <R>(
 /**
  * A store under {@link pruning}: like {@link StoreLayer}, built with the
  * retention options the law gives it, and `Prunable`.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type PruningStoreLayer<R = never> = (
 	registry: Registry.Any,
 	options: RetentionOptions
 ) => Layer.Layer<EventStore | Prunable | SyncInbox, unknown, R>
 
-/** Options of {@link pruning}. */
+/**
+ * Options of {@link pruning}.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface PruningOptions {
 	/** The store's negating tags (`RetentionOptions.negatingTags`), given to `layer`. */
 	readonly negatingTags: ReadonlyArray<string>
@@ -1307,7 +1413,12 @@ export interface PruningOptions {
 	readonly seed?: number
 }
 
-/** What {@link pruning} covered on one history. */
+/**
+ * What {@link pruning} covered on one history.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface PruningCoverage {
 	/** Deletions tried. */
 	readonly attempts: number
@@ -1325,6 +1436,9 @@ export interface PruningCoverage {
  * their held descendants. For every deletion the store accepts, the check
  * allows after it nothing it refused before it. A refused deletion changes
  * nothing, so the law needs nothing of it.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const pruning = <R>(
 	registry: Registry.Any,
@@ -1412,7 +1526,12 @@ export const pruning = <R>(
 // Report
 // ============================================================================
 
-/** What the laws covered over many histories (B-17). */
+/**
+ * What the laws covered over many histories (B-17).
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Tally {
 	histories: number
 	events: number
@@ -1445,6 +1564,10 @@ export interface Tally {
 	negatesHeld: number
 }
 
+/**
+ * @since 0.1.0
+ * @experimental
+ */
 export const emptyTally = (): Tally => ({
 	histories: 0,
 	events: 0,
@@ -1468,7 +1591,12 @@ export const emptyTally = (): Tally => ({
 	negatesHeld: 0,
 })
 
-/** Adds one history's run to `tally`. */
+/**
+ * Adds one history's run to `tally`.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const record = (
 	tally: Tally,
 	plan: History.HistoryPlan,
@@ -1517,7 +1645,12 @@ export const record = (
 	}
 }
 
-/** One line per law that ran. */
+/**
+ * One line per law that ran.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const describeTally = (name: string, tally: Tally, options: Orders.ChooseOptions = {}): string => {
 	const lines = [`${name}: ${tally.histories} histories, ${tally.events} events`]
 	if (tally.exhaustive + tally.sampled > 0) {

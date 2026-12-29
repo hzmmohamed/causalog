@@ -12,6 +12,10 @@ import type { Registry } from "causalog"
 /** The environment variable that makes {@link expectDomainMap} write the baseline instead of checking it. */
 export const UPDATE_DOMAIN_BASELINE_ENV = "GES_UPDATE_DOMAIN_BASELINE"
 
+/**
+ * @since 0.1.0
+ * @public
+ */
 export interface ExpectDomainMapOptions extends DomainMap.DomainMapOptions {
 	/** The baseline file. A missing file is an empty baseline. */
 	readonly baselinePath: string
@@ -27,6 +31,9 @@ export interface ExpectDomainMapOptions extends DomainMap.DomainMapOptions {
  * `node:fs`, imported when it runs).
  *
  *     await expectDomainMap(registry, { baselinePath: "src/domains.baseline" })
+ *
+ * @since 0.1.0
+ * @public
  */
 export const expectDomainMap = async (
 	registry: Registry.Any,

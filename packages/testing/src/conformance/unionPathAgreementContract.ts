@@ -170,6 +170,10 @@ const evidence = (subject: Direction, elsewhere: EventId<"Elsewhere">) =>
 		backlinks: { subject, elsewhere },
 	})
 
+/**
+ * @since 0.1.0
+ * @experimental
+ */
 export const describeUnionPathAgreementContract = (subject: ConformanceStore) =>
 	describe(`${subject.name}: path agreements over unions`, () => {
 		const run = <A, E>(self: Effect.Effect<A, E, EventStore | EventStoreReader | Capability>) =>

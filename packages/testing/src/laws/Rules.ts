@@ -47,6 +47,9 @@
  * re-checks them on merged replicas. Out of scope here: the model report.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @experimental
  */
 import { EventStore } from "causalog"
 import { makeLineageEventFilter } from "causalog/store"
@@ -66,11 +69,20 @@ import * as Orders from "./Orders.js"
 // Options and results
 // ============================================================================
 
-/** What the checker reads of a model: its registry, its commands and its rules (a `Model.Model` is one). */
+/**
+ * What the checker reads of a model: its registry, its commands and its rules (a `Model.Model` is one).
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface RuleModel extends Explore.ModelCommands {
 	readonly rules: ReadonlyArray<AnyRule>
 }
 
+/**
+ * @since 0.1.0
+ * @experimental
+ */
 export interface CheckOptions extends Explore.ExploreOptions {
 	/**
 	 * The histories to check: an exploration already made (by `Explore.run` or
@@ -111,6 +123,9 @@ export interface CheckOptions extends Explore.ExploreOptions {
  * queries' templates, or from a probe that reached `captureContext`. When it
  * is false its pins are unknown, not absent, and {@link check}
  * does not fail on it.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface Unpinned {
 	readonly command: string
@@ -120,7 +135,12 @@ export interface Unpinned {
 	readonly probed: boolean
 }
 
-/** The lint fired (see {@link CheckOptions.lint}); no history was generated. */
+/**
+ * The lint fired (see {@link CheckOptions.lint}); no history was generated.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export class FilterUnpinned extends Data.TaggedError("FilterUnpinned")<{
 	readonly findings: ReadonlyArray<Unpinned>
 }> {
@@ -129,14 +149,24 @@ export class FilterUnpinned extends Data.TaggedError("FilterUnpinned")<{
 	}
 }
 
-/** One lint finding as a line of text. */
+/**
+ * One lint finding as a line of text.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const describeUnpinned = (finding: Unpinned): string =>
 	`${finding.command} can break ${finding.rule}: it emits ${finding.emits.join(", ")}, which the rule reads, and ` +
 	(finding.probed
 		? `pins no filter over the rule's sources (${finding.sources.join(", ")})`
 		: `no probe reached its captureContext, so its pins are unknown (a \`footprintSetup\` with events its inputs can name lets it be probed)`)
 
-/** Where an always or stable rule fails in one history: the instance and its answers. */
+/**
+ * Where an always or stable rule fails in one history: the instance and its answers.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type Failure =
 	| {
 			readonly _tag: "Always"
@@ -152,10 +182,20 @@ export type Failure =
 			readonly after: { readonly sources: ReadonlyArray<string>; readonly answer: unknown }
 	  }
 
-/** Where an always or stable rule fails, in a shortest history. */
+/**
+ * Where an always or stable rule fails, in a shortest history.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type Counterexample = Failure & { readonly history: ReadonlyArray<Explore.Step> }
 
-/** How one rule fared. */
+/**
+ * How one rule fared.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type Verdict =
 	/** An always or stable rule with no counterexample in the histories checked. */
 	| { readonly _tag: "Holds" }
@@ -172,6 +212,10 @@ export type Verdict =
 	/** A sometimes rule no history reached, after a truncated exploration or a walk. */
 	| { readonly _tag: "NotReached" }
 
+/**
+ * @since 0.1.0
+ * @experimental
+ */
 export interface RuleResult {
 	readonly rule: string
 	readonly kind: Kind
@@ -182,6 +226,10 @@ export interface RuleResult {
 	readonly distinct: number
 }
 
+/**
+ * @since 0.1.0
+ * @experimental
+ */
 export interface RulesReport {
 	/** One per rule, in the model's order. */
 	readonly results: ReadonlyArray<RuleResult>
@@ -196,7 +244,12 @@ export interface RulesReport {
 	readonly text: string
 }
 
-/** A rule broken, or a sometimes rule not reached: the report names the shortest history. */
+/**
+ * A rule broken, or a sometimes rule not reached: the report names the shortest history.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export class RuleBroken extends Data.TaggedError("RuleBroken")<{
 	readonly rule: string
 	readonly kind: Kind
@@ -255,6 +308,9 @@ const lintOf = (model: RuleModel, footprints: Footprints): ReadonlyArray<Unpinne
  * all) and its always and stable rules, from their footprints alone: no
  * history is generated. Commands are probed over `options.footprintSetup`'s
  * store (by default `options.setup`'s).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const lint = (model: RuleModel, options: CheckOptions = {}): Effect.Effect<ReadonlyArray<Unpinned>> =>
 	Effect.map(footprintsOf(model, options), (footprints) => lintOf(model, footprints))
@@ -454,6 +510,9 @@ const checkView = (tracker: Tracker, view: HistoryView, downSets: ReadonlyArray<
  * after replicas converge): per rule, in order, its first failure, or
  * `undefined` when it holds there. A sometimes rule is `undefined`.
  * `downSets` caps the down-sets enumerated for a stable rule (default 10 000).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const failuresHere = (
 	rules: ReadonlyArray<AnyRule>,
@@ -473,7 +532,12 @@ export const failuresHere = (
 		)
 	})
 
-/** A rule's query answer at `params` on the store in context (its sources folded in `(occurredAt, id)` order). */
+/**
+ * A rule's query answer at `params` on the store in context (its sources folded in `(occurredAt, id)` order).
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const answerHere = (rule: AnyRule, params: unknown): Effect.Effect<unknown, never, EventStore> =>
 	Effect.gen(function* () {
 		const store = yield* EventStore
@@ -486,6 +550,9 @@ export const answerHere = (rule: AnyRule, params: unknown): Effect.Effect<unknow
  * Checks every rule of `model` over the explored histories and reports each
  * one's verdict, with the lint's findings and the commands skipped; never
  * fails (see {@link check}).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const evaluate = (model: RuleModel, options: CheckOptions = {}): Effect.Effect<RulesReport> =>
 	Effect.flatMap(footprintsOf(model, options), (footprints) => evaluateWith(model, options, footprints))
@@ -553,6 +620,9 @@ const evaluateWith = (model: RuleModel, options: CheckOptions, footprints: Footp
  * generated when the lint fires on a probed command (unless `lint: "warn"`),
  * and with {@link RuleBroken} (the first rule, in the model's order, that is
  * broken or not reached) when any rule fails.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const check = (
 	model: RuleModel,
@@ -585,6 +655,9 @@ const showHistory = (history: ReadonlyArray<Explore.Step>): string =>
  * passed, `✗` failed) and, for a failure or a reached sometimes rule, the
  * shortest history (an event-id input as `#n`, as `Explore.report` prints
  * it), the parameters and the answers.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const describe = (report: Omit<RulesReport, "text">): string => {
 	const { exploration } = report

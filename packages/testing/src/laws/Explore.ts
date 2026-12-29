@@ -41,6 +41,9 @@
  * the sequences explored here, each read back with {@link replay}.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @experimental
  */
 import { EventStore, Model } from "causalog"
 import type { Requirement } from "causalog"
@@ -62,7 +65,12 @@ import type { Duration } from "effect"
 // Plans and outcomes
 // ============================================================================
 
-/** One command to run, interpreted at run time against the store. */
+/**
+ * One command to run, interpreted at run time against the store.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface CommandPlan {
 	readonly command: string
 	/** Index into the command's base inputs (the `values` combinations times the seeds). */
@@ -73,7 +81,12 @@ export interface CommandPlan {
 	readonly lag: number
 }
 
-/** One requirement that refused a command: which, the name it refused with, and why. */
+/**
+ * One requirement that refused a command: which, the name it refused with, and why.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface RequirementViolation {
 	readonly requirementName: string
 	/** The refusal's tag: the name its requirement gave `refuse`. */
@@ -83,7 +96,12 @@ export interface RequirementViolation {
 	readonly subjectId?: string | undefined
 }
 
-/** What one command did. */
+/**
+ * What one command did.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type Outcome =
 	| {
 			readonly _tag: "Accepted"
@@ -101,7 +119,12 @@ export type Outcome =
 			readonly actualSequence: number
 	  }
 
-/** One command of an explored sequence. */
+/**
+ * One command of an explored sequence.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Step {
 	readonly plan: CommandPlan
 	/** The encoded input the command ran with. */
@@ -113,7 +136,12 @@ export interface Step {
 	readonly outcome: Outcome
 }
 
-/** The result of {@link run}. */
+/**
+ * The result of {@link run}.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Exploration {
 	/** Every sequence explored, each once, in the order the search reached them. */
 	readonly sequences: ReadonlyArray<ReadonlyArray<Step>>
@@ -131,7 +159,12 @@ export interface Exploration {
 	readonly outcomes: ReadonlyArray<CommandOutcomes>
 }
 
-/** One row of the outcomes table: an event or a refusal, and the shortest sequence reaching it. */
+/**
+ * One row of the outcomes table: an event or a refusal, and the shortest sequence reaching it.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Reached {
 	/** The event tag or the refusal's tag. */
 	readonly name: string
@@ -139,7 +172,12 @@ export interface Reached {
 	readonly shortest: ReadonlyArray<Step> | undefined
 }
 
-/** One command's part of the outcomes table. */
+/**
+ * One command's part of the outcomes table.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface CommandOutcomes {
 	readonly command: string
 	/** Each tag the command declares in `emits`. */
@@ -154,7 +192,12 @@ export interface CommandOutcomes {
 // Options
 // ============================================================================
 
-/** How one command's inputs are formed. */
+/**
+ * How one command's inputs are formed.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface CommandInputs {
 	/**
 	 * Fields that hold an event id, with the tag the id is drawn from. Fields
@@ -167,6 +210,10 @@ export interface CommandInputs {
 	readonly seeds?: number
 }
 
+/**
+ * @since 0.1.0
+ * @experimental
+ */
 export interface ExploreOptions {
 	/** The most commands in a sequence (default 3). */
 	readonly depth?: number
@@ -182,7 +229,12 @@ export interface ExploreOptions {
 	readonly setup?: Effect.Effect<unknown, unknown, EventStore>
 }
 
-/** Options of {@link walk}: those of {@link run} but the budget, and the seed. */
+/**
+ * Options of {@link walk}: those of {@link run} but the budget, and the seed.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface WalkOptions extends Omit<ExploreOptions, "budget"> {
 	/** The seed every draw comes from. */
 	readonly seed: number
@@ -192,13 +244,23 @@ export interface WalkOptions extends Omit<ExploreOptions, "budget"> {
 	readonly depth?: number
 }
 
-/** What the explorer reads of a model: its event registry and its commands by name (a `Model.Model` is one). */
+/**
+ * What the explorer reads of a model: its event registry and its commands by name (a `Model.Model` is one).
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface ModelCommands {
 	readonly events: Registry.Any
 	readonly commands: Readonly<Record<string, AnyCommandDefinition>>
 }
 
-/** Logical time 0 (2026-01-01T00:00:00Z); one tick is one second. */
+/**
+ * Logical time 0 (2026-01-01T00:00:00Z); one tick is one second.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const EPOCH = Date.UTC(2026, 0, 1)
 
 // ============================================================================
@@ -209,6 +271,9 @@ export const EPOCH = Date.UTC(2026, 0, 1)
  * The position a command with `lag` decides against: the store's position
  * `lag` commands back. A position is a sequence number here;
  * this is the one line that changes if it stops being one.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const snapshotAt = (positions: ReadonlyArray<number>, lag: number): number =>
 	positions[positions.length - 1 - lag]!
@@ -265,7 +330,12 @@ const snapshotStore = (
 		}))
 	)
 
-/** A clock that stands still at logical time `time` (shared with `Replicas.ts`). */
+/**
+ * A clock that stands still at logical time `time` (shared with `Replicas.ts`).
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const fixedClock = (time: number) => {
 	const millis = EPOCH + time * 1000
 	const nanos = BigInt(millis) * 1_000_000n
@@ -284,7 +354,12 @@ export const fixedClock = (time: number) => {
 // Inputs
 // ============================================================================
 
-/** A command with its inputs formed (shared with `Replicas.ts`). */
+/**
+ * A command with its inputs formed (shared with `Replicas.ts`).
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface CommandModel {
 	readonly command: AnyCommandDefinition
 	/** Event-id field → tag. */
@@ -301,7 +376,12 @@ const fieldsOf = (command: AnyCommandDefinition): Readonly<Record<string, Schema
 const CANONICAL_REDRAWS = 16
 const REDRAW_STRIDE = 1_000_003
 
-/** A command's inputs: its event-id fields and its base inputs (shared with `Replicas.ts`). */
+/**
+ * A command's inputs: its event-id fields and its base inputs (shared with `Replicas.ts`).
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const modelOf = (command: AnyCommandDefinition, inputs: CommandInputs = {}) =>
 	Effect.gen(function* () {
 		const fields = fieldsOf(command)
@@ -405,6 +485,9 @@ interface Effects {
 /**
  * Runs one command on the store in context, its context captured at
  * `snapshot` and its clock standing at `time` (shared with `Replicas.ts`).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const runDecision = (
 	decision: Pick<Decision, "input" | "snapshot"> & { readonly model: Pick<CommandModel, "command"> },
@@ -603,6 +686,9 @@ const searchSpace = (model: ModelCommands, options: ExploreOptions) =>
 /**
  * Explores every sequence of up to `depth` commands of `registry` on a fresh
  * memory store per sequence (see the module comment).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const run = (model: ModelCommands, options: ExploreOptions = {}): Effect.Effect<Exploration> =>
 	Effect.gen(function* () {
@@ -690,6 +776,9 @@ export const run = (model: ModelCommands, options: ExploreOptions = {}): Effect.
  * and logical time, as the search ran it (ids and sequence numbers come out
  * the same). Then runs `then` on that store. The rules checker reads
  * each history this way.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const replay = <A, E>(
 	model: ModelCommands,
@@ -735,6 +824,9 @@ const generator = (seed: number) => {
  * seed. Each prefix of a walk is a sequence of the result, once; `truncated`
  * is false, and the outcomes table says what the walks reached, not what is
  * reachable.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const walk = (
 	model: ModelCommands,
@@ -833,7 +925,12 @@ const outcomesOf = (
 		conflict: shortest(sequences, command.name, (outcome) => outcome._tag === "Conflict"),
 	}))
 
-/** One step as the report prints it: the command, its input with event ids as `#pick`, and its lag. */
+/**
+ * One step as the report prints it: the command, its input with event ids as `#pick`, and its lag.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const formatStep = (step: Step): string => {
 	const input =
 		typeof step.input === "object" && step.input !== null
@@ -851,6 +948,9 @@ export const formatStep = (step: Step): string => {
  * order), and a conflict when one was reached. A row no sequence reached says
  * `unreachable` after an exhaustive search, `not reached` after a truncated
  * one or a walk.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const report = (exploration: Exploration): string => {
 	const complete = !exploration.truncated && exploration.seed === undefined

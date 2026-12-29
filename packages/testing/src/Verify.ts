@@ -54,6 +54,9 @@
  * named must hold under merge, or the run fails.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @public
  */
 import { Data, Effect, Option, Schema } from "effect"
 import { Actor } from "causalog"
@@ -80,7 +83,12 @@ import type * as Orders from "./laws/Orders.js"
 // Budgets
 // ============================================================================
 
-/** The exhaustive search of {@link rules}. */
+/**
+ * The exhaustive search of {@link rules}.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface SearchBudget {
 	/** The longest sequence of commands from the setup. */
 	readonly depth: number
@@ -94,7 +102,12 @@ export interface SearchBudget {
 	readonly probes: number
 }
 
-/** The replicas of {@link underMerge}. */
+/**
+ * The replicas of {@link underMerge}.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface ReplicasBudget {
 	/** Replicas in a sampled schedule. */
 	readonly count: number
@@ -108,14 +121,24 @@ export interface ReplicasBudget {
 	readonly steps: number
 }
 
-/** The seeded walks of {@link rules}, beyond the exhaustive depth. */
+/**
+ * The seeded walks of {@link rules}, beyond the exhaustive depth.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface WalksBudget {
 	readonly count: number
 	/** The longest walk, in commands. */
 	readonly length: number
 }
 
-/** The generated histories and arrival orders of {@link orderIndependent}. */
+/**
+ * The generated histories and arrival orders of {@link orderIndependent}.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface OrdersBudget {
 	readonly histories: number
 	readonly maxEvents: number
@@ -125,13 +148,23 @@ export interface OrdersBudget {
 	readonly samples: number
 }
 
-/** The generated histories of {@link stores}. */
+/**
+ * The generated histories of {@link stores}.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface StoreLawsBudget {
 	readonly histories: number
 	readonly maxEvents: number
 }
 
-/** How far every check searches: a name for the replay line, and one group per check. */
+/**
+ * How far every check searches: a name for the replay line, and one group per check.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface Budget {
 	readonly name: string
 	readonly search: SearchBudget
@@ -141,11 +174,18 @@ export interface Budget {
 	readonly storeLaws: StoreLawsBudget
 }
 
+/**
+ * @since 0.1.0
+ * @public
+ */
 export type BudgetName = "small" | "default" | "thorough"
 
 /**
  * The named budgets. `small` is for a test run on every change (seconds); `default` is what a check runs
  * without one; `thorough` is at least `default` in every number, for a nightly run.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const budget: { readonly [K in BudgetName]: Budget & { readonly name: K } } = {
 	small: {
@@ -182,16 +222,29 @@ export const budget: { readonly [K in BudgetName]: Budget & { readonly name: K }
  * A store the store laws run on: a store package's `layerTest` (`Memory.layerTest`, `Sqlite.layerTest`,
  * `Kv.layerTest`, `Postgres.layerTest(options)`), a function from a registry to a layer that builds an empty
  * store every time it is built. Its `storeName`, if it has one, names it in the report.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type StoreLayer<R = never> = StoreLaws.StoreLayer<R> & { readonly storeName?: string }
 
-/** A store with a name of your choosing for the report. */
+/**
+ * A store with a name of your choosing for the report.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface Store<R = never> {
 	readonly name: string
 	readonly layer: StoreLaws.StoreLayer<R>
 }
 
-/** How one query's order-independence is checked. */
+/**
+ * How one query's order-independence is checked.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface QueryOptions {
 	/** The parameter values to check each generated history at. */
 	readonly params?: (history: OrderIndependence.GeneratedHistory) => ReadonlyArray<unknown>
@@ -206,6 +259,9 @@ export interface QueryOptions {
 /**
  * The options every check takes (each reads what it needs); {@link model} takes them all. `R` is what the
  * `stores` need from outside (`PgClient` for `Postgres.layerTest`), which {@link model} then needs too.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface ModelOptions<R = never> {
 	/** Runs on the empty store before every sequence, on every replica (seed events, say), as {@link actor}. */
@@ -259,7 +315,12 @@ export interface ModelOptions<R = never> {
 	}
 }
 
-/** The options of {@link stores}: the budget and seed, and the store-law histories overridden at the top level. */
+/**
+ * The options of {@link stores}: the budget and seed, and the store-law histories overridden at the top level.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface StoresOptions extends Partial<StoreLawsBudget> {
 	readonly budget?: Budget | BudgetName
 	readonly seed?: number
@@ -269,7 +330,12 @@ export interface StoresOptions extends Partial<StoreLawsBudget> {
 // Results
 // ============================================================================
 
-/** A broken rule's counterexample, shrunk, as a story and as a DAG. */
+/**
+ * A broken rule's counterexample, shrunk, as a story and as a DAG.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface Counterexample {
 	readonly section: "Checked" | "Sampled"
 	readonly rule: string
@@ -283,7 +349,12 @@ export interface Counterexample {
 	readonly mermaid: string
 }
 
-/** What every check returns: the report as data, text and summary, and its broken rules' counterexamples. */
+/**
+ * What every check returns: the report as data, text and summary, and its broken rules' counterexamples.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface CheckReport {
 	readonly report: Report.Report
 	readonly text: string
@@ -292,28 +363,53 @@ export interface CheckReport {
 	readonly counterexamples: ReadonlyArray<Counterexample>
 }
 
-/** What {@link rules} returns: the report, and the rules' results over the search and over the walks. */
+/**
+ * What {@link rules} returns: the report, and the rules' results over the search and over the walks.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface RulesReport extends CheckReport {
 	readonly rules: Rules.RulesReport
 	readonly walks: Rules.RulesReport
 }
 
-/** What {@link underMerge} returns: the report, the replicas' report and the rule lock's check. */
+/**
+ * What {@link underMerge} returns: the report, the replicas' report and the rule lock's check.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface UnderMergeReport extends CheckReport {
 	readonly merge: Replicas.MergeReport | undefined
 	/** The rule lock's check (with `lock`): the lock now, the lock checked against and its hash, the gate's input. */
 	readonly lock: Lock.Outcome | undefined
 }
 
-/** What {@link orderIndependent} returns: the report, and each query checked over generated histories. */
+/**
+ * What {@link orderIndependent} returns: the report, and each query checked over generated histories.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface OrderIndependentReport extends CheckReport {
 	readonly queries: ReadonlyArray<OrderIndependence.QueryLawReport>
 }
 
-/** What {@link model} returns: the report, and what each check returned. */
+/**
+ * What {@link model} returns: the report, and what each check returned.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface ModelReport extends RulesReport, UnderMergeReport, OrderIndependentReport {}
 
-/** A check found a line that fails: the report says which. */
+/**
+ * A check found a line that fails: the report says which.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export class ModelUnverified<R extends CheckReport = CheckReport> extends Data.TaggedError("ModelUnverified")<{
 	readonly model: string
 	readonly report: R
@@ -323,7 +419,12 @@ export class ModelUnverified<R extends CheckReport = CheckReport> extends Data.T
 	}
 }
 
-/** The summary as JSON-ready data, encoded by its schema. */
+/**
+ * The summary as JSON-ready data, encoded by its schema.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const encodeSummary = Schema.encodeSync(Report.Summary)
 
 // ============================================================================
@@ -955,6 +1056,9 @@ const defaultStores: ReadonlyArray<StoreLayer> = [Memory.layerTest]
 /**
  * The rules on one store, then the seeded walks: *Checked* (always and stable rules, the unpinned-filter
  * lint), *Reached* (sometimes rules, each command's declared outcomes), *Sampled* (the walks).
+ *
+ * @since 0.1.0
+ * @public
  */
 export const rules = (model: Model.Model, options: ModelOptions<unknown> = {}): Effect.Effect<RulesReport, ModelUnverified<RulesReport>> =>
 	asActor(options, (setups) =>
@@ -965,7 +1069,12 @@ export const rules = (model: Model.Model, options: ModelOptions<unknown> = {}): 
 		})
 	).pipe(Effect.withSpan("Verify.rules", { attributes: { "model.name": model.name } }))
 
-/** Each always and stable rule after replicas merge (*Under merge*), and the rule lock (with `lock`). */
+/**
+ * Each always and stable rule after replicas merge (*Under merge*), and the rule lock (with `lock`).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const underMerge = (
 	model: Model.Model,
 	options: ModelOptions<unknown> = {}
@@ -981,6 +1090,9 @@ export const underMerge = (
 /**
  * The order-independence of every query of the model and every rule's query: *By construction* for an
  * `exists`, `count` or `list` fold, *Checked* over generated histories for any other.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const orderIndependent = (
 	model: Model.Model,
@@ -996,6 +1108,9 @@ export const orderIndependent = (
  * The store laws on each of `stores` (a store package's `layerTest`, or `{ name, layer }`), over generated
  * histories of the model's registry: one *Checked* line per store. `options` takes the budget and seed, and
  * the store-law histories at its top level (`{ histories: 4, maxEvents: 6 }`).
+ *
+ * @since 0.1.0
+ * @public
  */
 export const stores = <R = never>(
 	model: Model.Model,
@@ -1017,6 +1132,9 @@ export const stores = <R = never>(
  * Verifies `model`: the sum of {@link rules}, {@link orderIndependent}, {@link stores} (on `options.stores`,
  * the memory store by default) and {@link underMerge}, in one report. Succeeds with the report when every
  * line passes; fails with {@link ModelUnverified}, carrying the same report, otherwise.
+ *
+ * @since 0.1.0
+ * @public
  */
 export function model<R = never>(
 	model: Model.Model,

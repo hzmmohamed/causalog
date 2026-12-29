@@ -184,7 +184,7 @@ describe("examples and tags on @causalog/testing (#621)", () => {
 		180_000
 	)
 
-	it.fails(
+	it(
 		"#621: every name of @causalog/testing says since when and how settled it is",
 		() => {
 			const all = members()

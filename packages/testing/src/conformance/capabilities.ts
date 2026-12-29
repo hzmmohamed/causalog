@@ -13,9 +13,18 @@
 import type { Prunable, Sequenced } from "causalog/store"
 import type { SyncInbox, SyncQueue, SyncStatus } from "../internal/coreSource.js"
 
-/** The capability and sync-port services a store layer may provide. */
+/**
+ * The capability and sync-port services a store layer may provide.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type Capability = Sequenced | Prunable | SyncQueue | SyncInbox | SyncStatus
 
+/**
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Capabilities {
 	/** {@link Sequenced}: sequence numbers and the head. */
 	readonly sequenced: boolean
@@ -29,7 +38,12 @@ export interface Capabilities {
 	readonly syncStatus: boolean
 }
 
-/** The capabilities of a store whose layer provides `Caps`: every flag is fixed by the type. */
+/**
+ * The capabilities of a store whose layer provides `Caps`: every flag is fixed by the type.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type CapabilitiesOf<Caps> = Capabilities & {
 	readonly sequenced: [Sequenced] extends [Caps] ? true : false
 	readonly prunable: [Prunable] extends [Caps] ? true : false
@@ -41,6 +55,9 @@ export type CapabilitiesOf<Caps> = Capabilities & {
 /**
  * Every capability and sync port: the flags of a store whose layer provides all of {@link Capability}
  * (in 0.1, memory, SQLite, and Postgres through `Postgres.layerQueue`).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const everyCapability: CapabilitiesOf<Capability> = {
 	sequenced: true,
@@ -50,7 +67,12 @@ export const everyCapability: CapabilitiesOf<Capability> = {
 	syncStatus: true,
 }
 
-/** No capability and no sync port: the flags of a store whose layer provides only the core contract. */
+/**
+ * No capability and no sync port: the flags of a store whose layer provides only the core contract.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const noCapability: CapabilitiesOf<never> = {
 	sequenced: false,
 	prunable: false,
