@@ -27,6 +27,9 @@
  * Imported as a namespace: `Deployment.manifest(model, { store })`.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @public
  */
 import { DateTime, Option, Schema, SchemaRepresentation } from "effect"
 
@@ -63,7 +66,12 @@ export {
 // The manifest
 // ============================================================================
 
-/** The store a model is deployed to: its tables' structure, as `Postgres.describe` reports it. */
+/**
+ * The store a model is deployed to: its tables' structure, as `Postgres.describe` reports it.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const StoreManifest = Schema.Struct({
 	/** The events table; every other object's name derives from it. */
 	table: Schema.String,
@@ -76,7 +84,12 @@ export const StoreManifest = Schema.Struct({
 })
 export type StoreManifest = typeof StoreManifest.Type
 
-/** One query the model exposes and the fingerprint of its definition. */
+/**
+ * One query the model exposes and the fingerprint of its definition.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const QueryManifest = Schema.Struct({
 	name: Schema.String,
 	/** A hash of the query's name, parameters schema and sources shape ({@link queryFingerprint}). */
@@ -100,7 +113,12 @@ const TagDescription = Schema.Struct({
 	authoring: Schema.optionalKey(Schema.Literal("device")),
 })
 
-/** The manifest's registry: its fingerprint, and its description, which the next deploy's registry must read. */
+/**
+ * The manifest's registry: its fingerprint, and its description, which the next deploy's registry must read.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const RegistryManifest = Schema.Struct({
 	/** `Registry.fingerprint` of the model's registry: independent of registration order. */
 	fingerprint: Schema.String,
@@ -117,6 +135,9 @@ void descriptionMatches
 /**
  * What a model needs deployed. `version` is the version of this shape; a
  * field added later bumps it.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const Manifest = Schema.Struct({
 	version: Schema.Literal(2),
@@ -129,7 +150,12 @@ export const Manifest = Schema.Struct({
 })
 export type Manifest = typeof Manifest.Type
 
-/** What `manifest` needs beside the model. */
+/**
+ * What `manifest` needs beside the model.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface ManifestOptions {
 	/**
 	 * The store's structure: `Postgres.describe(options)` from
@@ -164,6 +190,23 @@ const refuseSecretParams = (query: AnyQuery): void => {
 /**
  * The manifest of `model` deployed to `options.store`: pure data, no service.
  * Throws when a query's parameters hold a `Redacted` (or another value marked a secret).
+ *
+ * **Example** (Computing the manifest a deploy tool compares)
+ *
+ * ```ts
+ * import { Deployment } from "causalog"
+ * import { Library } from "./library.js"
+ *
+ * // The store's structure: `Postgres.describe(options)` gives it; any value with these fields will do.
+ * const store = { table: "events", ddlHash: "d41d8c", layout: 1, syncTable: false }
+ *
+ * const manifest = Deployment.manifest(Library, { store })
+ * console.log(manifest.queries.map((query) => query.name))
+ * // [ 'EverLoaned', 'LoanReturned', 'LoansOfBook', 'LoansOfMember' ]
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const manifest = (model: Model, options: ManifestOptions): Manifest => {
 	for (const query of model.queries) refuseSecretParams(query)
@@ -278,6 +321,21 @@ const paramsDescription = (query: AnyQuery): unknown => {
  * The value is `hashCanonical` of `{ fingerprint: 2, name, params, sources }`
  * (and `fold`, `revisions`, `materialize` when described), where `2` is the
  * version of this description (1 also described each leaf's advisory flag).
+ *
+ * **Example** (Finding a query's fingerprint in a manifest)
+ *
+ * ```ts
+ * import { Deployment } from "causalog"
+ * import { Library, LoansOfBook } from "./library.js"
+ *
+ * const store = { table: "events", ddlHash: "d41d8c", layout: 1, syncTable: false }
+ * const deployed = Deployment.manifest(Library, { store }).queries.find((query) => query.name === "LoansOfBook")
+ *
+ * console.log(deployed?.fingerprint === Deployment.queryFingerprint(LoansOfBook)) // true
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const queryFingerprint = (query: AnyQuery): string => {
 	const sources = Option.match(probeSources(query), {
@@ -319,7 +377,12 @@ const tagsOfExpr = (expr: FilterExpr<AnyRegistry>): ReadonlyArray<string> =>
 // Diff
 // ============================================================================
 
-/** One thing a deploy from manifest `previous` to manifest `next` would change. */
+/**
+ * One thing a deploy from manifest `previous` to manifest `next` would change.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type Change =
 	| { readonly _tag: "RegistryChanged"; readonly from: string; readonly to: string }
 	| {
@@ -339,6 +402,23 @@ const STORE_FIELDS = ["table", "ddlHash", "layout", "syncTable"] as const
  * the registry, then each store field, then the queries by name. Empty when
  * the two describe the same deployment. The model's name is a label and is
  * not compared.
+ *
+ * **Example** (Planning the deploy that adds two queries)
+ *
+ * ```ts
+ * import { Deployment, Model } from "causalog"
+ * import { commands, Library, library, LoanReturned, LoansOfBook } from "./library.js"
+ *
+ * const store = { table: "events", ddlHash: "d41d8c", layout: 1, syncTable: false }
+ * // What is deployed: the model before `LoansOfMember` and `EverLoaned` were written.
+ * const before = Model.make("Library", { events: library, commands, queries: [LoansOfBook, LoanReturned] })
+ *
+ * const changes = Deployment.diff(Deployment.manifest(before, { store }), Deployment.manifest(Library, { store }))
+ * console.log(changes.map((change) => change._tag)) // [ 'QueryAdded', 'QueryAdded' ]
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const diff = (previous: Manifest, next: Manifest): ReadonlyArray<Change> => {
 	const changes: Array<Change> = []

@@ -44,7 +44,12 @@ import type { Incompatibility, RegistryDescription } from "./Registry.js"
 // Findings
 // ============================================================================
 
-/** A locked rule deleted, weakened or downgraded: one of `Deployment.Lock.compare`'s failures. */
+/**
+ * A locked rule deleted, weakened or downgraded: one of `Deployment.Lock.compare`'s failures.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface RuleLockBroken {
 	readonly _tag: "RuleLockBroken"
 	readonly rule: string
@@ -54,7 +59,12 @@ export interface RuleLockBroken {
 	readonly message: string
 }
 
-/** The registry cannot read what the previous deploy's registry wrote. */
+/**
+ * The registry cannot read what the previous deploy's registry wrote.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface RegistryIncompatible {
 	readonly _tag: "RegistryIncompatible"
 	readonly incompatibility: Incompatibility
@@ -62,7 +72,12 @@ export interface RegistryIncompatible {
 	readonly message: string
 }
 
-/** A domain-lint finding the baseline does not accept. */
+/**
+ * A domain-lint finding the baseline does not accept.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface DomainLintUnaccepted {
 	readonly _tag: "DomainLintUnaccepted"
 	readonly finding: DomainFinding
@@ -74,6 +89,9 @@ export interface DomainLintUnaccepted {
  * A device seen within the window, on a published build, writes `tag` at
  * `revision`, and this registry reads `tag` only up to `reads` (`null`: it has
  * no such tag).
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface DevicesStranded {
 	readonly _tag: "DevicesStranded"
@@ -85,12 +103,34 @@ export interface DevicesStranded {
 	readonly message: string
 }
 
-/** What fails the gate: each finding says what it is in `message`, as `Registry.Finding` does. */
+/**
+ * What fails the gate: each finding says what it is in `message`, as `Registry.Finding` does.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type Finding = RuleLockBroken | RegistryIncompatible | DomainLintUnaccepted | DevicesStranded
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
 
-/** One line of prose for a finding: its `message`, from its other fields. */
+/**
+ * One line of prose for a finding: its `message`, from its other fields.
+ *
+ * **Example** (Describing a stranded device)
+ *
+ * ```ts
+ * import { Deployment } from "causalog"
+ *
+ * const line = Deployment.describeFinding({
+ *   _tag: "DevicesStranded", fingerprint: "bciq4f", tag: "BookLoaned", revision: 2, reads: 1
+ * })
+ * console.log(line)
+ * // registry skew: a recently seen device on bciq4f writes BookLoaned at revision 2; this registry reads up to 1
+ * ```
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const describeFinding = (finding: DistributiveOmit<Finding, "message">): string => {
 	switch (finding._tag) {
 		case "RuleLockBroken":
@@ -116,7 +156,12 @@ const withMessage = <F extends DistributiveOmit<Finding, "message">>(finding: F)
 // Errors
 // ============================================================================
 
-/** The rule lock file at `path` is absent or is not a lock file: the gate cannot check the rules. */
+/**
+ * The rule lock file at `path` is absent or is not a lock file: the gate cannot check the rules.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export class LockUnreadable extends Data.TaggedError("LockUnreadable")<{
 	readonly path: string
 	readonly reason: string
@@ -126,7 +171,12 @@ export class LockUnreadable extends Data.TaggedError("LockUnreadable")<{
 	}
 }
 
-/** The domain baseline file at `path` is absent or cannot be read: the gate cannot run the domain lint. */
+/**
+ * The domain baseline file at `path` is absent or cannot be read: the gate cannot run the domain lint.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export class BaselineUnreadable extends Data.TaggedError("BaselineUnreadable")<{
 	readonly path: string
 	readonly reason: string
@@ -136,7 +186,12 @@ export class BaselineUnreadable extends Data.TaggedError("BaselineUnreadable")<{
 	}
 }
 
-/** The gate refused a deploy of `model`: every finding, as {@link check} reported it. */
+/**
+ * The gate refused a deploy of `model`: every finding, as {@link check} reported it.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export class DeployRefused extends Data.TaggedError("DeployRefused")<{
 	readonly model: string
 	readonly findings: ReadonlyArray<Finding>
@@ -150,7 +205,12 @@ export class DeployRefused extends Data.TaggedError("DeployRefused")<{
 // The checks
 // ============================================================================
 
-/** A device's registry as the hub recorded it: what `Sync.recentRegistries` of `@causalog/sync/hub` lists. */
+/**
+ * A device's registry as the hub recorded it: what `Sync.recentRegistries` of `@causalog/sync/hub` lists.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface SeenDeviceRegistry {
 	readonly fingerprint: string
 	/** The payload revision it writes of each tag. */
@@ -160,7 +220,12 @@ export interface SeenDeviceRegistry {
 /** How long ago a device counts as recently seen by default. */
 const RECENTLY_SEEN: Duration.Input = "30 days"
 
-/** What {@link check} and {@link gate} take beside the model; each check runs only when its key is given. */
+/**
+ * What {@link check} and {@link gate} take beside the model; each check runs only when its key is given.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface CheckOptions<E = never, R = never> {
 	/** The model's rule lock file (`Deployment.Lock.render` of `Deployment.Lock.of`). */
 	readonly lock?: string
@@ -244,7 +309,27 @@ const skewFindings = <E, R>(model: Model, devices: NonNullable<CheckOptions<E, R
 		return skewOf(describeRegistry(model.events), recorded, devices.published)
 	})
 
-/** Each way the registry described by `next` (wanted) cannot read what `previous` (deployed) wrote (`Registry.incompatibilities`), as a finding. */
+/**
+ * Each way the registry described by `next` (wanted) cannot read what `previous` (deployed) wrote (`Registry.incompatibilities`), as a finding.
+ *
+ * **Example** (Finding what the new registry cannot read)
+ *
+ * ```ts
+ * import { Schema as S } from "effect"
+ * import { Deployment, Registry } from "causalog"
+ * import { library } from "./library.js"
+ *
+ * // The deploy before this one also stored `BookWithdrawn`, which this registry no longer has.
+ * const withdrawals = Registry.define({ Catalog: { BookWithdrawn: { payload: { isbn: S.String }, oneFactPer: ["isbn"] } } })
+ * const previous = { ...Registry.describe(library), ...Registry.describe(withdrawals) }
+ *
+ * const findings = Deployment.evolutionOf(previous, Registry.describe(library))
+ * console.log(findings.map((finding) => finding.incompatibility._tag)) // [ 'TagRemoved' ]
+ * ```
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const evolutionOf = (previous: RegistryDescription, next: RegistryDescription): ReadonlyArray<RegistryIncompatible> =>
 	incompatibilities(previous, next).map(
 		(incompatibility): RegistryIncompatible => withMessage({ _tag: "RegistryIncompatible", incompatibility })
@@ -256,6 +341,25 @@ export const evolutionOf = (previous: RegistryDescription, next: RegistryDescrip
  * when its option is given. Empty when the deploy may go ahead. Fails with
  * {@link LockUnreadable} or {@link BaselineUnreadable} when a file cannot be
  * read, and with what `devices.recorded` fails with.
+ *
+ * **Example** (Checking a deploy against the previous one)
+ *
+ * ```ts
+ * import { Effect, FileSystem, Schema as S } from "effect"
+ * import { Deployment, Registry } from "causalog"
+ * import { Library, library } from "./library.js"
+ *
+ * // The deploy before this one also stored `BookWithdrawn`, which this registry no longer has.
+ * const withdrawals = Registry.define({ Catalog: { BookWithdrawn: { payload: { isbn: S.String }, oneFactPer: ["isbn"] } } })
+ * const previous = { registry: { description: { ...Registry.describe(library), ...Registry.describe(withdrawals) } } }
+ *
+ * // The lock and the baseline are read through `FileSystem` (`NodeFileSystem.layer` on Node); this check reads no file.
+ * const findings = Deployment.check(Library, { previous }).pipe(Effect.provide(FileSystem.layerNoop({})))
+ * Effect.runPromise(findings).then((found) => console.log(found.map((finding) => finding._tag))) // [ 'RegistryIncompatible' ]
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const check = <E = never, R = never>(
 	model: Model,
@@ -272,6 +376,27 @@ export const check = <E = never, R = never>(
 /**
  * {@link check}, failing with {@link DeployRefused} when it finds anything: run
  * it before the schema is applied.
+ *
+ * **Example** (Refusing a deploy that would strand stored events)
+ *
+ * ```ts
+ * import { Effect, FileSystem, Schema as S } from "effect"
+ * import { Deployment, Registry } from "causalog"
+ * import { Library, library } from "./library.js"
+ *
+ * // The deploy before this one also stored `BookWithdrawn`, which this registry no longer has.
+ * const withdrawals = Registry.define({ Catalog: { BookWithdrawn: { payload: { isbn: S.String }, oneFactPer: ["isbn"] } } })
+ * const previous = { registry: { description: { ...Registry.describe(library), ...Registry.describe(withdrawals) } } }
+ *
+ * const deploy = Deployment.gate(Library, { previous }).pipe(
+ *   Effect.catchTag("DeployRefused", (refused) => Effect.succeed(refused.findings.length)),
+ *   Effect.provide(FileSystem.layerNoop({}))
+ * )
+ * Effect.runPromise(deploy).then(console.log) // 1
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const gate = <E = never, R = never>(
 	model: Model,

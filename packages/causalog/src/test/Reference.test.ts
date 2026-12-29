@@ -242,7 +242,7 @@ describe("the reference pages", () => {
 			const defineBlocks = tsBlocks(define)
 			expect(defineBlocks.filter((code) => code.includes("define") && code.includes("DomainsDefinition"))).not.toEqual([])
 			expect(plain(define)).toContain("A model's events, as one literal grouped by domain")
-			expect(defineBlocks.filter((code) => code.includes("Registry.define({") && code.includes("DepotOpened"))).not.toEqual(
+			expect(defineBlocks.filter((code) => code.includes("Registry.define({") && code.includes("BookAdded"))).not.toEqual(
 				[]
 			)
 

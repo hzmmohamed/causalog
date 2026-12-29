@@ -20,6 +20,9 @@
  * (`docs/architecture/threat-model.md` §5), and {@link secretFields} payload
  * fields that look like secrets but are not digests
  * (`docs/architecture/authentication.md` §3.2).
+ *
+ * @since 0.1.0
+ * @public
  */
 import { cyclesOf, type DomainLink, type DomainMap } from "./DomainMap.js"
 import { authoringOf } from "./EventRegistry.js"
@@ -27,7 +30,25 @@ import { holdsDigest, membersOf } from "./access/Secret.js"
 import type { AnyRegistry } from "./EventRegistry.js"
 import type { FoldSpec, ReducerSpec } from "./Reducer.js"
 
-/** The baseline line of a link. */
+/**
+ * The baseline line of a link.
+ *
+ * **Example** (Listing the library's cross-domain links)
+ *
+ * ```ts
+ * import { DomainLint, DomainMap } from "causalog"
+ * import { library } from "./library.js"
+ *
+ * console.log(DomainMap.domainMap(library).links.map(DomainLint.baselineLine))
+ * // [
+ * //   'Lending -> Catalog: BookLoaned.book -> BookAdded',
+ * //   'Lending -> Catalog: BookLoaned.member -> MemberRegistered'
+ * // ]
+ * ```
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const baselineLine = (link: DomainLink): string =>
 	`${link.fromDomain} -> ${link.toDomain}: ${link.tag}.${link.key} -> ${link.target}`
 
@@ -36,11 +57,43 @@ const HEADER = [
 	"# Regenerate with DomainLint.baselineOf(map); a new line here is a new coupling.",
 ]
 
-/** The baseline file for a map: a header and every cross-domain link, sorted. */
+/**
+ * The baseline file for a map: a header and every cross-domain link, sorted.
+ *
+ * **Example** (Writing the baseline file a review accepts)
+ *
+ * ```ts
+ * import { DomainLint, DomainMap } from "causalog"
+ * import { library } from "./library.js"
+ *
+ * console.log(DomainLint.baselineOf(DomainMap.domainMap(library)))
+ * // # Cross-domain backlinks accepted by review, one per line (causalog DomainLint).
+ * // # Regenerate with DomainLint.baselineOf(map); a new line here is a new coupling.
+ * // Lending -> Catalog: BookLoaned.book -> BookAdded
+ * // Lending -> Catalog: BookLoaned.member -> MemberRegistered
+ * ```
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const baselineOf = (map: DomainMap): string =>
 	[...HEADER, ...[...new Set(map.links.map(baselineLine))].sort()].join("\n") + "\n"
 
-/** The entries of a baseline file (its non-blank, non-comment lines, trimmed). */
+/**
+ * The entries of a baseline file (its non-blank, non-comment lines, trimmed).
+ *
+ * **Example** (Reading a baseline's entries)
+ *
+ * ```ts
+ * import { DomainLint } from "causalog"
+ *
+ * const baseline = ["# reviewed links", "", "  Lending -> Catalog: BookLoaned.book -> BookAdded  "].join("\n")
+ * console.log(DomainLint.parseBaseline(baseline)) // [ 'Lending -> Catalog: BookLoaned.book -> BookAdded' ]
+ * ```
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const parseBaseline = (baseline: string): ReadonlyArray<string> =>
 	baseline
 		.split("\n")
@@ -60,13 +113,21 @@ export const parseBaseline = (baseline: string): ReadonlyArray<string> =>
  *   point at `tag`.
  *
  * Rules hold whatever the baseline says.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type DomainRule =
 	| { readonly deny: readonly [from: string, to: string] }
 	| { readonly surface: Readonly<Record<string, ReadonlyArray<string>>> }
 	| { readonly everyEventLinks: { readonly domains: ReadonlyArray<string>; readonly tag: string } }
 
-/** A cross-domain link the baseline does not list. */
+/**
+ * A cross-domain link the baseline does not list.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface NewLink {
 	readonly _tag: "NewLink"
 	readonly link: DomainLink
@@ -75,14 +136,24 @@ export interface NewLink {
 	readonly message: string
 }
 
-/** A baseline line no link of the map matches any more: delete it. */
+/**
+ * A baseline line no link of the map matches any more: delete it.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface StaleBaselineEntry {
 	readonly _tag: "StaleBaselineEntry"
 	readonly line: string
 	readonly message: string
 }
 
-/** Domains in a cycle that the baselined links alone do not form. */
+/**
+ * Domains in a cycle that the baselined links alone do not form.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface NewCycle {
 	readonly _tag: "NewCycle"
 	readonly domains: ReadonlyArray<string>
@@ -91,7 +162,12 @@ export interface NewCycle {
 	readonly message: string
 }
 
-/** A link a `deny` or `surface` rule forbids. */
+/**
+ * A link a `deny` or `surface` rule forbids.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface RuleBroken {
 	readonly _tag: "RuleBroken"
 	readonly rule: DomainRule
@@ -100,7 +176,12 @@ export interface RuleBroken {
 	readonly message: string
 }
 
-/** A tag an `everyEventLinks` rule covers that has no backlink to the rule's tag. */
+/**
+ * A tag an `everyEventLinks` rule covers that has no backlink to the rule's tag.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface MissingLink {
 	readonly _tag: "MissingLink"
 	readonly rule: DomainRule
@@ -109,6 +190,10 @@ export interface MissingLink {
 	readonly message: string
 }
 
+/**
+ * @since 0.1.0
+ * @public
+ */
 export type DomainFinding = NewLink | StaleBaselineEntry | NewCycle | RuleBroken | MissingLink
 
 const describe = (link: DomainLink) =>
@@ -122,6 +207,23 @@ const matches = (pattern: string, domain: string) => pattern === "*" || pattern 
  * The findings of a map against a baseline (its text, or its lines) and
  * optional rules, in a stable order: new links, stale entries, new cycles,
  * then rule findings. Empty when the map is as reviewed.
+ *
+ * **Example** (Checking the domain map against its baseline)
+ *
+ * ```ts
+ * import { DomainLint, DomainMap } from "causalog"
+ * import { library } from "./library.js"
+ *
+ * const map = DomainMap.domainMap(library)
+ * // One link reviewed: the other is new, and a rule forbids every link into `Catalog`.
+ * const baseline = "Lending -> Catalog: BookLoaned.book -> BookAdded\n"
+ * const findings = DomainLint.checkDomainMap(map, baseline, [{ deny: ["*", "Catalog"] }])
+ * console.log(findings.map((finding) => finding._tag)) // [ 'NewLink', 'RuleBroken', 'RuleBroken' ]
+ * console.log(DomainLint.checkDomainMap(map, DomainLint.baselineOf(map))) // []
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const checkDomainMap = (
 	map: DomainMap,
@@ -215,7 +317,24 @@ export const checkDomainMap = (
 	return findings
 }
 
-/** The findings as one message, one paragraph each. */
+/**
+ * The findings as one message, one paragraph each.
+ *
+ * **Example** (Printing the findings of a new link)
+ *
+ * ```ts
+ * import { DomainLint, DomainMap } from "causalog"
+ * import { library } from "./library.js"
+ *
+ * const findings = DomainLint.checkDomainMap(DomainMap.domainMap(library), "Lending -> Catalog: BookLoaned.book -> BookAdded")
+ * console.log(DomainLint.formatFindings(findings))
+ * // New cross-domain link: BookLoaned (Lending) links MemberRegistered (Catalog) through backlink "member". If reviewed, add to the baseline:
+ * //   Lending -> Catalog: BookLoaned.member -> MemberRegistered
+ * ```
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const formatFindings = (findings: ReadonlyArray<DomainFinding>): string =>
 	findings.map((f) => f.message).join("\n\n")
 
@@ -230,6 +349,9 @@ export const formatFindings = (findings: ReadonlyArray<DomainFinding>): string =
  * clock runs fast wins every `latest` it touches, and one that runs slow every
  * `first` (`docs/architecture/threat-model.md` §5, "Skew and
  * last-writer-wins").
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface ClockAuthority {
 	readonly _tag: "ClockAuthority"
@@ -242,7 +364,12 @@ export interface ClockAuthority {
 	readonly message: string
 }
 
-/** A fold as {@link clockAuthority} takes it: its spec, or anything carrying one (a reducer). */
+/**
+ * A fold as {@link clockAuthority} takes it: its spec, or anything carrying one (a reducer).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type FoldLike = FoldSpec | { readonly spec: FoldSpec }
 
 /**
@@ -253,7 +380,24 @@ export type FoldLike = FoldSpec | { readonly spec: FoldSpec }
  * contend for is better decided by a hub command, which the hub's recorded
  * time orders.
  *
- *     DomainLint.clockAuthority(registry, { courierOf: q.fold })
+ * **Example** (Flagging a shelf a device's clock decides)
+ *
+ * ```ts
+ * import { Schema as S } from "effect"
+ * import { DomainLint, Registry } from "causalog"
+ *
+ * const shelves = Registry.define({
+ *   Catalog: { ShelfReported: { payload: { isbn: S.String, shelf: S.String }, oneFactPer: "occurrence", authoring: "device" } },
+ * })
+ * // A fold as data: `f.latest("ShelfReported", "payload.shelf")`'s spec.
+ * const shelfOf = { _tag: "Latest", tag: "ShelfReported", select: "payload.shelf" } as const
+ *
+ * console.log(DomainLint.clockAuthority(shelves, { shelfOf }).map((finding) => finding.fold)) // [ 'shelfOf' ]
+ * console.log(DomainLint.clockAuthority(shelves, { shelfOf }, { allow: ["shelfOf"] })) // []
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const clockAuthority = (
 	registry: AnyRegistry,
@@ -317,6 +461,9 @@ const SECRET_NAMES: ReadonlySet<string> = new Set(["token", "password", "secret"
  * can be redeemed by any of them, for ever (`docs/architecture/authentication.md`
  * §3.2). `Registry.define` refuses a field typed `Redacted`; this finds the
  * one typed as a plain value.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface SecretField {
 	readonly _tag: "SecretField"
@@ -335,6 +482,23 @@ export interface SecretField {
  * not a secret).
  *
  *     DomainLint.secretFields(registry, { allow: ["CountryAdded.code"] })
+ *
+ * **Example** (Finding a password stored in an event)
+ *
+ * ```ts
+ * import { Schema as S } from "effect"
+ * import { DomainLint, Registry } from "causalog"
+ *
+ * const members = Registry.define({
+ *   Members: { MemberRegistered: { payload: { name: S.String, password: S.String }, oneFactPer: ["name"] } },
+ * })
+ *
+ * console.log(DomainLint.secretFields(members).map((finding) => `${finding.tag}.${finding.field}`))
+ * // [ 'MemberRegistered.password' ]
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const secretFields = (
 	registry: AnyRegistry,

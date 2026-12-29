@@ -48,6 +48,9 @@ export interface FoldContext {
  * A fold over events of type `Ev` giving an answer of type `A`. `run` takes
  * the events already in `(occurredAt, id)` order; the reference engine
  * (`Queries.run`) sorts them.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface Fold<A, Ev = never> {
 	readonly _tag: "Fold"

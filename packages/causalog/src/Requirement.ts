@@ -39,6 +39,9 @@
  * over events is a condition on a query's answer.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @public
  */
 import type {
 	MaterializedContext,
@@ -60,6 +63,9 @@ import { runInOrder } from "./Fold.js"
  * `otherwise`), `message` replaces its message, and `subjectId` names the
  * entity the rule ran into (e.g. the existing route a new one would
  * duplicate), so a client can offer it instead.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class Refused extends Data.TaggedClass("Refused")<{
 	readonly name?: string
@@ -67,20 +73,33 @@ export class Refused extends Data.TaggedClass("Refused")<{
 	readonly subjectId?: string
 }> {}
 
-/** `true` passes; `false` or a `Refused` rejects. */
+/**
+ * `true` passes; `false` or a `Refused` rejects.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type Outcome = boolean | Refused
 
 /**
  * A requirement checked: its outcome, and the answer of its query it was
  * checked against. The command's handler gets the answers by requirement name
  * (`handle(input, chain, { answers })`).
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface Checked {
 	readonly outcome: Outcome
 	readonly answer: unknown
 }
 
-/** Another requirement that refused the same run, beside the first (`others`). */
+/**
+ * Another requirement that refused the same run, beside the first (`others`).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const OtherRefusal = S.Struct({
 	/** The name its requirement gave `refuse`. */
 	_tag: S.String,
@@ -99,6 +118,9 @@ export type OtherRefusal = S.Schema.Type<typeof OtherRefusal>
  * names one), and `others` lists every other requirement that refused the
  * same run, in declaration order. `link` is the refusals' row of the error
  * catalogue.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface Refusal<E extends string = string> extends Cause.YieldableError {
 	readonly _tag: E
@@ -113,6 +135,9 @@ export interface Refusal<E extends string = string> extends Cause.YieldableError
  * Any refusal as it travels, whatever its name: a schema for a surface that
  * does not know which command failed (an agent's `run_operation`). A
  * command's own surface decodes its refusals with their classes instead.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const AnyRefusal = S.Struct({
 	_tag: S.String,
@@ -122,10 +147,20 @@ export const AnyRefusal = S.Struct({
 	others: S.Array(OtherRefusal),
 })
 
-/** One {@link Refusal} per name of `E`: a union a caller narrows with `catchTag`. */
+/**
+ * One {@link Refusal} per name of `E`: a union a caller narrows with `catchTag`.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type RefusalOf<E extends string> = E extends string ? Refusal<E> : never
 
-/** What a refusal is made with. */
+/**
+ * What a refusal is made with.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface RefusalFields {
 	readonly requirement: string
 	readonly message: string
@@ -138,6 +173,9 @@ export interface RefusalFields {
  * it: a schema error class (`Schema.TaggedError`) tagged `tag`, so the
  * refusal encodes and decodes and travels as it is, with the message it
  * gives by default and the catalogue's row for refusals (`link`).
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface RefusalClass<E extends string = string> {
 	new (fields: RefusalFields): Refusal<E>
@@ -155,13 +193,21 @@ const refusalLink: string = ErrorCatalogue.CommandRefused.link
 /** Marks the instances of the classes `refuse` makes. */
 const RefusalBrand: unique symbol = Symbol.for("causalog/Requirement/Refusal") as never
 
-/** Whether `u` is a requirement's refusal (an instance of a class `refuse` made). */
+/**
+ * Whether `u` is a requirement's refusal (an instance of a class `refuse` made).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const isRefusal = (u: unknown): u is Refusal => Predicate.hasProperty(u, RefusalBrand)
 
 /**
  * A refusal: `otherwise: refuse("PackageAlreadyAssigned", "This package is
  * already assigned.")`. A command it refuses fails with an error tagged
  * `PackageAlreadyAssigned`.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const refuse = <const E extends string>(tag: E, message: string): RefusalClass<E> => {
 	class Refusal extends S.TaggedError<Refusal>()(tag, {
@@ -188,6 +234,9 @@ export const refuse = <const E extends string>(tag: E, message: string): Refusal
 /**
  * What every requirement is given beside its condition: the refusal, and an
  * optional description (default: the name).
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface Refuses<E extends string, Or extends string = never> {
 	/** Required: what the caller is told when the requirement does not hold. */
@@ -202,7 +251,12 @@ export interface Refuses<E extends string, Or extends string = never> {
 	readonly or?: ReadonlyArray<RefusalClass<Or>>
 }
 
-/** The metadata `make` records for a requirement named `Name` refusing with `E` (or one of `Or`). */
+/**
+ * The metadata `make` records for a requirement named `Name` refusing with `E` (or one of `Or`).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type MetadataOf<Name extends string, E extends string, Or extends string = never> = {
 	readonly name: Name
 	readonly description: string
@@ -221,6 +275,9 @@ const metadataOf = (name: string, refuses: Refuses<string, string>): Requirement
  * A requirement: its description for the layer below (what `.require`
  * takes), its name, the query it is over, and `.for(params)`. `A` is that
  * query's answer.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface Definition<
 	I,
@@ -238,7 +295,12 @@ export interface Definition<
 	for(params: I): Bound<I, EReg, F, M, A>
 }
 
-/** A requirement with its parameters filled in: `Requirement.for(params)`. */
+/**
+ * A requirement with its parameters filled in: `Requirement.for(params)`.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface Bound<
 	I,
 	EReg extends AnyRegistry,
@@ -251,7 +313,12 @@ export interface Bound<
 	readonly params: I
 }
 
-/** A bound requirement of any requirement. */
+/**
+ * A bound requirement of any requirement.
+ *
+ * @since 0.1.0
+ * @public
+ */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the parameters, registry and answer vary per requirement
 export type AnyBound = Bound<any, any, any, RequirementMetadata, any>
 
@@ -275,6 +342,9 @@ const named = <
 
 /**
  * A requirement as a condition on a query's answer (`queries.md` §5).
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface Over<
 	Name extends string,
@@ -297,7 +367,12 @@ export interface Over<
 	readonly detail?: (answer: A, params: P) => string | Refused
 }
 
-/** The one filter a requirement over query `Name` reads: the query's sources, keyed by its name. */
+/**
+ * The one filter a requirement over query `Name` reads: the query's sources, keyed by its name.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type OverFilters<Name extends string, EReg extends AnyRegistry> = {
 	readonly [K in Name]: FilterExpr<EReg>
 }
@@ -342,6 +417,9 @@ const overQuery = <
  * condition on a query's answer,
  * `Requirement.make(registry, "Name", { over, holds, otherwise })`. `over` is
  * required; a call without it throws.
+ *
+ * @since 0.1.0
+ * @public
  */
 export function make<
 	EReg extends AnyRegistry,

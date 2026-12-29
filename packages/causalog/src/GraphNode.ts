@@ -3,6 +3,9 @@
  * whole of `Tag` (the shape of Effect's own brands), so an id of several tags is not taken for one tag's. An
  * interface, so that a declaration file names it. The key is a string, not a `unique symbol`, so an id typed
  * through `import` is the same type as one typed through `require` (the two declaration trees agree on it).
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface EventTagBrand<Tag extends string> {
 	readonly "~causalog/EventId": { readonly [K in Tag]: Tag }
@@ -16,6 +19,9 @@ export interface EventTagBrand<Tag extends string> {
  *
  * Name an id's type through the kit (`const BookId = Id("BookAdded")`, `typeof BookId.Type`), or with
  * `Registry.IdOf<typeof registry, "BookAdded">`, which refuses a tag the registry does not have.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type EventId<Tag extends string = string> = string & EventTagBrand<Tag>
 

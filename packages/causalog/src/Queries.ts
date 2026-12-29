@@ -49,6 +49,9 @@
  * a template (`Query.template`) dies when its sources for the parameters are
  * not the template filled in with them. Without it, `run` trusts its engine
  * and reads once.
+ *
+ * @since 0.1.0
+ * @public
  */
 import { Context, Effect, Equal, Layer, Metric, Option, Stream } from "effect"
 import { SqlClient } from "effect/sql"
@@ -85,7 +88,12 @@ import type { DateTime } from "effect"
 import type { Position, PositionAhead, PositionFromAnotherInstance, QueryBounds } from "./Position.js"
 import type { AnswerOf, ParamsOf, Query, QueryBound } from "./Query.js"
 
-/** A query's answer and what it includes. */
+/**
+ * A query's answer and what it includes.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface Answer<A> {
 	readonly value: A
 	/**
@@ -108,12 +116,20 @@ export interface Answer<A> {
  * store at), as is an append's result and a query's answer (the position it
  * read up to). `run`'s `upTo` and `after` take one; a bare position is
  * `{ position }`.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface CommitToken {
 	readonly position: Position
 }
 
-/** `run` as of the store's head, or as of a frontier. */
+/**
+ * `run` as of the store's head, or as of a frontier.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface RunUpTo {
 	/**
 	 * The answer as of this token's position (for `Verify` and reproducible
@@ -126,7 +142,12 @@ export interface RunUpTo {
 	readonly explain?: boolean
 }
 
-/** `run` with read-your-writes. */
+/**
+ * `run` with read-your-writes.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface RunAfter {
 	/**
 	 * The answer includes every event the token names. A token past the
@@ -139,6 +160,10 @@ export interface RunAfter {
 	readonly explain?: boolean
 }
 
+/**
+ * @since 0.1.0
+ * @public
+ */
 export type RunOptions = RunUpTo | RunAfter
 
 /**
@@ -147,6 +172,31 @@ export type RunOptions = RunUpTo | RunAfter
  * answer includes the writes the token names. The parameters are checked
  * against the query's `params` schema first: one that does not fit fails
  * with `InputInvalid`, naming the query and the parameter.
+ *
+ * **Example** (Asking whether a book was ever lent)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Actor, Commands, Queries } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { BookAdded, EverLoaned, LoanBook, library, MemberRegistered } from "./library.js"
+ *
+ * const program = Effect.gen(function* () {
+ *   const book = (yield* Commands.run(BookAdded, { title: "Emma", isbn: "978-0141439587" })).ids.bookAdded
+ *   const member = (yield* Commands.run(MemberRegistered, { name: "Mary" })).ids.memberRegistered
+ *   const before = yield* Queries.run(EverLoaned, { book })
+ *   const loan = yield* Commands.run(LoanBook, { book, member, day: "2026-12-14" })
+ *   // Read-your-writes: the answer includes the loan just appended.
+ *   const after = yield* Queries.run(EverLoaned, { book }, { after: loan })
+ *   return [before.value, after.value]
+ * })
+ *
+ * Effect.runPromise(program.pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))).then(console.log)
+ * // [ false, true ]
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export function run<Q extends Query<string, never, unknown, any>>(
 	query: Q,
@@ -277,7 +327,12 @@ type Reader = EventStoreReader["Service"]
 // The shadow read (Q07b)
 // ============================================================================
 
-/** In context, `run` reads in the shadow: by its engine and by the reference fold, compared. */
+/**
+ * In context, `run` reads in the shadow: by its engine and by the reference fold, compared.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export class ShadowRead extends Context.Service<ShadowRead, { readonly _tag: "ShadowRead" }>()("causalog/Queries/ShadowRead") {}
 
 /**
@@ -286,6 +341,28 @@ export class ShadowRead extends Context.Service<ShadowRead, { readonly _tag: "Sh
  * {@link ShadowReadDiffered} naming the query and both answers when they differ (`Equal.equals`); a query whose
  * sources are not its template filled in dies naming it (`Query.template`). Each run reads
  * twice, so it is never on by default: production trusts the engine.
+ *
+ * **Example** (Checking a query's engine against the reference fold)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Actor, Commands, Queries } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { BookAdded, LoansOfBook, library } from "./library.js"
+ *
+ * const program = Effect.gen(function* () {
+ *   const book = (yield* Commands.run(BookAdded, { title: "Emma", isbn: "978-0141439587" })).ids.bookAdded
+ *   // Under the shadow layer, this run dies if its engine and the reference fold disagree.
+ *   const { value } = yield* Queries.run(LoansOfBook, { book }).pipe(Effect.provide(Queries.shadow()))
+ *   return value
+ * })
+ *
+ * Effect.runPromise(program.pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))).then(console.log)
+ * // []
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const shadow = (): Layer.Layer<ShadowRead> => Layer.succeed(ShadowRead, { _tag: "ShadowRead" })
 
@@ -346,7 +423,12 @@ const foldAt = <Q extends Query<string, never, unknown, any>, E = never>(
 		return { value: fold.run(events as never, context), position: frontier }
 	})
 
-/** Options of `watch`. */
+/**
+ * Options of `watch`.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface WatchOptions {
 	/**
 	 * Read-your-writes: every answer includes the events the token names. A
@@ -374,6 +456,35 @@ export interface WatchOptions {
  * was emits nothing, and neither does an append they do not match. The
  * stream does not end on its own; interrupt it to stop watching. Parameters
  * that do not fit the query's schema fail the stream with `InputInvalid`.
+ *
+ * **Example** (Watching a book until it is lent)
+ *
+ * ```ts
+ * import { Effect, Stream } from "effect"
+ * import { Actor, Commands, Queries } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { BookAdded, EverLoaned, LoanBook, library, MemberRegistered } from "./library.js"
+ *
+ * const program = Effect.gen(function* () {
+ *   const book = (yield* Commands.run(BookAdded, { title: "Emma", isbn: "978-0141439587" })).ids.bookAdded
+ *   const member = (yield* Commands.run(MemberRegistered, { name: "Mary" })).ids.memberRegistered
+ *   const lend = Commands.run(LoanBook, { book, member, day: "2026-12-14" }).pipe(Effect.asVoid)
+ *   const answers = yield* Queries.watch(EverLoaned, { book }).pipe(
+ *     // Once the first answer is in, lend the book: the next answer sees the loan.
+ *     Stream.tap(({ value }) => (value ? Effect.void : lend)),
+ *     Stream.take(2),
+ *     Stream.runCollect
+ *   )
+ *   return answers.map(({ value }) => value)
+ * })
+ *
+ * // One store: the stream watches the store the commands append to.
+ * Effect.runPromise(program.pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))).then(console.log)
+ * // [ false, true ]
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const watch = <Q extends Query<string, never, unknown, any>>(
 	query: Q,
@@ -423,6 +534,9 @@ export const watch = <Q extends Query<string, never, unknown, any>>(
  *   restored from a backup); dropped, folded from scratch and stored.
  * - `behind`: the run asked for a frontier (`upTo`) before the entry's;
  *   folded from scratch, the entry kept.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type FoldCacheOutcome = "miss" | "advanced" | "refold" | "dropped" | "behind"
 

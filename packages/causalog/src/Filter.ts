@@ -13,6 +13,9 @@
  *
  * (`Filter.tag` here is the kit's, `Model.kit(registry).Filter`; the free
  * function takes the registry first.)
+ *
+ * @since 0.1.0
+ * @public
  */
 import { DateTime, Pipeable } from "effect"
 
@@ -39,7 +42,12 @@ const tagsOf = (filters: ReadonlyArray<FilterExpr<AnyRegistry, string>>) =>
 		new Set(filters.flatMap((f) => (f._tag === "LineageEventFilter" ? [f.eventTag] : f.eventTags)))
 	)
 
-/** Any of the parts: an event matches when it matches at least one. */
+/**
+ * Any of the parts: an event matches when it matches at least one.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const or = <const Fs extends ReadonlyArray<FilterExpr<AnyRegistry, string>>>(
 	...filters: Fs
 ): FilterOr<RegistryOfFilter<Fs[number]>, TagsOfFilter<Fs[number]>> & Pipeable.Pipeable =>
@@ -50,7 +58,12 @@ export const or = <const Fs extends ReadonlyArray<FilterExpr<AnyRegistry, string
 		eventTags: tagsOf(filters),
 	}) as never
 
-/** Every part at once: an event matches when it matches each. */
+/**
+ * Every part at once: an event matches when it matches each.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const and = <const Fs extends ReadonlyArray<FilterExpr<AnyRegistry, string>>>(
 	...filters: Fs
 ): FilterAnd<RegistryOfFilter<Fs[number]>, TagsOfFilter<Fs[number]>> & Pipeable.Pipeable =>
@@ -71,6 +84,9 @@ type BacklinkTagsOf<B> =
  * ancestor tagged `Target`: the backlink keys, dot-separated, to depth 6
  * (as `PathBuilder`). A path through a union backlink counts when one of its
  * members leads on. What `Filter.tag(…).tracesTo(id, { via })` takes.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type PathsTo<
 	Events extends Record<
@@ -120,6 +136,9 @@ type ReachableFromEach<Reg extends AnyRegistry, From extends Tags<Reg>, Target e
  *
  *     Filter.tag("PackageRegistered").where({ weight: { gt: 20 } })
  *     Filter.tag("PackageRegistered").where({ weight: { gte: 2, lt: 10 }, ref: { in: ["P-1", "P-2"] } })
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface Comparison<V> {
 	readonly gt?: V
@@ -130,7 +149,12 @@ export interface Comparison<V> {
 	readonly in?: ReadonlyArray<V>
 }
 
-/** What `.where` takes: for each field of the encoded payload, a value (equality) or a {@link Comparison}. */
+/**
+ * What `.where` takes: for each field of the encoded payload, a value (equality) or a {@link Comparison}.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type WhereFields<Payload> = {
 	readonly [K in keyof Payload]?: Payload[K] | Comparison<Payload[K]>
 }
@@ -138,6 +162,9 @@ export type WhereFields<Payload> = {
 /**
  * The narrowings of a filter `Filter.tag` made, each returning a new filter
  * (the filter itself is data: `lineage`, `ids`, `payloadPredicate`).
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface TagNarrowing<Reg extends AnyRegistry, Tag extends Tags<Reg>> extends Pipeable.Pipeable {
 	/**
@@ -225,7 +252,12 @@ export interface TagNarrowing<Reg extends AnyRegistry, Tag extends Tags<Reg>> ex
 	readonly within: (window: OccurredAtWindow) => TagFilter<Reg, Tag>
 }
 
-/** A filter `Filter.tag` made: a filter expression that can still be narrowed. */
+/**
+ * A filter `Filter.tag` made: a filter expression that can still be narrowed.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type TagFilter<Reg extends AnyRegistry, Tag extends Tags<Reg>> = FilterExpr<Reg, Tag> &
 	TagNarrowing<Reg, Tag>
 
@@ -425,6 +457,9 @@ const build = (recipe: Recipe): TagFilter<AnyRegistry, string> => {
  * arguments, `Filter.tag("BookLoaned", "BookReturned")`. Narrow it with
  * `.tracesTo(id, { via })`, `.tracesToAll(ids, { via })`, `.tracesToAny(ids, { via })`, `.only(id, …)`,
  * `.where({ field: value })`, `.wherePredicate(rule)` and `.within(window)`.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const tag = <Reg extends AnyRegistry, const Tag extends Tags<Reg>>(
 	registry: Reg,

@@ -29,6 +29,9 @@ import { MARKER } from "./Secret.js"
  * - `ANONYMOUS`: nobody proved anything; no principal;
  * - `SYSTEM`: in-process code (a job, a projector, a migration), never built
  *   from a transport.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type Kind = "PERSON" | "BREAK_GLASS" | "ANONYMOUS" | "SYSTEM"
 
@@ -38,6 +41,9 @@ export const TransportKind = S.Literals(["PERSON", "BREAK_GLASS", "ANONYMOUS"])
 /**
  * How the actor proved who it is. Policies should name a {@link Strength},
  * not a method; the method is kept for audit and for the step-up message.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const Method = S.Literals([
 	"NONE",
@@ -63,6 +69,9 @@ export type Method = typeof Method.Type
  *   unlocked without a local check);
  * - `MULTI`: two factors, or a device key unlocked by PIN or biometrics;
  * - `HARDWARE`: a passkey or a key in secure hardware with user verification.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const Strength = S.Literals(["NONE", "BEARER", "SINGLE", "MULTI", "HARDWARE"])
 /** {@link Strength}'s type. */
@@ -73,6 +82,9 @@ export type Strength = typeof Strength.Type
  * presented, a verified address): never the value itself. What an event holds
  * in place of a `Secret` (authentication.md §3.2); its marker annotation is
  * how the domain lint (`DomainLint.secretFields`) tells it from a `string`.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const Digest = S.String.pipe(S.brand("causalog/Digest")).annotate({ [MARKER]: "Digest" })
 /** {@link Digest}'s type. */
@@ -82,6 +94,9 @@ export type Digest = typeof Digest.Type
  * The actor's principal ids: ids of the root events the holder legs of
  * relations end at (authentication.md §2.2). All optional; none present is
  * an actor without a principal. `account` is the default principal (DR-40).
+ *
+ * @since 0.1.0
+ * @public
  */
 export const Principals = S.Struct({
 	account: S.optionalKey(S.String),
@@ -97,6 +112,9 @@ export type Principals = typeof Principals.Type
  * fact, authentication.md §2.3), as a transport carries it: the method, the
  * strength, when, and the session and key it was proved with when there is
  * one. A decoded actor holds `at` as `Option.some` of it ({@link Subject}).
+ *
+ * @since 0.1.0
+ * @public
  */
 export const AuthenticationContext = S.Struct({
 	method: Method,
@@ -112,12 +130,18 @@ export type AuthenticationContext = typeof AuthenticationContext.Type
  * Identity facts about the principal (an address verified, an account
  * suspended), folded from events at the request's position. Their schema is
  * the identity domain's; until then they are an open record.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type IdentityFacts = { readonly [fact: string]: unknown }
 
 /**
  * What authorization receives about who is acting. `Attributes` are the
  * application's own (the `Actor`'s `app` field).
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface Subject<Attributes = unknown> {
 	readonly kind: Kind

@@ -28,6 +28,9 @@
  * Imported through `Deployment`: `Deployment.Lock.render(yield* Deployment.Lock.of(model))`.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @public
  */
 import { Effect, Option, Schema } from "effect"
 

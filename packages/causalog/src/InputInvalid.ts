@@ -14,6 +14,9 @@ import { Effect, Schema as S, SchemaAST, SchemaIssue } from "effect"
  * empty: the whole input), and `message` names the command or query, the
  * field and what it should be (`an id of a BookAdded event`). Nothing was
  * read or appended.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class InputInvalid extends S.TaggedError<InputInvalid>()("InputInvalid", {
 	message: S.String,

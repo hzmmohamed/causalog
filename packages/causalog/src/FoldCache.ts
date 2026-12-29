@@ -26,7 +26,12 @@ import type { Fold } from "./Fold.js"
 import type { Position } from "./Position.js"
 import type { AnyQuery } from "./QueryRegistry.js"
 
-/** One cached state: a fold's incremental state as of `frontier`. */
+/**
+ * One cached state: a fold's incremental state as of `frontier`.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface FoldCacheEntry {
 	/** The fold's incremental state, opaque to the cache. */
 	readonly state: unknown
@@ -39,6 +44,9 @@ export interface FoldCacheEntry {
  * read an entry answers `None` (a miss), and one that cannot write drops it.
  * Soundness never depends on the cache: a stale or missing entry costs a read,
  * never a wrong answer.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface FoldCacheShape {
 	readonly get: (key: string) => Effect.Effect<Option.Option<FoldCacheEntry>>
@@ -52,7 +60,12 @@ export interface FoldCacheShape {
 	readonly clear: Effect.Effect<void>
 }
 
-/** Options of {@link FoldCache.layerMemory}. */
+/**
+ * Options of {@link FoldCache.layerMemory}.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface MemoryFoldCacheOptions {
 	/** The most entries kept; the least recently used goes first. Default 10 000. */
 	readonly capacity?: number
@@ -86,6 +99,9 @@ const makeMemory = (options: MemoryFoldCacheOptions = {}): FoldCacheShape => {
 /**
  * The fold cache `Queries.run` uses when it is in context. Without one,
  * `run` answers from scratch, as the reference engine.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class FoldCache extends Context.Service<FoldCache, FoldCacheShape>()("causalog/FoldCache") {
 	/** A fresh in-process fold cache. */

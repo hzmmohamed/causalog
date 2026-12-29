@@ -64,6 +64,9 @@ export type SourceEvent<Reg extends AnyRegistry, F> = StoredEvent<
 /**
  * A query: from parameters of type `P`, sources (a filter expression) folded
  * to an answer of type `A`.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface Query<
 	Name extends string = string,
@@ -117,6 +120,9 @@ export interface Query<
  * `bound` up to the frontier (`queries.md` §6): the query has no
  * materialisation policy, so a cold read that large is refused rather than
  * waited on.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class QueryBoundExceeded extends S.TaggedError<QueryBoundExceeded>()("QueryBoundExceeded", {
 	/** The query's name. */
@@ -133,6 +139,9 @@ export class QueryBoundExceeded extends S.TaggedError<QueryBoundExceeded>()("Que
  * Under `Queries.shadow()`, a run's engine (the reducers' SQL, a query's accelerator, a warm table or a fold cache)
  * answered otherwise than the reference fold at the same frontier. A defect: the engine is wrong, so the run dies
  * with it, naming the query and both answers.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class ShadowReadDiffered extends S.TaggedError<ShadowReadDiffered>()("ShadowReadDiffered", {
 	/** The query's name. */
@@ -261,6 +270,10 @@ const idSchema = <Tag extends string>(tag: Tag): IdSchema<Tag> => {
 
 /** The query kit of one registry: `Query`, `Filter` and `Id` typed by it. */
 export interface QueryKit<Reg extends AnyRegistry> {
+	/**
+	 * @since 0.1.0
+	 * @public
+	 */
 	readonly registry: Reg
 	/**
 	 * The schema of an id of a tag, `EventId<T>`; it looks nothing up. `Id(tag).parse(text)` turns a string from a
@@ -268,27 +281,156 @@ export interface QueryKit<Reg extends AnyRegistry> {
 	 * it or throws that error. Neither checks the store: `Id.existing(tag)` does.
 	 */
 	readonly Id: <const T extends Tags<Reg>>(tag: T) => IdSchema<T>
+	/**
+	 * @since 0.1.0
+	 * @public
+	 */
 	readonly Filter: {
 		/**
 		 * One leaf per tag, all narrowed the same way (`Filter.tag`), the tags as
 		 * arguments: `Filter.tag("BookLoaned", "BookReturned")`. Narrow it with
 		 * `.tracesTo(id, { via })`, `.tracesToAll(ids, { via })`, `.tracesToAny(ids, { via })`, `.only(id, …)`,
 		 * `.where({ field: value })`, `.wherePredicate(rule)` and `.within(window)`.
+		 *
+		 * **Example** (Selecting a book's loans)
+		 *
+		 * ```ts
+		 * import { Effect } from "effect"
+		 * import { Actor, Commands, Queries } from "causalog"
+		 * import { Memory } from "causalog/memory"
+		 * import { BookAdded, Filter, Id, LoanBook, library, MemberRegistered, Query } from "./library.js"
+		 *
+		 * const TimesLent = Query.make("TimesLent", {
+		 *   description: "How many times a book was lent.",
+		 *   params: { book: Id("BookAdded") },
+		 *   sources: ({ book }) => Filter.tag("BookLoaned").tracesTo(book, { via: "book" }),
+		 *   fold: (f) => f.count(),
+		 *   bound: { events: 1_000 },
+		 * })
+		 *
+		 * const program = Effect.gen(function* () {
+		 *   const book = (yield* Commands.run(BookAdded, { title: "Emma", isbn: "978-0141439587" })).ids.bookAdded
+		 *   const member = (yield* Commands.run(MemberRegistered, { name: "Mary" })).ids.memberRegistered
+		 *   yield* Commands.run(LoanBook, { book, member, day: "2026-12-14" })
+		 *   return (yield* Queries.run(TimesLent, { book })).value
+		 * })
+		 *
+		 * Effect.runPromise(program.pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))).then(console.log)
+		 * // 1
+		 * ```
+		 *
+		 * @since 0.1.0
+		 * @public
 		 */
 		readonly tag: <const T extends Tags<Reg>>(...tags: ReadonlyArray<T>) => FilterFns.TagFilter<Reg, T>
-		/** Any of the parts (`Filter.or`). */
+		/**
+		 * Any of the parts (`Filter.or`).
+		 *
+		 * **Example** (Selecting a book's loans and their returns)
+		 *
+		 * ```ts
+		 * import { Effect } from "effect"
+		 * import { Actor, Commands, Queries } from "causalog"
+		 * import { Memory } from "causalog/memory"
+		 * import { BookAdded, Filter, Id, LoanBook, library, MemberRegistered, Query, ReturnBook } from "./library.js"
+		 *
+		 * const Movements = Query.make("Movements", {
+		 *   description: "How many times a book went out or came back.",
+		 *   params: { book: Id("BookAdded") },
+		 *   sources: ({ book }) =>
+		 *     Filter.or(
+		 *       Filter.tag("BookLoaned").tracesTo(book, { via: "book" }),
+		 *       Filter.tag("BookReturned").tracesTo(book, { via: "loan.book" })
+		 *     ),
+		 *   fold: (f) => f.count(),
+		 *   bound: { events: 1_000 },
+		 * })
+		 *
+		 * const program = Effect.gen(function* () {
+		 *   const book = (yield* Commands.run(BookAdded, { title: "Emma", isbn: "978-0141439587" })).ids.bookAdded
+		 *   const member = (yield* Commands.run(MemberRegistered, { name: "Mary" })).ids.memberRegistered
+		 *   const { ids } = yield* Commands.run(LoanBook, { book, member, day: "2026-12-14" })
+		 *   yield* Commands.run(ReturnBook, { loan: ids.loan })
+		 *   return (yield* Queries.run(Movements, { book })).value
+		 * })
+		 *
+		 * Effect.runPromise(program.pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))).then(console.log)
+		 * // 2
+		 * ```
+		 *
+		 * @since 0.1.0
+		 * @public
+		 */
 		readonly or: <const Fs extends ReadonlyArray<FilterExpr<Reg, Tags<Reg>>>>(
 			...filters: Fs
 		) => FilterOr<Reg, TagsOfFilter<Fs[number]> & Tags<Reg>> & Pipeable.Pipeable
-		/** Every part at once (`Filter.and`). */
+		/**
+		 * Every part at once (`Filter.and`).
+		 *
+		 * **Example** (Selecting the loans of one book to one member)
+		 *
+		 * ```ts
+		 * import { Filter, Id, Query } from "./library.js"
+		 *
+		 * const LoansOfBookTo = Query.make("LoansOfBookTo", {
+		 *   description: "The days a member borrowed a book.",
+		 *   params: { book: Id("BookAdded"), member: Id("MemberRegistered") },
+		 *   sources: ({ book, member }) =>
+		 *     Filter.and(
+		 *       Filter.tag("BookLoaned").tracesTo(book, { via: "book" }),
+		 *       Filter.tag("BookLoaned").tracesTo(member, { via: "member" })
+		 *     ),
+		 *   fold: (f) => f.list((loan) => loan.payload.day),
+		 *   bound: { events: 1_000 },
+		 * })
+		 * console.log(Query.toCypher(LoansOfBookTo))
+		 * // MATCH (e:BookLoaned)-[:book]->(:BookAdded {id: $book}), (e)-[:member]->(:MemberRegistered {id: $member})
+		 * // RETURN e ORDER BY e.occurredAt, e.id   // list: each e mapped in TypeScript
+		 * ```
+		 *
+		 * @since 0.1.0
+		 * @public
+		 */
 		readonly and: <const Fs extends ReadonlyArray<FilterExpr<Reg, Tags<Reg>>>>(
 			...filters: Fs
 		) => FilterAnd<Reg, TagsOfFilter<Fs[number]> & Tags<Reg>> & Pipeable.Pipeable
 	}
+	/**
+	 * @since 0.1.0
+	 * @public
+	 */
 	readonly Query: {
 		/**
 		 * A query. The fold takes a kit typed by the events `sources` selects:
 		 * `fold: (f) => f.reduce(init, (s, e) => …)`.
+		 *
+		 * **Example** (Defining a query and running it)
+		 *
+		 * ```ts
+		 * import { Effect } from "effect"
+		 * import { Actor, Commands, Queries } from "causalog"
+		 * import { Memory } from "causalog/memory"
+		 * import { Filter, Id, library, MemberRegistered, Query } from "./library.js"
+		 *
+		 * const MemberName = Query.make("MemberName", {
+		 *   description: "The name a member registered under.",
+		 *   params: { member: Id("MemberRegistered") },
+		 *   sources: ({ member }) => Filter.tag("MemberRegistered").only(member),
+		 *   fold: (f) => f.reduce("", (_name, event) => event.payload.name),
+		 *   bound: { events: 1 },
+		 * })
+		 *
+		 * const program = Effect.gen(function* () {
+		 *   const { ids } = yield* Commands.run(MemberRegistered, { name: "Mary" })
+		 *   return (yield* Queries.run(MemberName, { member: ids.memberRegistered })).value
+		 * })
+		 *
+		 * Effect.runPromise(program.pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))).then(console.log)
+		 * // Mary
+		 * ```
+		 *
+		 * @since 0.1.0
+		 * @public
 		 */
 		readonly make: <
 			const Name extends string,
@@ -329,6 +471,19 @@ export interface QueryKit<Reg extends AnyRegistry> {
 		/**
 		 * The query as Cypher/GQL text (`reducers.md` §7): its sources as a `MATCH` pattern with
 		 * parameters as `$name`, its fold as the `RETURN`. The Api appends it to the query's description.
+		 *
+		 * **Example** (Printing a query as a graph pattern)
+		 *
+		 * ```ts
+		 * import { LoansOfMember, Query } from "./library.js"
+		 *
+		 * console.log(Query.toCypher(LoansOfMember))
+		 * // MATCH (e:BookLoaned)-[:member]->(:MemberRegistered {id: $member})
+		 * // RETURN e ORDER BY e.occurredAt, e.id   // list: each e mapped in TypeScript
+		 * ```
+		 *
+		 * @since 0.1.0
+		 * @public
 		 */
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- any query of this registry
 		readonly toCypher: (query: Query<string, any, unknown, Reg>) => string

@@ -12,16 +12,29 @@
  *
  * Only backlinks are mapped. What a command *reads* (its filters) needs
  * `Footprint` probing and is a later edge kind.
+ *
+ * @since 0.1.0
+ * @public
  */
 import { backlinkTargets, type AnyRegistry } from "./EventRegistry.js"
 
-/** One backlink key of a tag, with the tags it may point at (several for a union). */
+/**
+ * One backlink key of a tag, with the tags it may point at (several for a union).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface DomainBacklink {
 	readonly key: string
 	readonly targets: ReadonlyArray<string>
 }
 
-/** A registered tag, the domain it is labelled with, and its backlinks. */
+/**
+ * A registered tag, the domain it is labelled with, and its backlinks.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface DomainTag {
 	readonly tag: string
 	readonly domainName: string
@@ -32,6 +45,9 @@ export interface DomainTag {
  * A backlink that crosses two domains: `tag` (in `fromDomain`) links `target`
  * (in `toDomain`) under `key`. A union backlink whose members sit in several
  * other domains gives one link per member.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface DomainLink {
 	readonly fromDomain: string
@@ -41,7 +57,12 @@ export interface DomainLink {
 	readonly target: string
 }
 
-/** One domain: its tags, the foreign tags it links (imports) and its tags linked from outside (surface). */
+/**
+ * One domain: its tags, the foreign tags it links (imports) and its tags linked from outside (surface).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface DomainNode {
 	readonly name: string
 	readonly tags: ReadonlyArray<string>
@@ -49,7 +70,12 @@ export interface DomainNode {
 	readonly surface: ReadonlyArray<string>
 }
 
-/** Every link from one domain to another: `from` depends on `to`. */
+/**
+ * Every link from one domain to another: `from` depends on `to`.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface DomainEdge {
 	readonly from: string
 	readonly to: string
@@ -60,6 +86,9 @@ export interface DomainEdge {
 /**
  * A strongly connected set of domains (two or more), and the edges whose
  * links would have to move to make it acyclic.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface DomainCycle {
 	readonly domains: ReadonlyArray<string>
@@ -67,14 +96,24 @@ export interface DomainCycle {
 	readonly breakBy: ReadonlyArray<DomainEdge>
 }
 
-/** A command and the domains of the tags it emits. */
+/**
+ * A command and the domains of the tags it emits.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface CommandDomains {
 	readonly command: string
 	readonly emits: ReadonlyArray<string>
 	readonly domains: ReadonlyArray<string>
 }
 
-/** A registry's domains and the links between them. Every list is sorted. */
+/**
+ * A registry's domains and the links between them. Every list is sorted.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface DomainMap {
 	readonly domains: ReadonlyArray<DomainNode>
 	readonly tags: ReadonlyArray<DomainTag>
@@ -84,6 +123,10 @@ export interface DomainMap {
 	readonly commands: ReadonlyArray<CommandDomains>
 }
 
+/**
+ * @since 0.1.0
+ * @public
+ */
 export interface DomainMapOptions {
 	/** A model's commands by name (`model.commands`), or anything by name with `emits`. */
 	readonly commands?: Readonly<Record<string, { readonly emits: ReadonlyArray<string> }>>
@@ -146,7 +189,25 @@ const cyclicComponents = (
 	return components.sort((a, b) => byString(a.join("\0"), b.join("\0")))
 }
 
-/** The cyclic components of a set of domain edges (used by the lint as well). */
+/**
+ * The cyclic components of a set of domain edges (used by the lint as well).
+ *
+ * **Example** (Finding the domains that depend on each other)
+ *
+ * ```ts
+ * import { DomainMap } from "causalog"
+ *
+ * const cycles = DomainMap.cyclesOf([
+ *   { from: "Lending", to: "Catalog" },
+ *   { from: "Catalog", to: "Lending" },
+ *   { from: "Lending", to: "Members" },
+ * ])
+ * console.log(cycles) // [ [ 'Catalog', 'Lending' ] ]
+ * ```
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const cyclesOf = (
 	edges: ReadonlyArray<{ readonly from: string; readonly to: string }>
 ): ReadonlyArray<ReadonlyArray<string>> =>
@@ -188,6 +249,20 @@ const breakCycle = (
  * with the edges whose links would have to move to break each (see
  * `breakCycle`'s heuristic); and, given `options.commands`, the domains each
  * command emits into.
+ *
+ * **Example** (Mapping the library's domains)
+ *
+ * ```ts
+ * import { DomainMap } from "causalog"
+ * import { Library, library } from "./library.js"
+ *
+ * const map = DomainMap.domainMap(library, { commands: Library.commands })
+ * console.log(map.edges.map((edge) => `${edge.from} -> ${edge.to}: ${edge.count}`)) // [ 'Lending -> Catalog: 2' ]
+ * console.log(map.cycles) // []
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const domainMap = (registry: AnyRegistry, options: DomainMapOptions = {}): DomainMap => {
 	const unassigned = options.unassigned ?? "(none)"
@@ -267,6 +342,22 @@ const mermaidLabel = (text: string) => text.replaceAll('"', "#quot;")
 /**
  * A Mermaid flowchart: one node per domain, one arrow per edge labelled with
  * its link count. Edges that a cycle's `breakBy` names are dotted.
+ *
+ * **Example** (Drawing the domain map as a Mermaid flowchart)
+ *
+ * ```ts
+ * import { DomainMap } from "causalog"
+ * import { library } from "./library.js"
+ *
+ * console.log(DomainMap.toMermaid(DomainMap.domainMap(library)))
+ * // flowchart LR
+ * //   d0["Catalog"]
+ * //   d1["Lending"]
+ * //   d1 -->|2| d0
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const toMermaid = (map: DomainMap): string => {
 	const id = new Map(map.domains.map((d, i) => [d.name, `d${i}`]))
@@ -286,6 +377,24 @@ const dotString = (text: string) => `"${text.replaceAll("\\", "\\\\").replaceAll
 /**
  * A Graphviz digraph: one node per domain, one edge per domain edge labelled
  * with its link count. Edges that a cycle's `breakBy` names are dashed.
+ *
+ * **Example** (Drawing the domain map with Graphviz)
+ *
+ * ```ts
+ * import { DomainMap } from "causalog"
+ * import { library } from "./library.js"
+ *
+ * console.log(DomainMap.toDot(DomainMap.domainMap(library)))
+ * // digraph domains {
+ * //   rankdir=LR;
+ * //   "Catalog";
+ * //   "Lending";
+ * //   "Lending" -> "Catalog" [label="2"];
+ * // }
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const toDot = (map: DomainMap): string => {
 	const cut = new Set(map.cycles.flatMap((c) => c.breakBy.map((e) => `${e.from}\0${e.to}`)))
@@ -309,6 +418,25 @@ const list = (values: ReadonlyArray<string>) => (values.length === 0 ? "none" : 
 /**
  * A Markdown page: a section per domain (tags, imports, surface, and the links
  * behind its outgoing edges), then the cycles and the commands.
+ *
+ * **Example** (Writing the domain map as a Markdown page)
+ *
+ * ```ts
+ * import { DomainMap } from "causalog"
+ * import { library } from "./library.js"
+ *
+ * const page = DomainMap.toMarkdown(DomainMap.domainMap(library))
+ * console.log(page.split("\n").slice(0, 6).join("\n"))
+ * // # Domains
+ * //
+ * // ## Catalog
+ * //
+ * // - Tags: `BookAdded`, `MemberRegistered`
+ * // - Imports: none
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const toMarkdown = (map: DomainMap): string => {
 	const out: Array<string> = ["# Domains", ""]

@@ -31,11 +31,14 @@
  * Each rule is checked statically too: its query's sources (probed as a
  * query's are) and its `forEach` tag are in the registry, the parameter its
  * `forEach` id fills is bound, and no rule name is listed twice. Checking a
- * rule over histories is `laws/Rules.ts` in @causalog/testing.
+ * rule over histories is `laws/Rules.ts` in `@causalog/testing`.
  *
  * Imported as a namespace: `Model.kit(registry)`, `Model.make(name, …)`.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @public
  */
 import { Data, Option, Pipeable } from "effect"
 
@@ -73,23 +76,100 @@ import type { AnyQuery } from "./QueryRegistry.js"
  * Everything a domain defines, typed by its registry: `Query`, `Filter` and
  * `Id` (the query kit), `Command`, `Requirement` and `Rule`. The root exports
  * none of them as a value: definitions come from the kit, running from the root.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface Kit<Reg extends AnyRegistry> extends Omit<QueryKit<Reg>, "Id"> {
 	/**
 	 * The schema of an id of a tag: `Id(tag)` is a typed id and looks nothing
 	 * up (for query parameters); `Id.existing(tag)` decodes only if the store
 	 * holds an event of that tag (for command inputs).
+	 *
+	 * **Example** (Parsing a book's id from a request)
+	 *
+	 * ```ts
+	 * import { Id } from "./library.js"
+	 *
+	 * const BookId = Id("BookAdded")
+	 *
+	 * const book = BookId.parseSync("bciqptn72i7lhsn2ntcgwlsdrmqhidqxnsodgqdwpybcd5ffvcsi4jjy")
+	 * console.log(book) // bciqptn72i7lhsn2ntcgwlsdrmqhidqxnsodgqdwpybcd5ffvcsi4jjy
+	 *
+	 * try {
+	 *   BookId.parseSync("not an id")
+	 * } catch (error) {
+	 *   console.log((error as Error).name) // InputInvalid
+	 * }
+	 * ```
+	 *
+	 * @since 0.1.0
+	 * @public
 	 */
 	readonly Id: QueryKit<Reg>["Id"] & {
+		/**
+		 * The schema of an id that decodes only if the store holds an event of `tag`: a command's input names an
+		 * event this way. It requires the store's reader (`EventStoreReader`), which a store's layer provides.
+		 *
+		 * **Example** (Decoding an id only if the store holds its event)
+		 *
+		 * ```ts
+		 * import { Effect, Exit, Schema as S } from "effect"
+		 * import { Actor, Commands } from "causalog"
+		 * import { Memory } from "causalog/memory"
+		 * import { BookAdded, Id, library } from "./library.js"
+		 *
+		 * const program = Effect.gen(function* () {
+		 *   const { ids } = yield* Commands.run(BookAdded, { title: "Emma", isbn: "978-0141439587" })
+		 *   const asBook = yield* Effect.exit(S.decodeUnknownEffect(Id.existing("BookAdded"))(ids.bookAdded))
+		 *   const asMember = yield* Effect.exit(S.decodeUnknownEffect(Id.existing("MemberRegistered"))(ids.bookAdded))
+		 *   return [Exit.isSuccess(asBook), Exit.isSuccess(asMember)]
+		 * })
+		 *
+		 * Effect.runPromise(program.pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))).then(console.log)
+		 * // [ true, false ]
+		 * ```
+		 *
+		 * @since 0.1.0
+		 * @public
+		 */
 		readonly existing: <const T extends keyof Reg["events"] & string>(
 			tag: T
 		) => S.Codec<EventId<T>, string, EventStoreReader>
 	}
+	/**
+	 * @since 0.1.0
+	 * @public
+	 */
 	readonly Command: {
 		/**
 		 * A command typed by the registry, as one definition object
 		 * (`Command.ts`): `Command.make(name, { description, offline, input,
 		 * requires, emits, handle })`.
+		 *
+		 * **Example** (Defining a command that decides nothing)
+		 *
+		 * ```ts
+		 * import { Effect, Schema as S } from "effect"
+		 * import { Actor, Commands } from "causalog"
+		 * import { Memory } from "causalog/memory"
+		 * import { Command, library } from "./library.js"
+		 *
+		 * const EnrolMember = Command.make("EnrolMember", {
+		 *   description: "Registers a member under the name they give.",
+		 *   offline: true,
+		 *   input: { name: S.String },
+		 *   emits: ["MemberRegistered"],
+		 *   handle: (input, chain) => chain.add("member", { tag: "MemberRegistered", payload: { name: input.name }, backlinks: {} }),
+		 * })
+		 *
+		 * const program = Effect.map(Commands.run(EnrolMember, { name: "Mary" }), ({ ids }) => Object.keys(ids))
+		 * Effect.runPromise(program.pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))).then(console.log)
+		 * // [ 'member' ]
+		 * ```
+		 *
+		 * @since 0.1.0
+		 * @public
 		 */
 		readonly make: Command.Make<Reg>
 		/**
@@ -97,15 +177,82 @@ export interface Kit<Reg extends AnyRegistry> extends Omit<QueryKit<Reg>, "Id"> 
 		 * `Command.record("CourierOnboarded", { offline: true })` is named by
 		 * the tag, takes the event's payload fields and backlinks, flat, and
 		 * appends that one event (`Command.ts`).
+		 *
+		 * **Example** (Recording a fact from elsewhere)
+		 *
+		 * ```ts
+		 * import { Effect } from "effect"
+		 * import { Actor, Commands } from "causalog"
+		 * import { Memory } from "causalog/memory"
+		 * import { Command, library } from "./library.js"
+		 *
+		 * // Named by the tag; its input is the event's payload fields and backlinks, flat.
+		 * const RecordMember = Command.record("MemberRegistered", { offline: true })
+		 * console.log(RecordMember.name) // MemberRegistered
+		 *
+		 * const program = Effect.map(Commands.run(RecordMember, { name: "Mary" }), ({ ids }) => Object.keys(ids))
+		 * Effect.runPromise(program.pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))).then(console.log)
+		 * // [ 'memberRegistered' ]
+		 * ```
+		 *
+		 * @since 0.1.0
+		 * @public
 		 */
 		readonly record: Command.RecordCommand<Reg>
 	}
+	/**
+	 * @since 0.1.0
+	 * @public
+	 */
 	readonly Requirement: {
 		/**
 		 * A requirement typed by the registry, as `Requirement.make`: a
 		 * condition on a query's answer,
 		 * `Requirement.make("Name", { over, holds, otherwise })`. `over` is
 		 * required; a call without it throws.
+		 *
+		 * **Example** (Requiring that a member never borrowed)
+		 *
+		 * ```ts
+		 * import { Effect, Schema as S } from "effect"
+		 * import { Actor, Commands } from "causalog"
+		 * import { Memory } from "causalog/memory"
+		 * import { BookAdded, Command, Id, library, LoansOfMember, MemberRegistered, Requirement, refuse } from "./library.js"
+		 *
+		 * const NeverBorrowed = Requirement.make("NeverBorrowed", {
+		 *   over: LoansOfMember,
+		 *   holds: (loans) => loans.length === 0,
+		 *   otherwise: refuse("BorrowedBefore", "This member has borrowed before."),
+		 * })
+		 *
+		 * // A command checks it on the member its input names.
+		 * const FirstLoan = Command.make("FirstLoan", {
+		 *   description: "Lends a book to a member who never borrowed one.",
+		 *   offline: false,
+		 *   input: { book: Id.existing("BookAdded"), member: Id.existing("MemberRegistered"), day: S.String },
+		 *   requires: (input) => [NeverBorrowed.for({ member: input.member })],
+		 *   emits: ["BookLoaned"],
+		 *   handle: (input, chain) =>
+		 *     chain.add("loan", { tag: "BookLoaned", payload: { day: input.day }, backlinks: { book: input.book, member: input.member } }),
+		 * })
+		 *
+		 * const program = Effect.gen(function* () {
+		 *   const emma = (yield* Commands.run(BookAdded, { title: "Emma", isbn: "978-0141439587" })).ids.bookAdded
+		 *   const persuasion = (yield* Commands.run(BookAdded, { title: "Persuasion", isbn: "978-0141439686" })).ids.bookAdded
+		 *   const member = (yield* Commands.run(MemberRegistered, { name: "Mary" })).ids.memberRegistered
+		 *   yield* Commands.run(FirstLoan, { book: emma, member, day: "2026-12-14" })
+		 *   // Mary has borrowed now: her second first loan is refused.
+		 *   return yield* Effect.flip(Commands.run(FirstLoan, { book: persuasion, member, day: "2026-12-15" }))
+		 * })
+		 *
+		 * Effect.runPromise(program.pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))).then((refusal) =>
+		 *   console.log(refusal._tag, refusal.message)
+		 * )
+		 * // BorrowedBefore This member has borrowed before.
+		 * ```
+		 *
+		 * @since 0.1.0
+		 * @public
 		 */
 		readonly make: <
 				const Name extends string,
@@ -124,27 +271,140 @@ export interface Kit<Reg extends AnyRegistry> extends Omit<QueryKit<Reg>, "Id"> 
 				Requirement.MetadataOf<Name, E, Or>,
 				A
 			>
-		/** A requirement's refusal, as the kit's `refuse`. */
+		/**
+		 * A requirement's refusal, as the kit's `refuse`.
+		 *
+		 * **Example** (Naming a refusal)
+		 *
+		 * ```ts
+		 * import { Requirement } from "./library.js"
+		 *
+		 * const BookLost = Requirement.refuse("BookLost", "This book is lost.")
+		 *
+		 * console.log(BookLost.tag) // BookLost
+		 * console.log(BookLost.defaultMessage) // This book is lost.
+		 * ```
+		 *
+		 * @since 0.1.0
+		 * @public
+		 */
 		readonly refuse: typeof Requirement.refuse
-		/** A `detail` result naming which of a requirement's refusals applies: `new Requirement.Refused({ name })`. */
+		/**
+		 * A `detail` result naming which of a requirement's refusals applies: `new Requirement.Refused({ name })`.
+		 *
+		 * @since 0.1.0
+		 * @public
+		 */
 		readonly Refused: typeof Requirement.Refused
-		/** Whether a value is a refusal `refuse` made (a command's domain failure). */
+		/**
+		 * Whether a value is a refusal `refuse` made (a command's domain failure).
+		 *
+		 * **Example** (Telling a refusal from other failures)
+		 *
+		 * ```ts
+		 * import { Effect } from "effect"
+		 * import { Actor, Commands } from "causalog"
+		 * import { Memory } from "causalog/memory"
+		 * import { BookAdded, LoanBook, library, MemberRegistered, Requirement } from "./library.js"
+		 *
+		 * const program = Effect.gen(function* () {
+		 *   const book = (yield* Commands.run(BookAdded, { title: "Emma", isbn: "978-0141439587" })).ids.bookAdded
+		 *   const member = (yield* Commands.run(MemberRegistered, { name: "Mary" })).ids.memberRegistered
+		 *   yield* Commands.run(LoanBook, { book, member, day: "2026-12-14" })
+		 *   // The book is on loan now: a second loan is refused.
+		 *   return yield* Effect.flip(Commands.run(LoanBook, { book, member, day: "2026-12-15" }))
+		 * })
+		 *
+		 * Effect.runPromise(program.pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))).then((error) =>
+		 *   console.log(Requirement.isRefusal(error), error._tag)
+		 * )
+		 * // true BookAlreadyLoaned
+		 * ```
+		 *
+		 * @since 0.1.0
+		 * @public
+		 */
 		readonly isRefusal: typeof Requirement.isRefusal
-		/** The schema of a refusal's `others` entry: the other requirements that failed with it. */
+		/**
+		 * The schema of a refusal's `others` entry: the other requirements that failed with it.
+		 *
+		 * @since 0.1.0
+		 * @public
+		 */
 		readonly OtherRefusal: typeof Requirement.OtherRefusal
-		/** Any refusal as it travels, whatever its name: for a surface that does not know which command failed. */
+		/**
+		 * Any refusal as it travels, whatever its name: for a surface that does not know which command failed.
+		 *
+		 * @since 0.1.0
+		 * @public
+		 */
 		readonly AnyRefusal: typeof Requirement.AnyRefusal
 	}
 	/**
 	 * A rule over the registry (`Rule.ts`): `Rule.always(name, { over, forEach,
 	 * holds })`, `Rule.stable` or `Rule.sometimes`. `Model.make` checks it.
+	 *
+	 * @since 0.1.0
+	 * @public
 	 */
 	readonly Rule: Rule.Kit<Reg>
-	/** A requirement's refusal (`Requirement.refuse`): `otherwise: refuse("BookOnLoan", "The book is on loan.")`. */
+	/**
+	 * A requirement's refusal (`Requirement.refuse`): `otherwise: refuse("BookAlreadyLoaned", "This book is on loan.")`.
+	 *
+	 * **Example** (Refusing with a name a caller can catch)
+	 *
+	 * ```ts
+	 * import { Effect } from "effect"
+	 * import { Actor, Commands } from "causalog"
+	 * import { Memory } from "causalog/memory"
+	 * import { BookAdded, LoanBook, library, MemberRegistered } from "./library.js"
+	 *
+	 * // `LoanBook`'s requirement says `otherwise: refuse("BookAlreadyLoaned", "This book is on loan.")`.
+	 * const program = Effect.gen(function* () {
+	 *   const book = (yield* Commands.run(BookAdded, { title: "Emma", isbn: "978-0141439587" })).ids.bookAdded
+	 *   const member = (yield* Commands.run(MemberRegistered, { name: "Mary" })).ids.memberRegistered
+	 *   yield* Commands.run(LoanBook, { book, member, day: "2026-12-14" })
+	 *   return yield* Commands.run(LoanBook, { book, member, day: "2026-12-15" }).pipe(
+	 *     Effect.as("lent"),
+	 *     Effect.catchTag("BookAlreadyLoaned", (refusal) => Effect.succeed(refusal.message))
+	 *   )
+	 * })
+	 *
+	 * Effect.runPromise(program.pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))).then(console.log)
+	 * // This book is on loan.
+	 * ```
+	 *
+	 * @since 0.1.0
+	 * @public
+	 */
 	readonly refuse: typeof Requirement.refuse
 }
 
-/** The kit of `registry`: every definition made from it is typed by it. */
+/**
+ * The kit of `registry`: every definition made from it is typed by it.
+ *
+ * **Example** (Taking the kit of a registry)
+ *
+ * ```ts
+ * import { Model } from "causalog"
+ * import { library } from "./library.js"
+ *
+ * const { Query, Filter, Id } = Model.kit(library)
+ *
+ * // Typed by the registry: `Filter.tag` takes only its tags, `via` only the event's backlinks.
+ * const LoansTaken = Query.make("LoansTaken", {
+ *   description: "How many loans a member took.",
+ *   params: { member: Id("MemberRegistered") },
+ *   sources: ({ member }) => Filter.tag("BookLoaned").tracesTo(member, { via: "member" }),
+ *   fold: (f) => f.count(),
+ *   bound: { events: 1_000 },
+ * })
+ * console.log(LoansTaken.name) // LoansTaken
+ * ```
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const kit = <Reg extends AnyRegistry>(registry: Reg): Kit<Reg> => {
 	const queries = queryKit(registry)
 	return {
@@ -174,7 +434,12 @@ export const kit = <Reg extends AnyRegistry>(registry: Reg): Kit<Reg> => {
 // Problems and warnings
 // ============================================================================
 
-/** Why `make` refused a model: each problem names what it is about, and says what is wrong in `message`. */
+/**
+ * Why `make` refused a model: each problem names what it is about, and says what is wrong in `message`.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type ModelProblem =
 	| {
 			readonly _tag: "CommandEmitsUnknownTag"
@@ -242,7 +507,12 @@ export type ModelProblem =
 			readonly message: string
 	  }
 
-/** What `make` warns about: the model is usable, but something is likely wrong. */
+/**
+ * What `make` warns about: the model is usable, but something is likely wrong.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type ModelWarning =
 	| {
 			/** An exposed query with neither a bound nor a materialisation policy (`queries.md` §6). */
@@ -314,7 +584,12 @@ const problemText = (problem: ProblemFields): string => {
 	}
 }
 
-/** `make` refused the model: every problem found, in the order checked. */
+/**
+ * `make` refused the model: every problem found, in the order checked.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export class ModelInvalid extends Data.TaggedError("ModelInvalid")<{
 	readonly model: string
 	readonly problems: ReadonlyArray<ModelProblem>
@@ -331,6 +606,9 @@ export class ModelInvalid extends Data.TaggedError("ModelInvalid")<{
 /**
  * A model: a registry, the commands and queries over it, and the rules that
  * must hold. Made by {@link make}, which checks it.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface Model<
 	Name extends string = string,
@@ -348,7 +626,7 @@ export interface Model<
 	readonly commands: Commands
 	/** The queries, as listed. Every one is exposed in 0.1. */
 	readonly queries: Queries
-	/** The rules, checked statically by {@link make}; over histories by @causalog/testing's `laws/Rules.ts`. */
+	/** The rules, checked statically by {@link make}; over histories by `@causalog/testing`'s `laws/Rules.ts`. */
 	readonly rules: Rules
 	/** The tags a copy of this model holds only as stubs (rule 1′). */
 	readonly horizonOnly: ReadonlyArray<string>
@@ -402,6 +680,27 @@ type OneActor<Commands extends ReadonlyArray<AnyCommandDefinition>, ActorClass> 
  *   those reads are checked: a command that reads the slot itself
  *   (`yield* Clerk`, `Effect.service(Clerk)`) is not, so commands read the
  *   actor through `app` or `actor`.
+ *
+ * **Example** (Making the guide's model)
+ *
+ * ```ts
+ * import { Model } from "causalog"
+ * import { commands, library, OneOpenLoanPerBook, queries } from "./library.js"
+ *
+ * const Desk = Model.make("Desk", { events: library, commands, queries, rules: [OneOpenLoanPerBook] })
+ *
+ * console.log(Object.keys(Desk.commands)) // [ 'BookAdded', 'MemberRegistered', 'LoanBook', 'ReturnBook' ]
+ * console.log(Desk.warnings) // []
+ *
+ * try {
+ *   Model.make("Desk", { events: library, commands: [...commands, ...commands], queries })
+ * } catch (error) {
+ *   console.log((error as Error).name) // ModelInvalid
+ * }
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const make = <
 	const Name extends string,

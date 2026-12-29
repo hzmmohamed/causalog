@@ -98,6 +98,9 @@ export type Witness =
 /**
  * A selected value or a running total that is not a safe integer reached `sum` (§2.2): a defect, as the event's
  * schema let a non-integer through. Thrown by every engine alike, so it fails the run as a defect.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class ValueNotInteger extends Error {
 	readonly _tag = "ValueNotInteger"
@@ -113,6 +116,9 @@ export class ValueNotInteger extends Error {
  * A `groupBy` path could not be walked from an event: an ancestor on the way is unknown. `Queries.run` reads the
  * ancestors a path passes through before folding; a caller folding by hand passes them as the context's
  * `lookup`. A defect.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class KeyUnresolved extends Error {
 	readonly _tag = "KeyUnresolved"
