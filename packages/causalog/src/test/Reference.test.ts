@@ -199,7 +199,7 @@ const reportEntries = (): ReadonlyArray<{
 		})
 
 describe("the reference pages", () => {
-	it.fails(
+	it(
 		"#616: the reference has a section for every public member",
 		() => {
 			const listed = members().filter((m) => !m.internal)
@@ -234,7 +234,7 @@ describe("the reference pages", () => {
 		180_000
 	)
 
-	it.fails(
+	it(
 		"#616: a member's section shows its signature, its comment and its examples",
 		() => {
 			// `Registry.define`: its signature, its comment's first sentence and the block of its comment.
@@ -275,7 +275,7 @@ describe("the reference pages", () => {
 		180_000
 	)
 
-	it.fails(
+	it(
 		"#616: an entry's page is generated from the comments, not copied from the report",
 		() => {
 			const dirs = packageDirs()
