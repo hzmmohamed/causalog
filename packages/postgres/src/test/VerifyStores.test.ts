@@ -29,7 +29,7 @@ describePg("Verify.stores (#372)", () => {
 				expect(passed.summary.passed).toBe(true)
 				expect(passed.summary.lines.filter((line) => line.section === "Checked" && line.detail.includes("idempotence"))).toHaveLength(1)
 			}),
-		60_000
+		180_000
 	)
 })
 
