@@ -32,13 +32,15 @@
  * 9. The CommonJS declarations (`scripts/dts-values.ts`): in each package that publishes `.d.cts` files, every
  *    `.d.ts` under `dist` has its `.d.cts` twin, and every relative import of a `.d.cts` names a `.cjs` file whose
  *    `.d.cts` is there (a `.js` one would reach the ESM tree, which a consumer with `skipLibCheck` never notices). A
- *    package published as ESM only ships no `.d.cts`.
+ *    package published as ESM only ships no `.d.cts`. Only the code's specifiers count: a JSDoc example may import
+ *    `./library.js` (`node --test scripts/dts-values.test.ts`).
  *
  * Plain Node (>= 22.18 strips the types).
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { commonJsDeclarationProblems } from "./dts-values.ts";
 
 const root = resolve(import.meta.dirname, "..");
 const pkgDir = join(root, "packages", "causalog");
@@ -277,41 +279,6 @@ export const LibraryApi = Api.make(Library, { expose: { commands: [AddBook], que
 
 export const confirmAdd = (id: string) => Api.confirm(LibraryApi, id)
 `;
-
-/** Every file under `dir` whose name ends with `suffix`, as paths relative to `dir`. */
-const filesUnder = (dir: string, suffix: string): Array<string> =>
-	(readdirSync(dir, { recursive: true, encoding: "utf8" }) as Array<string>).filter((f) => f.endsWith(suffix));
-
-/** Step 9: what is wrong with the CommonJS declarations of each published package (nothing, when it is right). */
-const commonJsDeclarationProblems = (packagesDir: string): Array<string> => {
-	const problems: Array<string> = [];
-	for (const dir of readdirSync(packagesDir)) {
-		const dist = join(packagesDir, dir, "dist");
-		const manifest = join(packagesDir, dir, "package.json");
-		if (!existsSync(dist) || !existsSync(manifest)) continue;
-		const pkg = JSON.parse(readFileSync(manifest, "utf8")) as { name: string; private?: boolean; exports?: unknown };
-		if (pkg.private === true || pkg.exports === undefined) continue;
-		const twins = filesUnder(dist, ".d.cts");
-		if (!JSON.stringify(pkg.exports).includes(".d.cts")) {
-			if (twins.length > 0) problems.push(`${pkg.name}: published as ESM only, yet its dist holds ${twins.length} .d.cts file(s) (${twins[0]})`);
-			continue;
-		}
-		for (const file of filesUnder(dist, ".d.ts"))
-			if (!existsSync(join(dist, file.replace(/\.d\.ts$/, ".d.cts")))) problems.push(`${pkg.name}: dist/${file} has no .d.cts twin`);
-		for (const file of twins) {
-			const text = readFileSync(join(dist, file), "utf8");
-			for (const [, , specifier] of text.matchAll(/(?:from|import)\s*\(?\s*(["'])(\.\.?\/[^"']*)\1/g)) {
-				if (!specifier!.endsWith(".cjs")) {
-					problems.push(`${pkg.name}: dist/${file} imports "${specifier}", not a .cjs file`);
-					continue;
-				}
-				const target = join(dist, dirname(file), specifier!.replace(/\.cjs$/, ".d.cts"));
-				if (!existsSync(target)) problems.push(`${pkg.name}: dist/${file} imports "${specifier}", which has no .d.cts`);
-			}
-		}
-	}
-	return problems;
-};
 
 /** Step 8: emits the library's declarations, outside the workspace's packages; the specifiers that are not a package's. */
 const emitLibrary = (): ReadonlyArray<string> => {
