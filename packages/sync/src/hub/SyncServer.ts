@@ -5,6 +5,9 @@
  * Handles external backlink validation, cross-chain dependencies, and idempotency.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @experimental
  */
 import {
 	EventNotFound,
@@ -117,6 +120,9 @@ import {
  * position, and `receive`, what a device may receive. Both take the caller's
  * `Actor` as the authentication middleware provides it, with the
  * application's type `App` as its `app`.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface HubOptions<App = unknown> {
 	readonly admit: Admission<Actor.Value<App>>
@@ -149,10 +155,18 @@ export interface HubOptions<App = unknown> {
  * `Quarantine.accept` does) at the start of each `SubmitBatch` once the hub's
  * clock has passed their claimed time, or by `Quarantine.releaseDue` from a
  * fiber of the host's.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type ClockAheadOption = Duration.Input | false
 
-/** DR-23's window: 5 minutes. */
+/**
+ * DR-23's window: 5 minutes.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const DEFAULT_CLOCK_AHEAD: Duration.Duration = Duration.minutes(5)
 
 /**
@@ -160,6 +174,9 @@ export const DEFAULT_CLOCK_AHEAD: Duration.Duration = Duration.minutes(5)
  * than the device's last acknowledged sync (`docs/architecture/threat-model.md`
  * §5): admitted all the same (devices are offline for days), shown in the
  * device's `syncProgress`.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const OLDER_THAN_LAST_SYNC = "older than last sync"
 
@@ -172,6 +189,9 @@ const sequenceOfPosition = (position: Position): number => {
 /**
  * A trusted hub's options (`Sync.layerHubTrusted`): it judges no caller, and
  * declares its backup-safe watermark by `backupSafe`.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface TrustedHubOptions {
 	readonly backupSafe: BackupSafe
@@ -183,13 +203,21 @@ export interface TrustedHubOptions {
  * The hub's identity and backup-safe watermark: the hub store's
  * instance id (a restore changes it) and the watermark, an instance-less
  * position of that store at or below its head.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface HubWatermarkNow {
 	readonly storeInstance: string
 	readonly backupSafe: Position
 }
 
-/** Who is calling: the `Actor` the RPC's authentication middleware provided. */
+/**
+ * Who is calling: the `Actor` the RPC's authentication middleware provided.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Caller {
 	readonly actor: Actor.Value
 }
@@ -216,6 +244,9 @@ interface DependencyGraph {
  * A chain the hub judged per event and settled: its admitted events
  * stored (or already held: storing is idempotent per event), its quarantined
  * ones held in the quarantine, its refused ones neither.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface ChainAdmitted {
 	readonly chainId: string
@@ -230,7 +261,12 @@ export interface ChainAdmitted {
 	readonly refusal?: ChainError | undefined
 }
 
-/** One chain of a batch with what the hub did with it. */
+/**
+ * One chain of a batch with what the hub did with it.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface ChainOutcome {
 	readonly chain: EventChainType
 	readonly result: Result.Result<ChainAdmitted, ChainError>
@@ -238,6 +274,9 @@ export interface ChainOutcome {
 
 /**
  * Server-side sync service interface.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface SyncServerService {
 	/**
@@ -345,6 +384,9 @@ export interface SyncServerService {
 
 /**
  * Context tag for the sync server service.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class SyncServer extends Context.Service<SyncServer, SyncServerService>()(
 	"causalog/SyncServer"
@@ -568,6 +610,19 @@ type ServedNode = EncodedEventNode
  * callers by them; with {@link TrustedHubOptions} it admits by structure only
  * and serves every event to every caller. Either way it declares its
  * backup-safe watermark by `options.backupSafe`.
+ *
+ * **Example** (A trusted SyncServer for tests)
+ *
+ * ```ts
+ * import { Layer } from "effect"
+ * import { BackupSafe, SyncServer } from "@causalog/sync/hub"
+ *
+ * export const server = Layer.effect(SyncServer.SyncServer, SyncServer.make({ backupSafe: BackupSafe.atHead }))
+ * // Layer<SyncServer, never, HubStore>
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const make = (options: HubOptions | TrustedHubOptions) => Effect.gen(function* () {
 	// The hub's judgement of callers, when it has one (`Sync.layerHub`); a trusted hub has none.
@@ -1848,12 +1903,36 @@ export const make = (options: HubOptions | TrustedHubOptions) => Effect.gen(func
 /**
  * The services a hub's {@link SyncServer} runs on: its store's, with the
  * {@link DeviceLedger}, its {@link AliasTable} and the {@link QuarantineStore}.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type HubStore = EventStore | Sequenced | SyncInbox | DeviceLedger | AliasTable | QuarantineStore
 
 /**
  * The {@link SyncServer} of a hub judging its devices by `options` (what
  * `Sync.layerHub` builds the hub from).
+ *
+ * **Example** (The SyncServer of a judging hub, and a read from it)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { BackupSafe, Receive, SyncServer } from "@causalog/sync/hub"
+ * import type { Actor } from "causalog"
+ * import type { Admission } from "@causalog/sync/hub"
+ *
+ * declare const admit: Admission.Admission<Actor.Value>
+ *
+ * export const server = SyncServer.layer({ admit, receive: Receive.everything, backupSafe: BackupSafe.atHead })
+ * export const rewrites = Effect.gen(function* () {
+ *   const hub = yield* SyncServer.SyncServer
+ *   return yield* hub.aliasVersion
+ * })
+ * // Effect<number, StorageFailure, SyncServer>: how many history rewrites the hub holds
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const layer = <App = unknown>(options: HubOptions<App>): Layer.Layer<SyncServer, never, HubStore> =>
 	Layer.effect(SyncServer, make(options as HubOptions))

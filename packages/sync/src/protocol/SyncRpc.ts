@@ -2,6 +2,9 @@
  * The sync RPCs (`docs/spec/sync-protocol.md`) as an Effect RPC group.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @experimental
  */
 import { Rpc, RpcGroup } from "effect/rpc"
 import { Schema } from "effect"
@@ -42,10 +45,18 @@ import { SyncAuthMiddleware, SyncProtocolMiddleware } from "./SyncRpcMiddleware.
  *
  * This is the default name (DR-25); this library's hub does not read the
  * header, so a host whose server reads another name sends that one instead.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const RPC_PROTOCOL_HEADER = "x-causalog-rpc"
 
-/** Value a v4 (Effect 4) client sends for {@link RPC_PROTOCOL_HEADER}. */
+/**
+ * Value a v4 (Effect 4) client sends for {@link RPC_PROTOCOL_HEADER}.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const RPC_PROTOCOL_EFFECT4 = "effect4"
 
 /**
@@ -60,6 +71,9 @@ export const RPC_PROTOCOL_EFFECT4 = "effect4"
  * client through the middleware declarations, and a handler may fail with them
  * directly (Effect 4.1.3), as `IsProcessed` does. `Handshake` is outside the
  * version middleware, so the version refusals are its own errors.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class EventSyncRpcs extends RpcGroup.make(
 	Rpc.make("SubmitBatch", {

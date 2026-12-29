@@ -47,6 +47,9 @@
  * `Sync.health`.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @experimental
  */
 import { Clock, Context, DateTime, Duration, Effect, Layer, Option, Redacted, SubscriptionRef } from "effect"
 import { RpcClient, RpcSerialization } from "effect/rpc"
@@ -82,25 +85,43 @@ export type { SyncFailureKind, SyncHealth } from "./PushWorker.js"
 // The hub
 // ============================================================================
 
-/** A device's bearer token. */
+/**
+ * A device's bearer token.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type Bearer = string | Redacted.Redacted<string>
 
 /**
  * How a device reaches its hub: {@link rpc} or {@link http}. `E` and `R` are
  * what making the connection may fail with and requires.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface HubConnection<out E = never, out R = never> {
 	/** The hub, connected for the device `origin`, in the device's scope. */
 	readonly connect: (origin: string) => Effect.Effect<HubService, E, R | Scope.Scope>
 }
 
-/** An RPC client of the sync RPCs. */
+/**
+ * An RPC client of the sync RPCs.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type SyncRpcClient = RpcClient.FromGroup<typeof EventSyncRpcs, RpcClientError.RpcClientError>
 
 /** The client middlewares a device provides when it makes its client: its credentials and its protocol version. */
 type DeviceMiddlewares = RpcMiddleware.ForClient<SyncAuthMiddleware> | RpcMiddleware.ForClient<SyncProtocolMiddleware>
 
-/** What {@link rpc} and {@link http} take besides the client. */
+/**
+ * What {@link rpc} and {@link http} take besides the client.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface HubOptions {
 	/** The device's token, sent as `authorization: Bearer <token>` with every call. */
 	readonly bearer: Bearer
@@ -113,6 +134,23 @@ export interface HubOptions {
  * (`RpcTest.makeClient(SyncRpc.EventSyncRpcs)` in a test). The device makes it
  * with its own middlewares provided: its bearer token and its protocol
  * version, so the hub's layer carries neither.
+ *
+ * **Example** (A hub in the same process, for a test)
+ *
+ * ```ts
+ * import { RpcTest } from "effect/rpc"
+ * import { SyncRpc } from "@causalog/sync"
+ * import { Sync } from "@causalog/sync/device"
+ *
+ * declare const token: string
+ *
+ * // The device's client talks to the hub's RPC handlers in memory, with no network.
+ * export const hub = Sync.rpc(RpcTest.makeClient(SyncRpc.EventSyncRpcs), { bearer: token })
+ * // pass it as `hub` to Sync.layerDevice; provide the hub's handlers to run it
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const rpc = <E, R>(
 	makeClient: Effect.Effect<SyncRpcClient, E, R>,
@@ -130,6 +168,22 @@ export const rpc = <E, R>(
 /**
  * The hub served at `url` over HTTP (NDJSON), through the `HttpClient` in
  * context (`FetchHttpClient.layer` in a browser or on Node).
+ *
+ * **Example** (A hub over HTTP)
+ *
+ * ```ts
+ * import { Redacted } from "effect"
+ * import { Sync } from "@causalog/sync/device"
+ *
+ * declare const token: Redacted.Redacted<string>
+ *
+ * // Batches of at most 1 MB of chains, each call carrying the device's token.
+ * export const hub = Sync.http("https://library.example.com/rpc", { bearer: token, maxBytes: 1_000_000 })
+ * // HubConnection<never, HttpClient>: provide FetchHttpClient.layer
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const http = (url: string, options: HubOptions): HubConnection<never, HttpClient.HttpClient> =>
 	rpc(
@@ -146,6 +200,9 @@ export const http = (url: string, options: HubOptions): HubConnection<never, Htt
 /**
  * Where the device keeps the state of its selections (cursors and
  * watermarks), in memory: each restart probes every selection once.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const layerStateInMemory: Layer.Layer<StreamStateStore> = layerMemory
 
@@ -153,6 +210,22 @@ export const layerStateInMemory: Layer.Layer<StreamStateStore> = layerMemory
  * Where the device keeps the state of its selections, in a key-value
  * backing (`streamStateBacking(backing)` of `@causalog/kv`), beside the
  * events it describes: a restart while offline still serves what converged.
+ *
+ * **Example** (Selections' state that survives a restart)
+ *
+ * ```ts
+ * import { Sync } from "@causalog/sync/device"
+ * import type { StreamStateKV } from "causalog/sync-ports"
+ *
+ * // `streamStateBacking(backing)` of @causalog/kv, over the device's own key-value store.
+ * declare const backing: StreamStateKV
+ *
+ * export const state = Sync.layerStateInBacking(backing) // Layer<StreamStateStore>
+ * // pass it as `state` to Sync.layerDevice
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const layerStateInBacking = (backing: StreamStateKV): Layer.Layer<StreamStateStore> => layerKv(backing)
 
@@ -160,7 +233,12 @@ export const layerStateInBacking = (backing: StreamStateKV): Layer.Layer<StreamS
 // The device
 // ============================================================================
 
-/** What the device pushes. */
+/**
+ * What the device pushes.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface PushOptions {
 	/** The push selectors (DR-25): what goes first. */
 	readonly selectors: ReadonlyArray<PushSelector>
@@ -171,7 +249,12 @@ export interface PushOptions {
 	readonly holdBack?: Duration.Input | undefined
 }
 
-/** What {@link layerDevice} takes besides the registry. */
+/**
+ * What {@link layerDevice} takes besides the registry.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface DeviceOptions<E, R> {
 	/** The device's name, which every push names (DR-25) and the hub's device ledger records. */
 	readonly origin: string
@@ -187,10 +270,18 @@ export interface DeviceOptions<E, R> {
  * Why a drain's pull stopped: every selection ran (`DONE`), no answer from
  * the hub, the device's store failed, the window closed, or the push ended
  * the drain before the pull began (`NOT_RUN`).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type PullStop = "DONE" | "UNREACHABLE" | "STORAGE_FAILED" | "DEADLINE" | "NOT_RUN"
 
-/** What a drain's pull did. */
+/**
+ * What a drain's pull did.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface PullResult {
 	/** Each selection that ran to its end, in order; one cut by the window or a failure is not listed. */
 	readonly runs: ReadonlyArray<RunStats>
@@ -199,7 +290,12 @@ export interface PullResult {
 	readonly failure?: string
 }
 
-/** What one {@link drain} did. */
+/**
+ * What one {@link drain} did.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface DrainReport {
 	/** The push: its cycles, the events acknowledged, and why it stopped. */
 	readonly pushed: DrainResult
@@ -213,7 +309,12 @@ const notPulled: PullResult = { runs: [], stoppedBy: "NOT_RUN" }
 /** A pull the window closed on before it began. */
 const windowClosed: PullResult = { runs: [], stoppedBy: "DEADLINE" }
 
-/** What {@link drain} fails with: what the device has to act on (the module's comment). */
+/**
+ * What {@link drain} fails with: what the device has to act on (the module's comment).
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type DrainError =
 	| SyncAuthDenied
 	| ProtocolTooOld
@@ -221,14 +322,24 @@ export type DrainError =
 	| ReplicatedEventRejected
 	| ReplicationUnsupported
 
-/** The device {@link layerDevice} assembles. */
+/**
+ * The device {@link layerDevice} assembles.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface DeviceService {
 	readonly drain: (options: { readonly within: Duration.Input }) => Effect.Effect<DrainReport, DrainError>
 	/** The link's health; a UI can follow its `changes`. */
 	readonly health: SubscriptionRef.SubscriptionRef<SyncHealth>
 }
 
-/** The device, as {@link layerDevice} provides it. */
+/**
+ * The device, as {@link layerDevice} provides it.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export class Device extends Context.Service<Device, DeviceService>()("causalog/sync/Device") {}
 
 /** A push that stopped before its first cycle. */
@@ -245,6 +356,29 @@ const errorMessage = (error: { readonly _tag: string }): string =>
 /**
  * The device: its hub, its push scheduler, a replicator for its selections
  * with their state in `options.state`, over the device store in context.
+ *
+ * **Example** (A front-desk tablet of the library)
+ *
+ * ```ts
+ * import { Layer } from "effect"
+ * import { FetchHttpClient } from "effect/http"
+ * import { ReplicationStream, Sync } from "@causalog/sync/device"
+ * import { Filter, library } from "./library.js"
+ *
+ * declare const token: string
+ * const loans = ReplicationStream.constant("loans", [Filter.tag("BookLoaned")])
+ *
+ * export const device = Sync.layerDevice(library, {
+ *   origin: "front-desk-tablet",
+ *   hub: Sync.http("https://library.example.com/rpc", { bearer: token }),
+ *   push: { selectors: [], holdBack: "1 hour" },
+ *   pull: [loans],
+ *   state: Sync.layerStateInMemory,
+ * }).pipe(Layer.provide(FetchHttpClient.layer)) // Layer<Sync.Device, never, Store.Device>
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const layerDevice = <E = never, R = never>(
 	registry: Registry.Any,
@@ -405,13 +539,34 @@ export const layerDevice = <E = never, R = never>(
  * interrupted there, which may be mid-call or mid-page, and the next drain
  * resumes it from its last stored page, losing and duplicating nothing. A
  * window of 0 does nothing.
+ *
+ * **Example** (A background task with 25 seconds to run)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Sync } from "@causalog/sync/device"
+ *
+ * export const backgroundSync = Effect.gen(function* () {
+ *   const report = yield* Sync.drain({ within: "25 seconds" })
+ *   yield* Effect.logInfo(`${report.pushed.acked} pushed, ${report.pulled.runs.length} selections pulled`)
+ *   return report.pulled.stoppedBy // "DONE", "UNREACHABLE", "STORAGE_FAILED", "DEADLINE" or "NOT_RUN"
+ * }) // Effect<PullStop, Sync.DrainError, Sync.Device>
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const drain = (options: { readonly within: Duration.Input }): Effect.Effect<DrainReport, DrainError, Device> =>
 	Effect.gen(function* () {
 		return yield* (yield* Device).drain(options)
 	})
 
-/** The device's link health, as its last drain saw it. */
+/**
+ * The device's link health, as its last drain saw it.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const health: Effect.Effect<SyncHealth, never, Device> = Effect.gen(function* () {
 	return yield* SubscriptionRef.get((yield* Device).health)
 })

@@ -3,11 +3,20 @@
  * events admission held back, and the two hub commands that settle one.
  *
  * ```ts
- * const events = Registry.define({ Org: { … }, Quarantine: Quarantine.events })
+ * import { Effect, Schema as S } from "effect"
+ * import { Registry } from "causalog"
+ * import { Quarantine } from "@causalog/sync/hub"
  *
- * const held = yield* Quarantine.list()                 // oldest received first
- * yield* Quarantine.accept(held[0].event.id)            // joins the folds now
- * yield* Quarantine.reject(held[1].event.id, "forged")  // a rejection is recorded
+ * export const events = Registry.define({
+ *   Catalog: { BookAdded: { payload: { title: S.String }, oneFactPer: ["title"] } },
+ *   Quarantine: Quarantine.events,
+ * })
+ *
+ * export const settle = Effect.gen(function* () {
+ *   const [first, second] = yield* Quarantine.list() // oldest received first
+ *   if (first !== undefined) yield* Quarantine.accept(first.event.id) // joins the folds now
+ *   if (second !== undefined) yield* Quarantine.reject(second.event.id, "forged") // a rejection is recorded
+ * })
  * ```
  *
  * A quarantined event is stored on the hub apart from its log, with its
@@ -30,6 +39,9 @@
  *   batch it judges; a host may also run it from a fiber of its own.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @experimental
  */
 import { DateTime, Effect, Option, Schema as S } from "effect"
 
@@ -44,13 +56,21 @@ import type { Position } from "causalog/store"
 import type { AppendError, ReplicatedEventRefused } from "causalog/internal"
 import type { QuarantinedEvent } from "causalog/sync-ports"
 
-/** The tag of the rejection event {@link reject} appends. */
+/**
+ * The tag of the rejection event {@link reject} appends.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const REJECTED_TAG = "QuarantinedEventRejected"
 
 /**
  * The library's events of the quarantine, as a domain of
  * `Registry.define`: the rejection {@link reject} appends, one fact per
  * rejected event, naming it (its id, tag and device) and why.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const events = {
 	[REJECTED_TAG]: {
@@ -60,7 +80,12 @@ export const events = {
 	},
 } as const
 
-/** No event of this id is held in the quarantine. */
+/**
+ * No event of this id is held in the quarantine.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export class QuarantinedEventNotFound extends S.TaggedError<QuarantinedEventNotFound>()("QuarantinedEventNotFound", {
 	eventId: S.String,
 }) {}
@@ -68,6 +93,9 @@ export class QuarantinedEventNotFound extends S.TaggedError<QuarantinedEventNotF
 /**
  * The event cannot be accepted yet: a parent of it is still in the
  * quarantine. Accept the parent first (or reject both).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class ParentStillQuarantined extends S.TaggedError<ParentStillQuarantined>()("ParentStillQuarantined", {
 	eventId: S.String,
@@ -77,6 +105,22 @@ export class ParentStillQuarantined extends S.TaggedError<ParentStillQuarantined
 /**
  * The events in the quarantine, oldest received first; with `origin`, only
  * those that device pushed.
+ *
+ * **Example** (What one device's pushes left held)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Quarantine } from "@causalog/sync/hub"
+ *
+ * export const fromAnasPhone = Effect.gen(function* () {
+ *   const held = yield* Quarantine.list({ origin: "ana-phone" })
+ *   return held.map((entry) => `${entry.event.tag}: ${entry.reason}`)
+ * })
+ * // Effect<ReadonlyArray<string>, StorageFailure, QuarantineStore>
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const list = (options?: {
 	readonly origin?: string
@@ -98,7 +142,12 @@ const held = (eventId: string) =>
 		)
 	)
 
-/** What {@link accept} did: the event's position in the log and its `persistedAt`, the acceptance. */
+/**
+ * What {@link accept} did: the event's position in the log and its `persistedAt`, the acceptance.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Accepted {
 	readonly eventId: string
 	readonly position: Position
@@ -110,6 +159,24 @@ export interface Accepted {
  * joins the folds at its position of acceptance, and releases it from the
  * quarantine. Fails {@link ParentStillQuarantined} when a parent of it is
  * still held there.
+ *
+ * **Example** (A librarian's command accepts the oldest held event)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Quarantine } from "@causalog/sync/hub"
+ *
+ * export const acceptOldest = Effect.gen(function* () {
+ *   const [oldest] = yield* Quarantine.list()
+ *   if (oldest === undefined) return undefined
+ *   const { position } = yield* Quarantine.accept(oldest.event.id)
+ *   return position
+ * })
+ * // Effect<Position | undefined, …, QuarantineStore | SyncInbox | Sequenced>
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const accept = (
 	eventId: string
@@ -133,7 +200,12 @@ export const accept = (
 		return { eventId, position: sequencePosition(sequence), persistedAt: accepted.persistedAt }
 	}).pipe(Effect.withSpan("causalog.quarantine.accept", { attributes: { "event.id": eventId } }))
 
-/** What {@link reject} did: the rejection event's id. */
+/**
+ * What {@link reject} did: the rejection event's id.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Rejected {
 	readonly eventId: string
 	readonly rejection: string
@@ -144,6 +216,23 @@ export interface Rejected {
  * {@link REJECTED_TAG}, which the store's registry must include:
  * {@link events}) naming it and `reason`, then releases it from the
  * quarantine. It never enters the log.
+ *
+ * **Example** (A librarian's command rejects a held loan)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Quarantine } from "@causalog/sync/hub"
+ *
+ * declare const loanId: string
+ *
+ * export const rejection = Quarantine.reject(loanId, "the book was never in the catalogue").pipe(
+ *   Effect.map(({ rejection }) => rejection)
+ * )
+ * // Effect<string, …, QuarantineStore | EventStore>: the rejection event's id
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const reject = (
 	eventId: string,
@@ -171,6 +260,21 @@ export const reject = (
  * held waits for it (a parent held for another reason keeps it held until a
  * hub command decides). Returns the ids accepted, in the order they joined the
  * log.
+ *
+ * **Example** (A fiber of the host's that releases held events every minute)
+ *
+ * ```ts
+ * import { Effect, Schedule } from "effect"
+ * import { Quarantine } from "@causalog/sync/hub"
+ *
+ * export const releasing = Quarantine.releaseDue().pipe(
+ *   Effect.tap((ids) => Effect.logInfo(`released ${ids.length} events`)),
+ *   Effect.repeat(Schedule.spaced("1 minute"))
+ * )
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const releaseDue = (): Effect.Effect<
 	ReadonlyArray<string>,

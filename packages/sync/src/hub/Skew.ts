@@ -89,14 +89,24 @@ export const toRecord = (known: KnownBuilds, record: DeviceRecord | undefined): 
 	return presented !== undefined && isForward(known, recorded, presented) ? presented : recorded
 }
 
-/** A device's registry as the hub recorded it, and when it last saw it. */
+/**
+ * A device's registry as the hub recorded it, and when it last saw it.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface SeenRegistry extends DeviceRegistry {
 	readonly origin: string
 	/** When an acknowledged sync last confirmed it, in epoch milliseconds. */
 	readonly seenAt: number
 }
 
-/** How long a device counts as recently seen by default: 30 days. */
+/**
+ * How long a device counts as recently seen by default: 30 days.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const RECENTLY_SEEN_DAYS = 30
 
 /**
@@ -104,6 +114,22 @@ export const RECENTLY_SEEN_DAYS = 30
  * in the last `days` days (default 30): what `Deployment.check`'s `devices`
  * check reads as `recorded` (rule 1), as
  * `recorded: (since) => Sync.recentRegistries({ since })`.
+ *
+ * **Example** (The registries the hub's devices ran last week)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Sync } from "@causalog/sync/hub"
+ *
+ * export const lastWeek = Effect.gen(function* () {
+ *   const seen = yield* Sync.recentRegistries({ days: 7 })
+ *   return seen.map(({ origin, fingerprint }) => `${origin}: ${fingerprint}`)
+ * })
+ * // Effect<ReadonlyArray<string>, StorageFailure, DeviceLedger>
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const recentRegistries = (
 	options: { readonly since?: DateTime.Utc; readonly days?: number; readonly now?: number } = {}
