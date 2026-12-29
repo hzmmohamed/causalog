@@ -28,6 +28,7 @@
 		"release": "pnpm -r publish --access public --provenance --no-git-checks && changeset git-tag",
 		"api-report": "node scripts/api-report.ts",
 		"api-report:check": "node scripts/api-report.ts --check",
+		"api-members": "node scripts/api-members.ts",
 		"error-catalogue": "node scripts/error-catalogue.ts",
 		"error-catalogue:check": "node scripts/error-catalogue.ts --check",
 		"bench:types": "node packages/causalog/bench/types/run.mjs",

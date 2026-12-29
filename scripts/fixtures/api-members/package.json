@@ -1,0 +1,14 @@
+{
+	"name": "api-members-fixture",
+	"private": true,
+	"version": "0.0.0",
+	"type": "module",
+	"description": "A package for scripts/api-members.ts's tests: one namespace, an example that compiles, one that does not, a member with none.",
+	"exports": {
+		".": {
+			"@causalog/source": "./src/index.ts",
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		}
+	}
+}

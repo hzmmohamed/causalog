@@ -6,6 +6,8 @@
  *   node scripts/docs-site.ts reference   write `docs-site/reference/` from `api/*.api.md`, `api/errors.md`
  *                                         and `docs/spec/*.md` (run by `pnpm docs:build`)
  *   node scripts/docs-site.ts examples    extract every code block marked as an example and type-check it
+ *   node scripts/docs-site.ts examples --root <dir>
+ *                                         the same check, on the comments of the package in <dir> only (a fixture)
  *
  * Reference: one page per entry point of each API report (a package with one entry gets one page; the
  * root entry's page carries the report's error catalogue; AE10), the error catalogue and each spec,
@@ -26,11 +28,20 @@
  * generated `tsconfig.json`, so they resolve against that package's own dependencies, as in a project that
  * installed it with its peers, as application code (no declaration emit).
  *
+ * The packages' comments are checked too, through `scripts/api-members.ts --examples`: every fenced ` ```ts `
+ * block in a comment of a package's `src` is type-checked in memory as an application's module, against the
+ * source (no build). A member's example (a block under its `**Example**` line) that does not compile fails the
+ * check; it never fails on a member without one (the example parts' tests require those). Per package it prints
+ * how many callable members have an example, and how many blocks outside an `**Example**` line do not compile
+ * yet (`node scripts/api-members.ts --examples` lists them).
+ *
  * Plain Node (>= 22.18 strips the types); no dependencies beyond the root dev dependencies.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
+
+import { listMembers } from "./api-members.ts";
 
 const root = resolve(import.meta.dirname, "..");
 const site = join(root, "docs-site");
@@ -252,11 +263,17 @@ const plantedUnchecked = [
 ].join("\n");
 const plantedReported = [1, 7, 10, 13, 16, 27];
 
-const examples = () => {
+const examples = (only?: string) => {
 	const reported = uncheckedOf(plantedUnchecked);
 	if (JSON.stringify(reported) !== JSON.stringify(plantedReported)) {
 		console.error(`docs-site: the unchecked-block matcher reported lines ${JSON.stringify(reported)} of the planted page, not ${JSON.stringify(plantedReported)}`);
 		process.exit(1);
+	}
+	// One package's comments (a fixture): the pages and the READMEs are not read.
+	if (only !== undefined) {
+		if (!commentExamples(only)) process.exit(1);
+		console.log("docs-site: examples type-check");
+		return;
 	}
 	rmSync(examplesOut, { recursive: true, force: true });
 	mkdirSync(examplesOut, { recursive: true });
@@ -298,6 +315,8 @@ const examples = () => {
 		}
 	}
 
+	if (!commentExamples()) failed = true;
+
 	if (unchecked.length > 0) {
 		console.error(
 			`docs-site: ${unchecked.length} \`ts\` block(s) that nothing checks; mark each \`ts example\` (a whole module), include it from examples/ with <<<, or write it as \`text\`:\n${unchecked.map((at) => `  ${at}`).join("\n")}`,
@@ -308,10 +327,36 @@ const examples = () => {
 	console.log("docs-site: examples type-check");
 };
 
+/**
+ * The blocks in the packages' comments (api-members), checked against the source: whether every member's example
+ * compiles. `root` is one package's directory (a fixture) in place of the workspace's.
+ */
+const commentExamples = (root?: string): boolean => {
+	let failed = false;
+	const listing = listMembers({ examples: true, ...(root === undefined ? {} : { root }) });
+	for (const pkg of [...new Set(listing.members.map((m) => m.package))]) {
+		const callable = listing.members.filter((m) => m.package === pkg && !m.internal && m.callable);
+		const blocks = (listing.blocks ?? []).filter((b) => b.package === pkg);
+		const failingExamples = blocks.filter((b) => b.member !== null && b.diagnostics.length > 0);
+		const failingOthers = blocks.filter((b) => b.member === null && b.diagnostics.length > 0);
+		console.log(
+			`docs-site: ${pkg}: ${callable.filter((m) => (m.examples ?? []).length > 0).length} of ${callable.length} callable members have an example; ${blocks.length} block(s) in comments${failingOthers.length > 0 ? `, ${failingOthers.length} outside an **Example** line do not compile yet` : ""}`,
+		);
+		for (const b of failingExamples) {
+			console.error(`docs-site: ${b.file}:${b.line}: the example of ${b.member} does not type-check:`);
+			for (const d of b.diagnostics) console.error(`  ${b.file}:${d.line}: ${d.message}`);
+			failed = true;
+		}
+	}
+	return !failed;
+};
+
 const mode = process.argv[2];
 if (mode === "reference") reference();
-else if (mode === "examples") examples();
-else {
-	console.error("usage: node scripts/docs-site.ts reference|examples");
+else if (mode === "examples") {
+	const at = process.argv.indexOf("--root");
+	examples(at >= 0 ? process.argv[at + 1] : undefined);
+} else {
+	console.error("usage: node scripts/docs-site.ts reference|examples [--root <dir>]");
 	process.exit(2);
 }

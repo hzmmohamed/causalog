@@ -161,7 +161,7 @@ const kitCallable = [
 ]
 
 describe("the member list (scripts/api-members.ts)", () => {
-	it.fails(
+	it(
 		"#615: the member list names every public member, the namespaces' and the kit's included",
 		() => {
 			const listing = allMembers()
@@ -218,7 +218,7 @@ describe("the member list (scripts/api-members.ts)", () => {
 		120_000
 	)
 
-	it.fails(
+	it(
 		"#615: the member list finds each member's examples and type-checks them",
 		() => {
 			const fixture = "scripts/fixtures/api-members"
@@ -256,7 +256,7 @@ describe("the member list (scripts/api-members.ts)", () => {
 		60_000
 	)
 
-	it.fails(
+	it(
 		"#615: the member list type-checks the blocks already in the packages' comments",
 		() => {
 			const listing = apiMembers(["--package", "causalog", "--package", "@causalog/sync", "--examples", "--json"])
@@ -307,7 +307,7 @@ describe("the member list (scripts/api-members.ts)", () => {
 		60_000
 	)
 
-	it.fails(
+	it(
 		"#615: an example may import the guide's model as ./library.js",
 		() => {
 			const dir = mkdtempSync(join(tmpdir(), "api-members-"))
@@ -344,7 +344,7 @@ describe("the member list (scripts/api-members.ts)", () => {
 		60_000
 	)
 
-	it.fails(
+	it(
 		"#615: the API report lists every namespace member",
 		() => {
 			const all = reports()
@@ -375,7 +375,7 @@ describe("the member list (scripts/api-members.ts)", () => {
 		120_000
 	)
 
-	it.fails(
+	it(
 		"#615: the budget caps each package's members",
 		async () => {
 			const listing = allMembers()
@@ -427,5 +427,59 @@ describe("the member list (scripts/api-members.ts)", () => {
 			expect(same.code, same.output).toBe(0)
 		},
 		240_000
+	)
+})
+
+describe("the member list's checks (not criteria)", () => {
+	const fixture = "scripts/fixtures/api-members"
+
+	/** Runs a script from the root on the fixture, its exit status and its output. */
+	const run = (script: string, args: ReadonlyArray<string>) => {
+		const done = spawnSync(process.execPath, [join(root, "scripts", script), ...args], {
+			cwd: root,
+			encoding: "utf8",
+			maxBuffer: 64 * 1024 * 1024
+		})
+		return { code: done.status, output: done.stdout + done.stderr }
+	}
+
+	it(
+		"docs:examples fails on a member's example that does not compile, and names it",
+		() => {
+			// The same entry `pnpm docs:examples` runs, on the fixture's comments only.
+			const { code, output } = run("docs-site.ts", ["examples", "--root", fixture])
+			expect(code, output).toBe(1)
+			expect(output).toContain("the example of Shapes.square does not type-check")
+			expect(output).not.toContain("the example of Shapes.circle")
+		},
+		60_000
+	)
+
+	it(
+		"a member's own comment may sit above a line comment, and a module header is nobody's",
+		() => {
+			const listing = apiMembers(["--root", fixture, "--examples", "--json"])
+			const named = (name: string) => listing.members.filter((m) => m.name === name)
+			// The header's **Example** block, above a declaration with no comment of its own.
+			expect(named("Points.origin").map((m) => m.examples)).toEqual([[]])
+			// A comment, then `// eslint-disable-next-line …`, then the function: the example is the function's.
+			const distance = named("Points.distance")
+			expect(distance.map((m) => m.examples?.map((e) => e.diagnostics))).toEqual([[[]]])
+			const points = (listing.blocks ?? []).filter((b) => fromRoot(b.file) === `${fixture}/src/Points.ts`)
+			expect(points.map((b) => b.member)).toEqual([null, "Points.distance"])
+		},
+		60_000
+	)
+
+	it(
+		"api-report --check names the package whose members cap is missing",
+		() => {
+			const file = join(mkdtempSync(join(tmpdir(), "api-budget-")), "no-members.json")
+			writeFileSync(file, `${JSON.stringify({ "api-members-fixture": { total: 5 } }, null, "\t")}\n`)
+			const { code, output } = run("api-report.ts", ["--check", "--root", fixture, "--budget", file])
+			expect(code, output).toBe(1)
+			expect(output).toContain("has no members cap for api-members-fixture")
+		},
+		60_000
 	)
 })

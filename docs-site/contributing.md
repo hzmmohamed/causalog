@@ -10,7 +10,7 @@ The site is [VitePress](https://vitepress.dev), built statically from `docs-site
 |---|---|
 | `pnpm docs:build` | Generates the reference pages, then builds the site into `docs-site/.vitepress/dist`. |
 | `pnpm docs:dev` | The same pages, served locally with live reload. |
-| `pnpm docs:examples` | Extracts every example from the pages and type-checks it (needs `pnpm build` first). |
+| `pnpm docs:examples` | Extracts every example from the pages and type-checks it (needs `pnpm build` first), and type-checks the examples in the packages' comments. |
 
 CI runs `pnpm docs:examples` and `pnpm docs:build` on every pull request (the `docs` job).
 
@@ -39,6 +39,12 @@ A `ts` block without the marker fails the check, so every TypeScript block on a 
 example or included from `examples/` (below); write output and pseudo-code as `text`. A package's README and the
 core's `AGENTS.md` are checked the same way, from the package's own folder (`packages/<dir>/build/docs-examples/`),
 so their examples resolve against that package's dependencies.
+
+The packages' comments are checked too (`scripts/api-members.ts --examples`). An example of a member is a
+`**Example** (A title)` line in its own comment, then a ` ```ts ` block: a whole module, type-checked in memory
+against the source, with no build. It imports by package name, and may import the guide's model as
+`./library.js` (`import { library, LoansOfBook } from "./library.js"`, the model `examples/getting-started/src`
+builds). An example that does not compile fails `pnpm docs:examples`.
 
 ## The guide's code is included, and run
 
