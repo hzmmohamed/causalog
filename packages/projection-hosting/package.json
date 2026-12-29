@@ -23,6 +23,10 @@
 			"import": "./dist/index.js",
 			"default": "./dist/index.js"
 		},
+		"./types/*": {
+			"@causalog/source": "./src/*.ts",
+			"types": "./dist/*.d.ts"
+		},
 		"./package.json": "./package.json"
 	},
 	"files": [
@@ -31,7 +35,7 @@
 		"LICENSE"
 	],
 	"scripts": {
-		"build": "tsup",
+		"build": "tsup && node ../../scripts/dts-values.ts",
 		"clean": "rm -rf dist node_modules",
 		"lint": "oxlint .",
 		"lint:fix": "oxlint --fix .",

@@ -87,7 +87,7 @@ export const confirmAdd = (id: string) => Api.confirm(LibraryApi, id)
 `
 
 describe("Declarations that keep their names (#584)", () => {
-	it.fails(
+	it(
 		"#584: a library exports an Api and its MCP layer, with declarations",
 		() => {
 			for (const [name, text] of [

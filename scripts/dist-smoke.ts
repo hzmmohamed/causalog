@@ -24,13 +24,17 @@
  * 7. `test-dist/legacy-imports.ts` compiles against the built types: importing a sync, lease,
  *    replicator, push-scheduler, projector or display-alias symbol from any entry fails to compile; and a schema a
  *    namespace re-exports (`Actor.Digest`) is a value. `packages/testing/test-dist/` checks the same of
- *    `@causalog/testing/internal`'s `Report` and `Lock` schemas (`scripts/dts-values.ts`).
+ *    `@causalog/testing/internal`'s `Report` and `Lock` schemas.
+ * 8. A library outside the workspace that emits its own declarations (`declaration: true`, `emitDeclarationOnly`)
+ *    exports a kit, a model, an Api and a confirmation built from the built packages, and every type its
+ *    declarations name is named by a package (`causalog`, `causalog/types/Command`, `@causalog/api`, `effect/…`):
+ *    none by a relative path into a `dist` (#584). It is installed as a user's would be, through `node_modules`.
  *
  * Plain Node (>= 22.18 strips the types).
  */
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 const pkgDir = join(root, "packages", "causalog");
@@ -44,8 +48,9 @@ if (["causalog", "sqlite", "kv", "sync", ...PROJECTION].some((dir) => !existsSyn
 	process.exit(1);
 }
 
+// A pattern (`./types/*`) publishes declarations only: nothing to load.
 const specifiers = Object.keys(pkg.exports)
-	.filter((s) => s !== "./package.json")
+	.filter((s) => s !== "./package.json" && !s.includes("*"))
 	.map((s) => (s === "." ? pkg.name : `${pkg.name}/${s.slice(2)}`));
 
 /** The scenario, given `load(specifier)` for the format under test. */
@@ -148,7 +153,7 @@ console.log("  @causalog/sync: 3 entries load; its hub throws the core's EventNo
 const entriesOf = (dir: string): Array<string> => {
 	const p = JSON.parse(readFileSync(join(root, "packages", dir, "package.json"), "utf8")) as { name: string; exports: Record<string, unknown> };
 	return Object.keys(p.exports)
-		.filter((s) => s !== "./package.json")
+		.filter((s) => s !== "./package.json" && !s.includes("*"))
 		.map((s) => (s === "." ? p.name : `${p.name}/${s.slice(2)}`));
 };
 
@@ -239,6 +244,70 @@ const run = (format: "esm" | "cjs") => {
 	}
 };
 
+/** The library of step 8: what the guide teaches a library to export. */
+const library = `import { Schema as S } from "effect"
+import { Model, Registry } from "causalog"
+import { Api } from "@causalog/api"
+
+export const library = Registry.define({
+	Catalog: {
+		BookAdded: { payload: { title: S.String, isbn: S.String }, oneFactPer: ["isbn"] },
+	},
+})
+
+export const { Command, Query, Filter, Id } = Model.kit(library)
+
+export const AddBook = Command.record("BookAdded", { offline: true })
+
+export const Titles = Query.make("Titles", {
+	description: "The catalogue's titles.",
+	params: {},
+	sources: () => Filter.tag("BookAdded"),
+	fold: (f) => f.list((event) => event.payload.title),
+	bound: { events: 1_000 },
+})
+
+export const Library = Model.make("Library", { events: library, commands: [AddBook], queries: [Titles], rules: [] })
+
+export const LibraryApi = Api.make(Library, { expose: { commands: [AddBook], queries: [Titles] } })
+
+export const confirmAdd = (id: string) => Api.confirm(LibraryApi, id)
+`;
+
+/** Step 8: emits the library's declarations, outside the workspace's packages; the specifiers that are not a package's. */
+const emitLibrary = (): ReadonlyArray<string> => {
+	const dir = join(root, "build", "dist-smoke-declarations");
+	rmSync(dir, { recursive: true, force: true });
+	const link = (name: string, target: string) => {
+		mkdirSync(dirname(join(dir, "node_modules", name)), { recursive: true });
+		symlinkSync(target, join(dir, "node_modules", name), "dir");
+	};
+	link("causalog", pkgDir);
+	link("@causalog/api", join(root, "packages", "api"));
+	link("effect", realpathSync(join(pkgDir, "node_modules", "effect")));
+	writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "library", type: "module" }));
+	writeFileSync(join(dir, "library.ts"), library);
+	const compilerOptions = {
+		strict: true,
+		declaration: true,
+		emitDeclarationOnly: true,
+		outDir: "out",
+		module: "NodeNext",
+		moduleResolution: "NodeNext",
+		target: "ES2022",
+		lib: ["ES2022", "DOM"],
+		types: [],
+		skipLibCheck: true,
+	};
+	writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({ compilerOptions, include: ["library.ts"] }));
+	const emitted = spawnSync(join(root, "node_modules", ".bin", "tsgo"), ["-p", join(dir, "tsconfig.json")], { cwd: dir, encoding: "utf8" });
+	if (emitted.status !== 0) throw new Error(`the library's declarations do not emit:\n${emitted.stdout}${emitted.stderr}`);
+	return readdirSync(join(dir, "out"))
+		.filter((f) => f.endsWith(".d.ts"))
+		.flatMap((f) => [...readFileSync(join(dir, "out", f), "utf8").matchAll(/import\("([^"]+)"\)/g)].map((m) => m[1]!))
+		.filter((s) => !/^(causalog|@causalog\/api|effect)(\/|$)/.test(s) || s.includes("node_modules") || s.includes("dist/"));
+};
+
 try {
 	run("esm");
 	run("cjs");
@@ -253,7 +322,11 @@ try {
 		stdio: "inherit",
 	});
 	console.log("  @causalog/testing/internal's Report and Lock schemas are values");
-} catch {
+	const unnamed = emitLibrary();
+	if (unnamed.length > 0) throw new Error(`the library's declarations name types by path: ${[...new Set(unnamed)].join(", ")}`);
+	console.log("  a library that emits declarations exports its kit, model and Api, each type named by a package");
+} catch (e) {
+	if (e instanceof Error && !("status" in e)) console.error(e.message);
 	console.error("\ndist-smoke: failed");
 	process.exit(1);
 }

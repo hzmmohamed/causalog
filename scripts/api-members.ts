@@ -159,7 +159,8 @@ const entriesOf = (pkgDir: string, pkg: Record<string, unknown>): Entry[] => {
 				: (exp as Record<string, unknown>);
 	const entries: Entry[] = [];
 	for (const [subpath, value] of Object.entries(map)) {
-		if (subpath === "./package.json") continue;
+		// A pattern (`./types/*`, every module's declarations) has no one source: the report lists it as internal.
+		if (subpath === "./package.json" || subpath.includes("*")) continue;
 		const target = firstTarget(value);
 		if (!target || target.endsWith(".json")) continue;
 		entries.push({ subpath, source: sourceOf(pkgDir, target) });

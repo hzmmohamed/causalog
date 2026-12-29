@@ -184,6 +184,10 @@ const reportPackage = (pkgDir: string): Report | undefined => {
 		);
 	}
 
+	const exportsMap = (JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8")) as { exports?: Record<string, unknown> }).exports;
+	for (const subpath of Object.keys(exportsMap ?? {}).filter((s) => s.includes("*")))
+		sections.push(`## \`${subpath}\`\n\nEach module's declarations, types only, so a user's own declarations can name them · internal (not public API, not budgeted)`);
+
 	for (const [key, where] of exportedFrom)
 		if (where.length > 1) {
 			const [n, source] = key.split("\u0000");

@@ -6,11 +6,7 @@ export default defineConfig({
 	// it cannot do through the root's namespace object.
 	entry: ["src/index.ts", "src/JsonLogic.ts"],
 	format: ["esm", "cjs"],
-	dts: {
-		compilerOptions: {
-			incremental: false,
-		},
-	},
+	dts: false,
 	// One copy of each shared module across the two entries, in both formats,
 	// so an error class is the same object whichever entry threw it. `treeshake`
 	// hands the CommonJS chunks to rollup, as the core's build does.

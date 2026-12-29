@@ -140,7 +140,7 @@ const plainRegistry = `export const library = Registry.define({
 `
 
 describe("Declarations that keep their names (#584)", () => {
-	it.fails(
+	it(
 		"#584: a library that emits declarations exports a kit, a model and a chain built from causalog",
 		() => {
 			// Outside the causalog package (under the repository's build/), reaching causalog as an installed package
@@ -168,7 +168,7 @@ describe("Declarations that keep their names (#584)", () => {
 		timeout
 	)
 
-	it.fails(
+	it(
 		"#584: a type error and a go-to-definition name the core's types by their own names",
 		() => {
 			const run = compile("declarations-message", { "library.ts": wrongEmits }, check)
@@ -188,7 +188,7 @@ describe("Declarations that keep their names (#584)", () => {
 		timeout
 	)
 
-	it.fails(
+	it(
 		"#584: an id typed through import is the same id typed through require",
 		() => {
 			const sets = [

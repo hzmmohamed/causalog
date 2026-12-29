@@ -118,7 +118,7 @@ const api = Api.make(Library, { expose: { commands: [LoanBook], queries: [] } })
 const tools = Api.layerMcp(api, { tools: { confirm: ["LoanBook"], mode: "catalogue" } })
 
 /** The person, from their own request: fails with `Api.ConfirmFailure` (`ProposalNotFound`, `PlanChanged`, …). */
-const confirmLoan = (proposalId: string, headers: Headers.Input) => Api.confirm(api, proposalId, { headers })
+export const confirmLoan = (proposalId: string, headers: Headers.Input) => Api.confirm(api, proposalId, { headers })
 ```
 
 The memory store keeps nothing between runs. The next step puts the same `Api` over Postgres.

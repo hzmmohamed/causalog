@@ -1,120 +1,61 @@
 /**
- * dts-values: a schema a namespace re-exports is a value in the published declarations, as it is at run time.
+ * dts-values: the published declarations of a package, one file per source module, under the names the source
+ * gives them.
  *
- * The declaration bundler (rollup-plugin-dts, inside tsup) writes `export * as Actor from "./Actor.js"` as a
- * `declare namespace Actor`. For each member it records one kind per name, and the last declaration of that name in
- * the file wins. A schema is a `declare const Digest` followed by `type Digest = typeof Digest.Type`, so the member
- * is taken for a type: the namespace gets `type Actor_Digest = Digest`, exported as `type Actor_Digest as Digest`,
- * and no value, so `Actor.Digest` is a type only though the module exports the schema at run time.
+ *   node ../../scripts/dts-values.ts      (in a package's directory, after tsup has written the JavaScript)
  *
- * {@link restoreNamespaceValues} puts the value back: each `type NS_X = X`, where the file also declares
- * `declare const X`, gains `declare const NS_X: typeof X`, and the namespace's `type NS_X as X` loses its `type`
- * modifier. A member that is only a type has no `declare const`, so it is left alone.
+ * Each package's build bundles its JavaScript with tsup (`dts: false`) and then runs this step. It emits the
+ * declarations of `src` with tsgo (`tsconfig.build.json`, the tests left out) into `dist`, beside the JavaScript:
+ * `src/Model.ts` gives `dist/Model.d.ts`, `src/internal/index.ts` gives `dist/internal/index.d.ts`. Nothing is
+ * bundled, so a namespace re-export stays as written (`export * as Actor`, `export type * as Rule`), each type keeps
+ * its own name and file, and each declaration keeps its JSDoc comment.
  *
- * The bundler loses the other direction too. An entry's `export type * as Rule from "./Rule.js"` names the
- * module's types only, but the bundler writes one namespace per module, values included (another module imports it
- * as a value), and re-exports it from the entry without `type`: `export { a2 as Rule }`, so `Rule.always` would
- * compile against the published declarations and be `undefined` at run time. {@link markTypeOnlyNamespaces} puts
- * the `type` back on each name the entry's source re-exports with `export type * as`, and only on those.
+ * Each `.d.ts` of a package that publishes CommonJS gets a twin, `.d.cts`, whose relative imports name `.cjs` files, for the `require`
+ * condition of `exports`: a CommonJS consumer under `node16` cannot import an ESM declaration file (TS1479).
  *
- * The declarations are written by a worker that takes no plugin or hook, and tsup's `onSuccess` can run before it
- * is done, so a package's `tsup.config.ts` calls {@link restoreOnExit}: the pass runs when the build's process
- * exits, after every file is written (a watch build never exits: run `pnpm build` to check the declarations).
+ * The package's `exports` publish the files under `<package>/types/<Module>`, types only, so a user's own
+ * declarations can name a type of a module no entry exports (`import("causalog/types/Command").Make`).
  */
+import { spawnSync } from "node:child_process"
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
-import { dirname, join, relative } from "node:path"
+import { join, relative, resolve } from "node:path"
+import { fileURLToPath } from "node:url"
 
-/** The declarations of `text` with every type-only namespace member that has a value restored to both. */
-export const restoreNamespaceValues = (text: string): string => {
-	const consts = new Set([...text.matchAll(/^declare const ([\w$]+):/gm)].map((m) => m[1]!))
-	const restored: Array<string> = []
-	const declared = text.replace(
-		/^type ([\w$]+)(<[^\n]*?>)? = ([\w$]+)(<[^\n]*?>)?;$/gm,
-		(line, alias: string, _params, local: string) => {
-			if (!consts.has(local) || consts.has(alias) || !text.includes(`type ${alias} as `)) return line
-			restored.push(alias)
-			return `${line}\ndeclare const ${alias}: typeof ${local};`
-		}
-	)
-	return restored.reduce((out, alias) => out.replaceAll(`type ${alias} as `, `${alias} as `), declared)
-}
-
-/** The names `source` (an entry's TypeScript) re-exports as type-only namespaces: `export type * as Name from "…"`. */
-export const typeOnlyNamespacesOf = (source: string): ReadonlyArray<string> =>
-	[...source.matchAll(/^export type \* as ([\w$]+) from /gm)].map((m) => m[1]!)
-
-/**
- * The declarations of an entry with each of `names` re-exported as a type: in every `export { … }` list, an
- * element `Name` or `local as Name` without `type` gains it. Nothing else changes.
- */
-export const markTypeOnlyNamespaces = (text: string, names: ReadonlyArray<string>): string => {
-	if (names.length === 0) return text
-	const typeOnly = new Set(names)
-	return text.replace(/^export \{([^}]*)\}/gm, (list, body: string) => {
-		let changed = false
-		const elements = body.split(",").map((element) => {
-			const m = /^(\s*)(?:([\w$]+) as )?([\w$]+)(\s*)$/.exec(element)
-			if (m === null || !typeOnly.has(m[3]!)) return element
-			changed = true
-			return `${m[1]}type ${element.slice(m[1]!.length)}`
-		})
-		return changed ? `export {${elements.join(",")}}` : list
-	})
-}
-
-/** A shared chunk's name: the bundler names a chunk `<name>-<hash>.d.ts`, the hash eight characters of base64url. */
-const chunkName = /-[\w-]{8}\.d\.c?ts$/
-
-/**
- * The source of the entry a declaration file under `dist` was built from: `dist/index.d.ts` from `src/index.ts`,
- * `dist/internal/index.d.cts` from `src/internal/index.ts`. A file with a source there is an entry; one without is a
- * shared chunk when its name is a chunk's (undefined). Any other file throws, naming the entry: its type-only
- * namespaces would otherwise go unmarked.
- */
-const entrySourceOf = (dist: string, file: string): string | undefined => {
-	const entry = relative(dist, file).replace(/\.d\.c?ts$/, "")
-	const source = join(dirname(dist), "src", `${entry}.ts`)
-	if (existsSync(source)) return source
-	if (chunkName.test(file)) return undefined
-	throw new Error(`dts-values: the entry ${entry} (${relative(dirname(dist), file)}) has no source at ${relative(dirname(dist), source)}`)
-}
+/** Every relative import of a `.d.ts` file's text named as its CommonJS twin: `"./Model.js"` becomes `"./Model.cjs"`. */
+export const commonJsTwin = (text: string): string =>
+	text.replace(/((?:from|import)\s*\(?\s*)(["'])(\.\.?\/[^"']*?)\.js\2/g, "$1$2$3.cjs$2")
 
 const declarationFiles = (dir: string): Array<string> =>
 	readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
-		entry.isDirectory()
-			? declarationFiles(join(dir, entry.name))
-			: /\.d\.c?ts$/.test(entry.name)
-				? [join(dir, entry.name)]
-				: []
+		entry.isDirectory() ? declarationFiles(join(dir, entry.name)) : entry.name.endsWith(".d.ts") ? [join(dir, entry.name)] : []
 	)
 
-/**
- * Runs {@link restoreNamespaceValues} over every `.d.ts` and `.d.cts` under `dist`, and
- * {@link markTypeOnlyNamespaces} over each entry's, rewriting the ones they change.
- */
-export const restoreDeclarationValues = (dist: string): void => {
-	let files: Array<string> = []
-	try {
-		files = declarationFiles(dist)
-	} catch {
-		return
+/** Emits the declarations of the package in `pkgDir` into its `dist`, with their CommonJS twins. */
+export const emitDeclarations = (pkgDir: string): void => {
+	const root = join(import.meta.dirname, "..")
+	const project = ["tsconfig.build.json", "tsconfig.json"].map((f) => join(pkgDir, f)).find((f) => existsSync(f))
+	if (project === undefined) throw new Error(`dts-values: ${relative(root, pkgDir)} has no tsconfig`)
+	const dist = join(pkgDir, "dist")
+	const started = Date.now()
+	const run = spawnSync(
+		join(root, "node_modules", ".bin", "tsgo"),
+		[
+			...["-p", project],
+			...["--noEmit", "false", "--declaration", "--emitDeclarationOnly"],
+			...["--declarationMap", "false", "--sourceMap", "false", "--incremental", "false"],
+			...["--rootDir", join(pkgDir, "src"), "--outDir", dist],
+		],
+		{ cwd: pkgDir, encoding: "utf8" }
+	)
+	if (run.status !== 0) {
+		process.stderr.write(`${run.stdout}${run.stderr}`)
+		throw new Error(`dts-values: tsgo failed to emit the declarations of ${relative(root, pkgDir)}`)
 	}
-	for (const file of files) {
-		const text = readFileSync(file, "utf8")
-		const source = entrySourceOf(dist, file)
-		const restored = restoreNamespaceValues(text)
-		const fixed =
-			source === undefined ? restored : markTypeOnlyNamespaces(restored, typeOnlyNamespacesOf(readFileSync(source, "utf8")))
-		if (fixed !== text) writeFileSync(file, fixed)
-	}
+	const files = declarationFiles(dist)
+	// A package published as ESM only (no `.d.cts` in its `exports`) needs no twins.
+	const twins = readFileSync(join(pkgDir, "package.json"), "utf8").includes(".d.cts")
+	if (twins) for (const file of files) writeFileSync(file.replace(/\.d\.ts$/, ".d.cts"), commonJsTwin(readFileSync(file, "utf8")))
+	console.log(`dts-values: ${files.length} declaration files${twins ? " and their .d.cts twins" : ""} in ${Date.now() - started} ms`)
 }
 
-/** Restores the values under `dist` once, when this process exits (after tsup's declaration worker is done). */
-export const restoreOnExit = (dist: string): void => {
-	let done = false
-	process.on("exit", () => {
-		if (done) return
-		done = true
-		restoreDeclarationValues(dist)
-	})
-}
+if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) emitDeclarations(process.cwd())

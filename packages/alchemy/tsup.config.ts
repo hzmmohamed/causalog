@@ -10,7 +10,7 @@ export default defineConfig((options: Options) => ({
 	entry: ["./src/index.ts", "./src/Aws.ts", "./src/Cloudflare.ts"],
 	tsconfig: "tsconfig.build.json",
 	clean: true,
-	dts: true,
+	dts: false,
 	splitting: false,
 	sourcemap: true,
 	format: ["cjs", "esm"],

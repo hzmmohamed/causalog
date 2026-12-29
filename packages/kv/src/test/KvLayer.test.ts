@@ -158,7 +158,7 @@ export const kept: Kv.Backing = Kv.Backing.memory()
 `
 
 describe("the backing's type (#582)", () => {
-	it.fails(
+	it(
 		"#584: Kv.Backing is a plain type with a memory constructor, not a class",
 		() => {
 			expect(typeof Kv.Backing).toBe("object")

@@ -1,11 +1,4 @@
-import { join } from "node:path"
-
 import { defineConfig, type Options } from "tsup"
-
-import { nameOnExit } from "./dts-namespaces.ts"
-
-// Each namespace member names its own declaration in the bundled declarations (`dts-namespaces.ts`).
-nameOnExit(join(import.meta.dirname, "dist"))
 
 // `causalog`, `effect` and the other causalog packages stay external: the projector runs on the application's own
 // copy of the core (one class per error and service tag). Splitting shares the modules the entries have in common, so
@@ -17,7 +10,7 @@ export default defineConfig((options: Options) => ({
 	},
 	tsconfig: "tsconfig.build.json",
 	clean: true,
-	dts: true,
+	dts: false,
 	splitting: true,
 	treeshake: true,
 	sourcemap: true,

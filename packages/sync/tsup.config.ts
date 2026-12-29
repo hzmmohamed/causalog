@@ -6,7 +6,7 @@ export default defineConfig((options: Options) => ({
 	entry: ["./src/index.ts", "./src/hub.ts", "./src/device.ts"],
 	tsconfig: "tsconfig.build.json",
 	clean: true,
-	dts: true,
+	dts: false,
 	splitting: true,
 	sourcemap: true,
 	format: ["cjs", "esm"],
