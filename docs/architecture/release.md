@@ -104,8 +104,9 @@ A static docs site in the repository (`docs-site/`), built in CI, with:
 - **Why entity-less**: the model, what the DAG buys and what it costs, honestly ("checked, not proved").
 - **The same domain in both** (DOC02): the library fixture written in Alchemy's domain package and in this
   library, side by side, with both verification reports (Alchemy's domain package is a dev dependency, DR-16).
-- **Reference**: generated from the API reports (T49) and doc comments; the error catalogue; the id format and
-  sync protocol specs.
+- **Reference**: generated from the source: a page per entry point of the API reports (T49), with a section per
+  member (`scripts/api-members.ts` lists them), holding its signature, its doc comment and the comment's examples;
+  the error catalogue; the id format and sync protocol specs.
 - **Guides**: registry by domain (R03); offline answers and request events (UI02); deploying with Alchemy (DOC03
   owns the "Deploying" page; the path without Alchemy joins it with L16 in 0.3); cost per target (DOC04, 0.3).
 - **Developer tools** (DX01, 0.3): `causalog inspect` renders a query's sources, the events it folded and

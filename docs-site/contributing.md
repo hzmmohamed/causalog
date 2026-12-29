@@ -16,9 +16,11 @@ CI runs `pnpm docs:examples` and `pnpm docs:build` on every pull request (the `d
 
 ## Reference pages are generated
 
-`docs-site/reference/` is written by `node scripts/docs-site.ts reference` from `api/*.api.md` (one page per
-package), `api/errors.md` and `docs/spec/*.md`. It is git-ignored: change the source (the code, then
-`pnpm api-report`; `ErrorCatalogue.ts`, then `pnpm error-catalogue`; or the spec), never the page.
+`docs-site/reference/` is written by `node scripts/docs-site.ts reference`: one page per entry point of
+`api/*.api.md`, written from the packages' source, with a section per member that `node scripts/api-members.ts`
+lists (its signature, then its doc comment with the comment's examples); then `api/errors.md` and
+`docs/spec/*.md`. It is git-ignored: change the source (a member's comment or declaration; `ErrorCatalogue.ts`,
+then `pnpm error-catalogue`; or the spec), never the page.
 
 ## Examples are type-checked
 

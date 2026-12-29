@@ -199,7 +199,7 @@ const reportEntries = (): ReadonlyArray<{
 		})
 
 describe("the reference pages", () => {
-	it.fails(
+	it(
 		"#616: the reference has a section for every public member",
 		() => {
 			const listed = members().filter((m) => !m.internal)
@@ -234,7 +234,7 @@ describe("the reference pages", () => {
 		180_000
 	)
 
-	it.fails(
+	it(
 		"#616: a member's section shows its signature, its comment and its examples",
 		() => {
 			// `Registry.define`: its signature, its comment's first sentence and the block of its comment.
@@ -275,7 +275,7 @@ describe("the reference pages", () => {
 		180_000
 	)
 
-	it.fails(
+	it(
 		"#616: an entry's page is generated from the comments, not copied from the report",
 		() => {
 			const dirs = packageDirs()
@@ -338,6 +338,53 @@ describe("the reference pages", () => {
 			const specs = readdirSync(join(root, "docs", "spec")).filter((file) => file.endsWith(".md"))
 			// 33 entry pages, the errors page and the specs: 36 on main.
 			expect(pages.length).toBe(entries.length + 1 + specs.length)
+		},
+		180_000
+	)
+})
+
+describe("the reference's rendering", () => {
+	it(
+		"no signature names a path of the machine that built the site",
+		() => {
+			const leaked = [...reference()]
+				.filter(([file]) => file.endsWith(".md"))
+				.flatMap(([file, text]) => (text.includes('import("/') || text.includes(root) ? [file] : []))
+			expect(leaked).toEqual([])
+		},
+		180_000
+	)
+
+	it(
+		"a comment's indented code block stays code: its `=>` and `<` are not escaped",
+		() => {
+			const model = sectionOf(page("causalog.md"), "Model")
+			expect(model).toContain("    fold: (f) => f.count(),")
+			const registry = sectionOf(page("causalog-store.md"), "QueryRegistry")
+			expect(registry).toContain('    type P = QueryRegistry.ParamsOf<typeof queries, "OpenLoans">')
+			expect(`${model}\n${registry}`).not.toMatch(/^ {4}.*&(gt|lt);/m)
+		},
+		180_000
+	)
+
+	it(
+		"an `@example` written with no fence renders inside a `ts` block",
+		() => {
+			const section = sectionOf(page("causalog-store.md"), "DraftEventChain.InferDefined")
+			expect(tsBlocks(section).filter((code) => code.includes("type MyDefined = DraftEventChain.InferDefined<typeof myChain>"))).not.toEqual(
+				[]
+			)
+		},
+		180_000
+	)
+
+	it(
+		"a value's type breaks across lines, and a const function shows as a function",
+		() => {
+			const schema = tsBlocks(sectionOf(page("causalog-sync.md"), "SyncProtocol.SubmitBatchResponseSchema"))[0]!
+			expect(schema.split("\n").length).toBeGreaterThan(5)
+			const define = tsBlocks(sectionOf(page("causalog.md"), "Registry.define"))[0]!
+			expect(define).toMatch(/^declare function define</)
 		},
 		180_000
 	)

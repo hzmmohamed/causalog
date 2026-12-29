@@ -155,6 +155,7 @@ describe("The error catalogue's checks (#496)", () => {
 			expect(link).toMatch(/\/reference\/errors#[a-z0-9-]+$/)
 			expect(link.endsWith("#bookalreadyloaned")).toBe(false)
 			expect([...links.values()]).toContain(link)
-		})
+		}),
+		180_000
 	)
 })
