@@ -37,7 +37,7 @@
  *
  * @module
  */
-import { Effect, Result, Schema as S, Stream } from "effect"
+import { Context, Effect, Result, Schema as S, Stream } from "effect"
 import { Rpc } from "effect/rpc"
 import {
 	AppendConflicted,
@@ -64,12 +64,12 @@ import type {
 	StorageFailure,
 	CommandDefinition,
 	Commands,
-	CommandSuccess,
 	EventStore,
 	Requirement,
 } from "causalog"
 import type { RpcSchema } from "effect/rpc"
 import type {
+	AppendResult,
 	EventStoreReader,
 } from "causalog/store"
 import type { QueryRegistry } from "causalog/store"
@@ -153,30 +153,43 @@ export type CommandName<CR> = keyof CR & string
 /** Command `N` of `CR`. */
 type DefinitionIn<CR, N extends CommandName<CR>> = CR[N] extends AnyCommandDefinition ? CR[N] : never
 
-/** The names command `N`'s requirements refuse it with. */
-type RefusalsIn<CR, N extends CommandName<CR>> = Commands.RefusalsOf<DefinitionIn<CR, N>>
+/**
+ * What a client sends to the command `D`: its input, encoded (an id as its
+ * string), not the decoded input `handle` gets (`Commands.InputOf`).
+ */
+export type InputOf<D extends AnyCommandDefinition> = S.Codec.Encoded<D["inputSchema"]>
 
-/** The encoded input of command `N`: what a client sends. */
-type InputEncodedIn<CR, N extends CommandName<CR>> = S.Codec.Encoded<DefinitionIn<CR, N>["inputSchema"]>
-
-/** What command `N` answers: the ids it appended, its position and its reply. */
-export type CommandResult<CR, N extends CommandName<CR>> =
-	DefinitionIn<CR, N> extends CommandDefinition<
-		infer EReg,
-		any,
-		infer Named,
-		infer Reply,
-		any,
-		string,
-		any,
-		string
-	>
-		? CommandSuccess<EReg, Named, Reply>
+/**
+ * What the command `D` answers over the wire: the ids it appended, by name and
+ * in chain order, its position and its reply. Written out field by field, so a
+ * hover or an error prints the fields, not the model.
+ */
+export type SuccessOf<D extends AnyCommandDefinition> =
+	D extends CommandDefinition<infer EReg, any, infer Named, infer Reply, any, string, any, string>
+		? {
+				/** The chain's named events' ids, by the name given in the chain. */
+				readonly ids: AppendResult<EReg, Named>["ids"]
+				/** Every id of the chain, in chain order. */
+				readonly all: AppendResult<EReg, Named>["all"]
+				/** The ids this run stored, in chain order (the rest were already held). */
+				readonly appended: AppendResult<EReg, Named>["appended"]
+				readonly position: Position
+				readonly reply: Reply
+			}
 		: never
 
-/** How command `N` fails: its declared refusals and the surface's errors. */
-export type CommandFailure<CR, N extends CommandName<CR>> =
-	| ([RefusalsIn<CR, N>] extends [never] ? never : Refusal<RefusalsIn<CR, N>>)
+/**
+ * How the command `D` fails over the wire: the refusals its requirements
+ * declare, by name, and the surface's errors. A client's call adds
+ * `RpcClientError`. (A resolved conditional, so a hover or an error prints the
+ * union's members, not this alias of the model.)
+ */
+export type FailureOf<D extends AnyCommandDefinition> = D extends unknown
+	? ([Commands.RefusalsOf<D>] extends [never] ? never : Refusal<Commands.RefusalsOf<D>>) | CommandErrors
+	: never
+
+/** The errors any command may fail with over the wire, besides its refusals. */
+type CommandErrors =
 	| InputInvalid
 	| AppendConflicted
 	| DraftPayloadInvalid
@@ -185,6 +198,12 @@ export type CommandFailure<CR, N extends CommandName<CR>> =
 	| StorageUnreachable
 	| StorageBusy
 	| RequestError
+
+/** What command `N` answers: the ids it appended, its position and its reply ({@link SuccessOf}). */
+export type CommandResult<CR, N extends CommandName<CR>> = SuccessOf<DefinitionIn<CR, N>>
+
+/** How command `N` fails: its declared refusals and the surface's errors ({@link FailureOf}). */
+export type CommandFailure<CR, N extends CommandName<CR>> = FailureOf<DefinitionIn<CR, N>>
 
 /** The services command `N`'s `handle` reads. */
 export type CommandServices<CR, N extends CommandName<CR>> =
@@ -198,7 +217,7 @@ export type Typed<T> = S.Codec<T, unknown> & { readonly "~type.make.in": T }
 /** The procedure of command `N`: its encoded input in, its result or failure out. */
 export type CommandRpc<CR, N extends CommandName<CR>> = Rpc.Rpc<
 	N,
-	Typed<InputEncodedIn<CR, N>>,
+	Typed<InputOf<DefinitionIn<CR, N>>>,
 	S.Codec<CommandResult<CR, N>, unknown>,
 	S.Codec<CommandFailure<CR, N>, unknown>
 >
@@ -448,6 +467,28 @@ export const withoutDefectDetail =
 			)
 		)
 
+/** The key of the actor's slot (`causalog`'s `Actor`), as a missing service names it. */
+const actorKey = "causalog/Actor"
+
+/**
+ * What a command whose handler reads the actor dies with when nothing
+ * provides it: its name, and the two ways to provide one (`debug: true`
+ * carries it to the wire; without it the caller reads no detail).
+ */
+const actorUnprovided =
+	(command: string) =>
+	<A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+		Effect.catchDefect(self, (defect) =>
+			Effect.die(
+				Context.isServiceNotFoundError(defect) && defect.key === actorKey
+					? new Error(
+							`command ${command} reads the actor, and nothing provides it: serve the Api with ` +
+								"Api.withAuthentication or Api.withRequestContext, or provide Actor.layer with the services"
+						)
+					: defect
+			)
+		)
+
 /** Runs a command for its procedure: the domain result as success or a wire error. */
 export const commandHandler =
 	(definition: AnyCommandDefinition, debug = false) =>
@@ -462,6 +503,7 @@ export const commandHandler =
 					onFailure: (error): Effect.Effect<never, WireError> => Effect.fail(error),
 				})
 			),
+			actorUnprovided(definition.name),
 			withoutDefectDetail(debug)
 		) as Effect.Effect<unknown, WireError, EventStore>
 
@@ -483,6 +525,7 @@ export const planHandler =
 					onFailure: (error): Effect.Effect<never, WireError> => Effect.fail(error),
 				})
 			),
+			actorUnprovided(definition.name),
 			withoutDefectDetail(debug)
 		) as Effect.Effect<unknown, WireError, EventStore>
 
@@ -511,6 +554,7 @@ export const planRunHandler =
 					onFailure: (error): Effect.Effect<never, WireError | Commands.PlanChanged> => Effect.fail(error),
 				})
 			),
+			actorUnprovided(definition.name),
 			withoutDefectDetail(debug)
 		) as Effect.Effect<unknown, WireError | Commands.PlanChanged, EventStore>
 	}

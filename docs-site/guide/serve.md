@@ -21,6 +21,10 @@ One `Api` gives three surfaces:
 routes, `Api.layerHttp`, `Api.layerRpc` and `Api.layerMcp` mount one surface each, and `Api.layer` mounts all three
 (`Api.layer(api, { mcp: false })` leaves one out; `toWebHandler` takes the same options). A host that serves the
 RPC group itself takes its handlers as a layer, `Api.layerHandlers(api)`; the `Api` keeps them to itself otherwise.
+A command whose `handle` reads the actor needs one per request: `Api.withAuthentication` or
+`Api.withRequestContext` builds it, or `Actor.layer` in the services provides one. Without any of them,
+`toWebHandler` does not compile, and its error names the commands that read the actor; served anyway (the layer
+cast), such a command answers 500, and with `debug: true` its message says the same.
 `Api.tap(api, { command: (name, success) => … })` is an `Api` of the same type whose commands run the hook after
 each success, with its commit token (`success.position`), on every surface; a refusal or a query runs nothing.
 Calling it:

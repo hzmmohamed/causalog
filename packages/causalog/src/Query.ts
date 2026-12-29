@@ -32,7 +32,7 @@
  * `Queries.run` answers one. `Model.kit` assembles this kit with the
  * command and requirement kits.
  */
-import { Cause, Effect, Exit, Schema as S, SchemaIssue } from "effect"
+import { Cause, Effect, Exit, Pipeable, Schema as S, SchemaIssue } from "effect"
 
 import { EventIdString } from "./EventHash.js"
 import * as FilterFns from "./Filter.js"
@@ -70,7 +70,7 @@ export interface Query<
 	P = unknown,
 	A = unknown,
 	Reg extends AnyRegistry = AnyRegistry,
-> {
+> extends Pipeable.Pipeable {
 	readonly _tag: "Query"
 	readonly name: Name
 	/** One sentence on what it answers: its OpenAPI operation's and MCP tool's description. */
@@ -273,11 +273,11 @@ export interface QueryKit<Reg extends AnyRegistry> {
 		/** Any of the parts (`Filter.or`). */
 		readonly or: <const Fs extends ReadonlyArray<FilterExpr<Reg, Tags<Reg>>>>(
 			...filters: Fs
-		) => FilterOr<Reg, TagsOfFilter<Fs[number]> & Tags<Reg>>
+		) => FilterOr<Reg, TagsOfFilter<Fs[number]> & Tags<Reg>> & Pipeable.Pipeable
 		/** Every part at once (`Filter.and`). */
 		readonly and: <const Fs extends ReadonlyArray<FilterExpr<Reg, Tags<Reg>>>>(
 			...filters: Fs
-		) => FilterAnd<Reg, TagsOfFilter<Fs[number]> & Tags<Reg>>
+		) => FilterAnd<Reg, TagsOfFilter<Fs[number]> & Tags<Reg>> & Pipeable.Pipeable
 	}
 	readonly Query: {
 		/**
@@ -353,8 +353,9 @@ export const queryKit = <Reg extends AnyRegistry>(registry: Reg): QueryKit<Reg> 
 			const fold = definition.fold(foldKit())
 			if (definition.accelerate !== undefined && fold.spec !== undefined && fold.spec._tag !== "List")
 				throw new Error(`Query "${name}": only a list or reduce fold takes an accelerator; a reducer's SQL is the store's`)
-			return {
-				_tag: "Query",
+			// `pipe` on the prototype: a query's own keys stay its definition.
+			return Object.assign(Object.create(Pipeable.Prototype) as Pipeable.Pipeable, {
+				_tag: "Query" as const,
 				name,
 				description: definition.description,
 				registry,
@@ -366,7 +367,7 @@ export const queryKit = <Reg extends AnyRegistry>(registry: Reg): QueryKit<Reg> 
 				...(definition.bound === undefined ? {} : { bound: definition.bound }),
 				...(definition.materialize === undefined ? {} : { materialize: definition.materialize }),
 				...(definition.accelerate === undefined ? {} : { accelerate: definition.accelerate }),
-			}
+			})
 		},
 		toCypher: describe,
 	},

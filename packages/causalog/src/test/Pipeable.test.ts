@@ -16,7 +16,7 @@ const { Filter } = Model.kit(libraryRegistry)
 const library = Model.make("Library", { events: libraryRegistry, commands: [LoanBook], queries: [OpenLoans] })
 
 describe("#371: definitions pipe", () => {
-	it.effect.fails("#371: queries, commands, requirements, filters and models pipe", () =>
+	it.effect("#371: queries, commands, requirements, filters and models pipe", () =>
 		Effect.gen(function* () {
 			const { book } = yield* seedLibrary.pipe(Effect.provide(Memory.layer(libraryRegistry)))
 			const values = [
@@ -32,10 +32,8 @@ describe("#371: definitions pipe", () => {
 			] as const
 
 			for (const x of values) {
-				// @ts-expect-error #371: not built yet
 				expect(x.pipe()).toBe(x)
 
-				// @ts-expect-error #371: not built yet
 				const wrapped: ReadonlyArray<unknown> = x.pipe((v: unknown) => [v])
 				expect(wrapped).toEqual([x])
 				expect(wrapped[0]).toBe(x)
@@ -49,7 +47,6 @@ describe("#371: definitions pipe", () => {
 					calls.push("g")
 					return { g: w }
 				}
-				// @ts-expect-error #371: not built yet
 				const piped: { readonly g: { readonly f: unknown } } = x.pipe(f, g)
 				expect(calls).toEqual(["f", "g"])
 				expect(piped).toEqual({ g: { f: x } })

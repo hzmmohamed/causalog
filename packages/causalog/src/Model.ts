@@ -37,7 +37,7 @@
  *
  * @module
  */
-import { Data, Option } from "effect"
+import { Data, Option, Pipeable } from "effect"
 
 import type { Effect, Schema as S } from "effect"
 
@@ -339,7 +339,7 @@ export interface Model<
 	Queries extends ReadonlyArray<AnyQuery> = ReadonlyArray<AnyQuery>,
 	Rules extends ReadonlyArray<Rule.AnyRule> = ReadonlyArray<Rule.AnyRule>,
 	ActorClass extends Actor.AnyClass | undefined = Actor.AnyClass | undefined,
-> {
+> extends Pipeable.Pipeable {
 	readonly _tag: "Model"
 	readonly name: Name
 	/** The event registry, given to {@link make} as `events`. */
@@ -505,8 +505,9 @@ export const make = <
 	if (problems.length > 0) throw new ModelInvalid({ model: name, problems })
 
 	const order = (w: ModelWarning) => `${w.query}\u0000${w._tag}\u0000${"rule" in w ? w.rule : ""}`
-	return Object.freeze({
-		_tag: "Model",
+	// `pipe` on the prototype: a model's own keys stay its definition.
+	return Object.freeze(Object.assign(Object.create(Pipeable.Prototype) as Pipeable.Pipeable, {
+		_tag: "Model" as const,
 		name,
 		events: registry,
 		commands: Object.freeze(commands) as unknown as CommandsByName<Commands>,
@@ -515,7 +516,7 @@ export const make = <
 		horizonOnly: Object.freeze(horizonOnly),
 		warnings: Object.freeze(warnings.sort((a, b) => (order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : 0))),
 		actor: definition.actor as ActorClass,
-	})
+	}))
 }
 
 /** `ReducerPathMissing` problems of a query whose fold is a `groupBy` (`reducers.md` §2.2, §6.1). */

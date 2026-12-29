@@ -454,13 +454,53 @@ export const layer = <A extends Any, const O extends LayerOptions = {}>(
 }
 
 /**
+ * The exposed commands of `A` whose handlers read the actor, when its request
+ * context does not provide it; `never` when none does or it does.
+ */
+export type ActorReaders<A extends Any> = 0 extends 1 & Services<A>
+	? never // `Api.Any`: its services are not known
+	: Actor.Actor extends Services<A>
+	? {
+			readonly [N in A["exposed"]["commands"][number]]: N extends CommandName<A["model"]["commands"]>
+				? Actor.Actor extends CommandServices<A["model"]["commands"], N>
+					? N
+					: never
+				: never
+		}[A["exposed"]["commands"][number]]
+	: never
+
+/**
+ * What `toWebHandler` takes as `services` for `A`: the layer `L` when it
+ * provides what `A` needs. When an exposed command reads the actor and neither
+ * `A`'s request context nor `L` provides it, a type whose one property names
+ * the commands and the two ways to provide one, so the error says so.
+ */
+export type ServicesFor<A extends Any, L, O extends LayerOptions> = [ActorReaders<A>] extends [never]
+	? ProvidesServices<A, L, O>
+	: L extends Layer.Layer<infer ROut, any, any>
+		? [Actor.Actor] extends [ROut]
+			? ProvidesServices<A, L, O>
+			: {
+					readonly "commands that read the actor, which nothing provides (serve with Api.withAuthentication or Api.withRequestContext, or provide Actor.layer)": ActorReaders<A>
+				}
+		: ProvidesServices<A, L, O>
+
+/** `L` when it provides `A`'s services; otherwise the layer it should be. */
+type ProvidesServices<A extends Any, L, O extends LayerOptions> =
+	L extends Layer.Layer<Services<A> | LayerProposals<O>, any> ? L : Layer.Layer<Services<A> | LayerProposals<O>, LayerError<L>>
+
+type LayerError<L> = L extends Layer.Layer<any, infer E, any> ? E : never
+
+/**
  * One web `fetch` serving the `Api` (`layer`: HTTP, RPC and MCP unless
  * `options` leaves one out), its services from `services`. `dispose` releases
- * them.
+ * them. When an exposed command reads the actor and nothing provides it (no
+ * `Api.withAuthentication` or `Api.withRequestContext`, no `Actor.layer` in
+ * `services`), it does not compile, and the error names the commands.
  */
-export const toWebHandler = <A extends Any, E, const O extends LayerOptions = {}>(
+export const toWebHandler = <A extends Any, L extends Layer.Layer<any, any, never>, const O extends LayerOptions = {}>(
 	api: A,
-	services: Layer.Layer<Services<A> | LayerProposals<O>, E>,
+	services: ServicesFor<A, L, O>,
 	options?: O
 ): {
 	readonly fetch: (request: Request) => Promise<Response>
@@ -503,4 +543,4 @@ export {
 export { layerHttp, openApi, openApiPath, toHttpApi, type HttpOptions } from "./Http.js"
 export { authenticated } from "./Middleware.js"
 export type { AuthenticatedOptions, Request, RequestContext, StreamHandler } from "./Middleware.js"
-export type { RequestError } from "./Rpc.js"
+export type { FailureOf, InputOf, RequestError, SuccessOf } from "./Rpc.js"

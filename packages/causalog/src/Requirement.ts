@@ -49,7 +49,7 @@ import type { AnyRegistry } from "./EventRegistry.js"
 import type { FilterExpr } from "./LineageEventFilter.js"
 import type { Query } from "./Query.js"
 import type { Cause } from "effect"
-import { Data, Effect, Predicate, Schema as S, Stream } from "effect"
+import { Data, Effect, Pipeable, Predicate, Schema as S, Stream } from "effect"
 
 import { ErrorCatalogue } from "./ErrorCatalogue.js"
 import { runInOrder } from "./Fold.js"
@@ -228,7 +228,7 @@ export interface Definition<
 	F extends Record<string, FilterExpr<EReg>>,
 	M extends RequirementMetadata,
 	A = unknown,
-> extends RequirementDescription<I, EReg, F, M> {
+> extends RequirementDescription<I, EReg, F, M>, Pipeable.Pipeable {
 	readonly name: M["name"]
 	readonly over: Query<string, I, A, EReg>
 	/**
@@ -264,11 +264,12 @@ const named = <
 >(
 	description: RequirementDescription<I, EReg, F, M> & { readonly over: Query<string, I, A, EReg> }
 ): Definition<I, EReg, F, M, A> => {
-	const definition: Definition<I, EReg, F, M, A> = {
+	// `pipe` on the prototype: a requirement's own keys stay its definition.
+	const definition: Definition<I, EReg, F, M, A> = Object.assign(Object.create(Pipeable.Prototype) as Pipeable.Pipeable, {
 		...description,
 		name: description.metadata.name,
-		for: (params) => ({ _tag: "BoundRequirement", requirement: definition, params }),
-	}
+		for: (params: I) => ({ _tag: "BoundRequirement" as const, requirement: definition, params }),
+	})
 	return definition
 }
 

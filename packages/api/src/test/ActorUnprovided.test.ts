@@ -132,7 +132,7 @@ const post = async (web: ReturnType<typeof Api.toWebHandler>, name: string, body
 }
 
 describe("#371: an actor nothing provides", () => {
-	it.fails(
+	it(
 		"#371: serving an Api whose commands read an actor nothing provides says which commands and how to provide it",
 		() => {
 			const diagnostics = compilation()
@@ -148,7 +148,7 @@ describe("#371: an actor nothing provides", () => {
 		60_000
 	)
 
-	it.fails("#371: a command run with no actor fails in words that say how to provide one", async () => {
+	it("#371: a command run with no actor fails in words that say how to provide one", async () => {
 		const expose = { commands: [AddBook, JoinLibrary], queries: [Titles] } as const
 
 		const withDetail = Api.toWebHandler(Api.make(library, { expose, debug: true }), Memory.layer(libraryRegistry) as never)

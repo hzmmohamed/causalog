@@ -124,7 +124,7 @@ const compilation = () => (compiled ??= compile("criteria-371-api-types", snippe
 const model = ["EventsOf<", "CommandsByName<", "DefinedRegistry<"]
 
 describe("#371: a command's wire types by its definition", () => {
-	it.fails(
+	it(
 		"#371: Api.InputOf, Api.SuccessOf and Api.FailureOf name a command's wire types by its definition",
 		() => {
 			const diagnostics = compilation()
@@ -135,7 +135,7 @@ describe("#371: a command's wire types by its definition", () => {
 		60_000
 	)
 
-	it.fails(
+	it(
 		"#371: a client call's types read without the model",
 		() => {
 			const diagnostics = compilation()
