@@ -115,7 +115,12 @@ const describeCapabilities = (subject: ConformanceStore) =>
 /** The store a layer opens: its core, its reader, and the capabilities `Caps` it provides. */
 type StoreLayer<Caps> = Layer.Layer<EventStore | EventStoreReader | Caps, unknown>
 
-/** What `Conformance.suite` runs every contract case on: one store, and the gaps it has today. */
+/**
+ * What `Conformance.suite` runs every contract case on: one store, and the gaps it has today.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Options<Caps extends Capability> {
 	/** The store's name, the first words of every suite's title. */
 	readonly name: string
@@ -146,13 +151,25 @@ export interface Options<Caps extends Capability> {
 }
 
 /**
- * Registers every contract case on one store, under vitest with `@effect/vitest`:
- *
- * ```ts
- * Conformance.suite({ name: "my store", layer, capabilities: Conformance.everyCapability })
- * ```
+ * Registers every contract case on one store, under vitest with `@effect/vitest`.
  *
  * A case `knownGaps` names by title is registered as failing; a gap naming no case throws, naming it.
+ *
+ * **Example** (Running the suite on a store)
+ *
+ * ```ts
+ * import { Memory } from "causalog/memory"
+ * import { Conformance } from "@causalog/testing/store"
+ *
+ * Conformance.suite({
+ *   name: "my store",
+ *   layer: (registry) => Memory.layer(registry),
+ *   capabilities: Conformance.everyCapability,
+ * })
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const suite = <Caps extends Capability>(options: Options<Caps>): void => {
 	const { name } = options

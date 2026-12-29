@@ -15,7 +15,12 @@ import { Hub } from "../internal/coreSource.js"
 
 import type { SyncServer } from "@causalog/sync/hub"
 
-/** The hub port's operations. */
+/**
+ * The hub port's operations.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type HubPort = Parameters<typeof Hub.of>[0]
 
 /** A device's caller, as the hub's authentication would give it: a test actor whose account is `origin`. */

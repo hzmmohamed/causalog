@@ -38,6 +38,9 @@
  *
  * The declared-projector half (`orderClass(projector)`, intents as
  * footprints) comes with the projectors (0.3).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 import { Data, DateTime, Effect, Equal, Stream } from "effect"
 import * as fc from "fast-check"
@@ -55,14 +58,24 @@ import * as Orders from "./Orders.js"
 // Input
 // ============================================================================
 
-/** One history to check a fold on: its DAG and, for each of its events, the event the fold would get. */
+/**
+ * One history to check a fold on: its DAG and, for each of its events, the event the fold would get.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Subject<Ev> {
 	readonly dag: Orders.Dag
 	/** `events[i]` is DAG event `i`. */
 	readonly events: ReadonlyArray<Ev>
 }
 
-/** Options of {@link check}. 3.4's bounds are {@link Orders.ChooseOptions}'s. */
+/**
+ * Options of {@link check}. 3.4's bounds are {@link Orders.ChooseOptions}'s.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface CheckOptions<Ev, A> extends Orders.ChooseOptions {
 	/** Which events the fold sees (a query's sources). Default: all of them. */
 	readonly sees?: (event: Ev, index: number) => boolean
@@ -94,7 +107,12 @@ export interface CheckOptions<Ev, A> extends Orders.ChooseOptions {
 // Output
 // ============================================================================
 
-/** What one check covered. */
+/**
+ * What one check covered.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Stats {
 	/** Events in the history. */
 	readonly events: number
@@ -118,7 +136,12 @@ export interface Stats {
 	readonly truncated: boolean
 }
 
-/** A difference reduced to one swap. */
+/**
+ * A difference reduced to one swap.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Dependence<Ev, A> {
 	readonly swap: Orders.Swap
 	/** The two swapped events, as {@link Orders.Swap.pair} has them (history indices). */
@@ -130,7 +153,12 @@ export interface Dependence<Ev, A> {
 	readonly batching: Orders.Batching | undefined
 }
 
-/** The outcome of one {@link check}. */
+/**
+ * The outcome of one {@link check}.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type Outcome<Ev, A> =
 	| { readonly _tag: "Independent"; readonly stats: Stats }
 	| ({ readonly _tag: "Dependent"; readonly stats: Stats } & Dependence<Ev, A>)
@@ -183,6 +211,23 @@ const project = (
  * sleeps in its later siblings' subtrees until a dependent event runs, so no
  * two complete orders yielded are in one class, and every class is reached.
  * With every pair dependent this is `Orders.all`.
+ *
+ * **Example** (One order per class of equivalent orders)
+ *
+ * ```ts
+ * import { OrderIndependence } from "@causalog/testing/internal"
+ *
+ * const dag = { events: [{ parents: {} }, { parents: {} }, { parents: {} }] }
+ * // Only events 0 and 1 touch the same book, so only their order matters.
+ * const dependent = (a: number, b: number) => a + b === 1
+ *
+ * for (const order of OrderIndependence.traceRepresentatives(dag, dependent)) {
+ *   console.log(order) // two orders, out of six
+ * }
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export function* traceRepresentatives(
 	dag: Orders.Dag,
@@ -232,6 +277,22 @@ export function* traceRepresentatives(
  * smallest event that nothing still before it is `related` to. Two orders
  * are in one class exactly when their normal forms are equal. `related` must
  * hold for an ancestor and its descendant.
+ *
+ * **Example** (Telling whether two orders are equivalent)
+ *
+ * ```ts
+ * import { OrderIndependence } from "@causalog/testing/internal"
+ *
+ * // Events 0 and 1 are related; event 2 moves freely past both.
+ * const related = (a: number, b: number) => a + b === 1
+ * const left = OrderIndependence.normalForm([2, 0, 1], related)
+ * const right = OrderIndependence.normalForm([0, 1, 2], related)
+ *
+ * console.log(left.join() === right.join()) // true
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const normalForm = (order: Orders.Order, related: (a: number, b: number) => boolean): Orders.Order => {
 	const remaining = [...order]
@@ -299,6 +360,23 @@ const defaultShowAnswer = (answer: unknown): string => {
  * Runs `fold` over the arrival orders of `subject` (and their batchings, with
  * a `batchOrder`) and compares the answers. `Dependent` carries the one swap a
  * difference reduces to; `Independent` what was covered.
+ *
+ * **Example** (Checking one fold on one history)
+ *
+ * ```ts
+ * import type { Fold } from "causalog"
+ * import { OrderIndependence } from "@causalog/testing/internal"
+ *
+ * // Keeps the last day seen, so it depends on arrival order.
+ * const lastDay: Fold<string, string> = { _tag: "Fold", kind: "reduce", run: (days) => days[days.length - 1] ?? "" }
+ * const subject = { dag: { events: [{ parents: {} }, { parents: {} }] }, events: ["2026-12-14", "2026-12-15"] }
+ *
+ * const outcome = OrderIndependence.check(lastDay, subject)
+ * console.log(outcome._tag) // "Dependent"
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const check = <Ev, A>(fold: Fold<A, Ev>, subject: Subject<Ev>, options: CheckOptions<Ev, A> = {}): Outcome<Ev, A> => {
 	const { dag, events } = subject
@@ -408,7 +486,26 @@ export const check = <Ev, A>(fold: Fold<A, Ev>, subject: Subject<Ev>, options: C
 // Report
 // ============================================================================
 
-/** One line: what a check covered and what the reductions saved (orders run versus orders possible). */
+/**
+ * One line: what a check covered and what the reductions saved (orders run versus orders possible).
+ *
+ * **Example** (Printing what a check covered)
+ *
+ * ```ts
+ * import type { Fold } from "causalog"
+ * import { OrderIndependence } from "@causalog/testing/internal"
+ *
+ * // Keeps the last day seen, so it depends on arrival order.
+ * const lastDay: Fold<string, string> = { _tag: "Fold", kind: "reduce", run: (days) => days[days.length - 1] ?? "" }
+ * const subject = { dag: { events: [{ parents: {} }, { parents: {} }] }, events: ["2026-12-14", "2026-12-15"] }
+ *
+ * const { stats } = OrderIndependence.check(lastDay, subject)
+ * console.log(OrderIndependence.describeStats(stats))
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const describeStats = (stats: Stats): string => {
 	const possible = stats.possible === undefined ? "uncounted" : `${stats.possible}`
 	const mode =
@@ -421,7 +518,28 @@ export const describeStats = (stats: Stats): string => {
 	return `ran ${stats.ordersRun} of ${possible} orders of ${stats.events} events (${mode}, ${seenOrders} orders of those${reduced}); ${stats.runs} fold runs with batchings${cut}`
 }
 
-/** The report of a `Dependent` outcome: the two events, the answer either side of the swap, and what was covered. */
+/**
+ * The report of a `Dependent` outcome: the two events, the answer either side of the swap, and what was covered.
+ *
+ * **Example** (Reporting the swap that changes an answer)
+ *
+ * ```ts
+ * import type { Fold } from "causalog"
+ * import { OrderIndependence } from "@causalog/testing/internal"
+ *
+ * // Keeps the last day seen, so it depends on arrival order.
+ * const lastDay: Fold<string, string> = { _tag: "Fold", kind: "reduce", run: (days) => days[days.length - 1] ?? "" }
+ * const subject = { dag: { events: [{ parents: {} }, { parents: {} }] }, events: ["2026-12-14", "2026-12-15"] }
+ *
+ * const outcome = OrderIndependence.check(lastDay, subject)
+ * if (outcome._tag === "Dependent") {
+ *   console.log(OrderIndependence.describeDependence("LastDay", outcome, { show: (day) => day }))
+ * }
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const describeDependence = <Ev, A>(
 	name: string,
 	outcome: Extract<Outcome<Ev, A>, { readonly _tag: "Dependent" }>,
@@ -449,17 +567,32 @@ export const describeDependence = <Ev, A>(
 // Queries
 // ============================================================================
 
-/** A generated history, as the `params` option sees it. */
+/**
+ * A generated history, as the `params` option sees it.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface GeneratedHistory {
 	readonly plan: History.HistoryPlan
 	/** Each plan event's id, by plan index. */
 	readonly ids: ReadonlyArray<string>
 }
 
-/** An event a query folds, as the options see it. */
+/**
+ * An event a query folds, as the options see it.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type QueryEvent = StoredEvent<Registry.Any>
 
-/** Options of {@link orderIndependent}. */
+/**
+ * Options of {@link orderIndependent}.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface QueryLawOptions<P, A>
 	extends Omit<CheckOptions<QueryEvent, A>, "sees" | "batchOrder" | "seed"> {
 	/** The registry the histories are generated from (the query's). */
@@ -480,6 +613,9 @@ export interface QueryLawOptions<P, A>
  * The fold kinds that are order-independent by construction (`queries.md` §1):
  * a reducer by its laws (`reducers.md` §3.1, §6.2), which the library's
  * property tests check once per triple rather than per query.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const byConstruction: ReadonlySet<FoldKind> = new Set(["exists", "count", "list", "reducer"])
 
@@ -487,7 +623,12 @@ export const byConstruction: ReadonlySet<FoldKind> = new Set(["exists", "count",
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the registry varies per query
 type AnyQuery = Query<string, never, unknown, any>
 
-/** What {@link orderIndependent} covered. */
+/**
+ * What {@link orderIndependent} covered.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface QueryLawReport {
 	readonly query: string
 	readonly kind: FoldKind
@@ -499,7 +640,12 @@ export interface QueryLawReport {
 	readonly text: string
 }
 
-/** A query fold whose answer depends on arrival order: the report names the swap. */
+/**
+ * A query fold whose answer depends on arrival order: the report names the swap.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export class FoldOrderDependent extends Data.TaggedError("FoldOrderDependent")<{
 	readonly query: string
 	readonly message: string
@@ -515,7 +661,26 @@ const byOccurredAtThenId = (a: QueryEvent, b: QueryEvent): number => {
 const showEvent = (event: QueryEvent, index: number): string =>
 	`#${index} ${event.tag} ${event.id} at ${DateTime.formatIso(event.occurredAt)}`
 
-/** Sums of the reductions over every check: orders run versus orders possible. */
+/**
+ * Sums of the reductions over every check: orders run versus orders possible.
+ *
+ * **Example** (Totalling the checks of a law)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { OrderIndependence } from "@causalog/testing/internal"
+ * import { EverLoaned, library, LoanReturned } from "./library.js"
+ *
+ * const program = Effect.gen(function* () {
+ *   const ever = yield* OrderIndependence.orderIndependent(EverLoaned, { registry: library })
+ *   const returned = yield* OrderIndependence.orderIndependent(LoanReturned, { registry: library })
+ *   console.log(OrderIndependence.summarise([...ever.checks, ...returned.checks]))
+ * })
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const summarise = (checks: ReadonlyArray<Stats>): string => {
 	const run = checks.reduce((sum, s) => sum + s.ordersRun, 0)
 	const runs = checks.reduce((sum, s) => sum + s.runs, 0)
@@ -531,6 +696,27 @@ export const summarise = (checks: ReadonlyArray<Stats>): string => {
  * {@link FoldOrderDependent} (the two events, the answer either side of the
  * swap) on the first difference. `exists`, `count`, `list` and reducer folds
  * are order-independent by construction and are not run.
+ *
+ * **Example** (Checking a query of the guide's model)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { OrderIndependence } from "@causalog/testing/internal"
+ * import { Id, library, LoansOfBook } from "./library.js"
+ *
+ * const program = Effect.gen(function* () {
+ *   const report = yield* OrderIndependence.orderIndependent(LoansOfBook, {
+ *     registry: library,
+ *     histories: 10,
+ *     // Check the query at each generated book (and nothing else).
+ *     params: ({ plan, ids }) => ids.flatMap((id, i) => (plan.events[i].tag === "BookAdded" ? [{ book: Id("BookAdded").make(id) }] : []))
+ *   })
+ *   console.log(report.text)
+ * })
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const orderIndependent = <Q extends AnyQuery>(
 	query: Q,

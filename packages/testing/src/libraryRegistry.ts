@@ -16,10 +16,23 @@ import { libraryRegistry } from "./library/registry.js"
 
 export { libraryDomains, libraryRegistry, type LibraryRegistry } from "./library/registry.js"
 
+/**
+ * @since 0.1.0
+ * @experimental
+ */
 export const MARY = { name: "Mary" }
+/**
+ * @since 0.1.0
+ * @experimental
+ */
 export const BOOK = { title: "Seeing Like a State", isbn: "978-0300078152" }
 
-/** A member, a book and the member's loan of it, appended as one chain: three events. */
+/**
+ * A member, a book and the member's loan of it, appended as one chain: three events.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const seedLibrary = Effect.gen(function* () {
 	const store = yield* EventStore
 	const { ids } = yield* store.append(

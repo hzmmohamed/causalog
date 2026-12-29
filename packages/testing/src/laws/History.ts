@@ -29,6 +29,9 @@
  *
  * The registry is a plain value read at run time: its full type is not
  * threaded through the plan (the type cost of a registry-generic signature).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 import { Arbitrary, DateTime, Effect, Option, Schema } from "effect"
 import * as fc from "fast-check"
@@ -47,7 +50,12 @@ import type { PathAgreement, PathStep } from "causalog/store/authoring"
 // Plan
 // ============================================================================
 
-/** One planned event. */
+/**
+ * One planned event.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface PlannedEvent {
 	readonly tag: string
 	/**
@@ -61,12 +69,22 @@ export interface PlannedEvent {
 	readonly time: number
 }
 
-/** A history plan: events in a topological order (every parent comes first). */
+/**
+ * A history plan: events in a topological order (every parent comes first).
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface HistoryPlan {
 	readonly events: ReadonlyArray<PlannedEvent>
 }
 
-/** Bounds of the generated plans. */
+/**
+ * Bounds of the generated plans.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface ArbitraryOptions {
 	/** The most events a plan holds (default 20). */
 	readonly maxEvents?: number
@@ -83,7 +101,12 @@ export interface ArbitraryOptions {
 	readonly sharing?: number
 }
 
-/** The part of a registry the generator reads. */
+/**
+ * The part of a registry the generator reads.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type HistoryRegistry = Pick<Registry.Any, "events">
 
 // ============================================================================
@@ -336,6 +359,20 @@ const interpret = (
 /**
  * Random, well-formed history plans of `registry` (see the module comment for
  * what well-formed means). Shrinks to shorter plans and earlier parents.
+ *
+ * **Example** (Sampling history plans of the library)
+ *
+ * ```ts
+ * import * as fc from "fast-check"
+ * import { History } from "@causalog/testing/internal"
+ * import { library } from "./library.js"
+ *
+ * const plans = fc.sample(History.arbitrary(library, { maxEvents: 10 }), { numRuns: 3, seed: 1 })
+ * for (const plan of plans) console.log(plan.events.map((event) => event.tag))
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const arbitrary = (
 	registry: HistoryRegistry,
@@ -360,7 +397,23 @@ export const arbitrary = (
 // Realise
 // ============================================================================
 
-/** The name of plan event `index`'s node in its realised chain. */
+/**
+ * The name of plan event `index`'s node in its realised chain.
+ *
+ * **Example** (Finding a plan event in its chain)
+ *
+ * ```ts
+ * import { History } from "@causalog/testing/internal"
+ *
+ * declare const realised: History.RealisedChain
+ *
+ * // The chain names its nodes by their index in the plan.
+ * for (const index of realised.events) console.log(History.nodeName(index))
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const nodeName = (index: number): string => `e${index}`
 
 /**
@@ -368,6 +421,9 @@ export const nodeName = (index: number): string => `e${index}`
  * slots) because every backlink of its events points at a node of the same
  * chain. `events` are the plan indices it holds, in plan order; event `i` is
  * the node named {@link nodeName}`(i)`.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface RealisedChain {
 	readonly events: ReadonlyArray<number>
@@ -429,6 +485,25 @@ const payloadDrawer = (registry: HistoryRegistry) => {
  * `Arbitrary.schema` of each tag's current payload by the event's seed;
  * `occurredAt` is the logical time in seconds after 2026-01-01. Deterministic:
  * the same plan realises to the same chains.
+ *
+ * **Example** (Turning a plan into event chains)
+ *
+ * ```ts
+ * import { History } from "@causalog/testing/internal"
+ * import { library } from "./library.js"
+ *
+ * const plan: History.HistoryPlan = {
+ *   events: [
+ *     { tag: "BookAdded", parents: {}, payloadSeed: 1, time: 0 },
+ *     { tag: "MemberRegistered", parents: {}, payloadSeed: 2, time: 0 },
+ *     { tag: "BookLoaned", parents: { book: 0, member: 1 }, payloadSeed: 3, time: 1 },
+ *   ],
+ * }
+ * for (const { events, chain } of History.realise(library, plan)) console.log(events, chain)
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const realise = (registry: HistoryRegistry, plan: HistoryPlan): ReadonlyArray<RealisedChain> => {
 	const drafts = draftsOf(registry, plan)
@@ -453,7 +528,12 @@ export const realise = (registry: HistoryRegistry, plan: HistoryPlan): ReadonlyA
 	})
 }
 
-/** One plan event with its payload and `occurredAt` drawn, its parents still plan indices. */
+/**
+ * One plan event with its payload and `occurredAt` drawn, its parents still plan indices.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface DraftedEvent {
 	readonly tag: string
 	readonly payload: unknown
@@ -465,6 +545,23 @@ export interface DraftedEvent {
  * Each plan event as {@link realise} draws it (payload by its seed,
  * `occurredAt` from its logical time), by plan index: for appending a plan's
  * events in another grouping or order than its chains (each parent first).
+ *
+ * **Example** (The payload and time of each planned event)
+ *
+ * ```ts
+ * import { History } from "@causalog/testing/internal"
+ * import { library } from "./library.js"
+ *
+ * declare const plan: History.HistoryPlan
+ *
+ * // One entry per plan event, to append in an order of your own (parents first).
+ * for (const draft of History.draftsOf(library, plan)) {
+ *   console.log(draft.tag, draft.payload, draft.occurredAt, draft.parents)
+ * }
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const draftsOf = (registry: HistoryRegistry, plan: HistoryPlan): ReadonlyArray<DraftedEvent> => {
 	const draw = payloadDrawer(registry)
@@ -479,6 +576,26 @@ export const draftsOf = (registry: HistoryRegistry, plan: HistoryPlan): Readonly
 /**
  * Appends realised chains in order and returns each plan event's id, by plan
  * index. Fails as the store's `append` fails.
+ *
+ * **Example** (Appending a plan to the memory store)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Memory } from "causalog/memory"
+ * import { History } from "@causalog/testing/internal"
+ * import { library } from "./library.js"
+ *
+ * declare const plan: History.HistoryPlan
+ *
+ * const program = History.append(History.realise(library, plan)).pipe(
+ *   // The id of plan event `i` is `ids[i]`.
+ *   Effect.tap((ids) => Effect.log(ids)),
+ *   Effect.provide(Memory.layer(library))
+ * )
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const append = (chains: ReadonlyArray<RealisedChain>) =>
 	Effect.gen(function* () {
@@ -495,7 +612,12 @@ export const append = (chains: ReadonlyArray<RealisedChain>) =>
 // Rejection fallback
 // ============================================================================
 
-/** How many plans the memory store was asked to take, and how many it refused. */
+/**
+ * How many plans the memory store was asked to take, and how many it refused.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface DiscardStats {
 	readonly attempts: number
 	readonly discards: number
@@ -503,7 +625,12 @@ export interface DiscardStats {
 	readonly rate: number
 }
 
-/** The outcome of appending a realised plan to a fresh memory store. */
+/**
+ * The outcome of appending a realised plan to a fresh memory store.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type Acceptance =
 	| { readonly _tag: "Accepted"; readonly ids: ReadonlyArray<string> }
 	| { readonly _tag: "Refused"; readonly error: PathAgreementViolated }
@@ -512,6 +639,22 @@ export type Acceptance =
  * Realises `plan` and appends it to a fresh memory store. A path agreement
  * refusal is `Refused` (the rejection fallback); any other failure is a bug in
  * the generator or the store and throws.
+ *
+ * **Example** (Whether the store takes a plan)
+ *
+ * ```ts
+ * import { History } from "@causalog/testing/internal"
+ * import { library } from "./library.js"
+ *
+ * declare const plan: History.HistoryPlan
+ *
+ * const acceptance = History.tryAppend(library, plan)
+ * if (acceptance._tag === "Accepted") console.log(acceptance.ids)
+ * else console.log(acceptance.error.message)
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const tryAppend = (registry: HistoryRegistry, plan: HistoryPlan): Acceptance =>
 	Effect.runSync(
@@ -529,6 +672,24 @@ export const tryAppend = (registry: HistoryRegistry, plan: HistoryPlan): Accepta
  * fallback for any path agreement construction misses. `stats()` reports
  * the discard rate so far. Shrinking goes through the same filter, so a shrunk
  * plan is one the store takes too.
+ *
+ * **Example** (A property over the plans the store takes)
+ *
+ * ```ts
+ * import * as fc from "fast-check"
+ * import { History } from "@causalog/testing/internal"
+ * import { library } from "./library.js"
+ *
+ * const { arbitrary, stats } = History.accepted(library, { maxEvents: 10 })
+ * fc.assert(
+ *   fc.property(arbitrary, (plan) => plan.events.length <= 10),
+ *   { numRuns: 20 }
+ * )
+ * console.log(stats().rate) // the share of generated plans the store refused
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const accepted = (
 	registry: HistoryRegistry,

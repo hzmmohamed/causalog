@@ -170,6 +170,24 @@ const evidence = (subject: Direction, elsewhere: EventId<"Elsewhere">) =>
 		backlinks: { subject, elsewhere },
 	})
 
+/**
+ *
+ * **Example** (Running one contract on its own)
+ *
+ * ```ts
+ * import { Memory } from "causalog/memory"
+ * import { Conformance, describeUnionPathAgreementContract } from "@causalog/testing/store"
+ *
+ * describeUnionPathAgreementContract({
+ *   name: "my store",
+ *   layer: (registry) => Memory.layer(registry),
+ *   capabilities: Conformance.everyCapability,
+ * })
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const describeUnionPathAgreementContract = (subject: ConformanceStore) =>
 	describe(`${subject.name}: path agreements over unions`, () => {
 		const run = <A, E>(self: Effect.Effect<A, E, EventStore | EventStoreReader | Capability>) =>

@@ -46,6 +46,9 @@
  * clocks, stubs and the rest of Alchemy's `Story`.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @public
  */
 import { Clock, Data, Effect, Result, Stream } from "effect"
 import { EventStore, Model } from "causalog"
@@ -67,15 +70,54 @@ import type { AnyRule } from "./internal/coreSource.js"
 
 const RefTypeId: unique symbol = Symbol.for("@causalog/testing/Story/Ref")
 
-/** The id of a named event, resolved when the step runs. */
+/**
+ * The id of a named event, resolved when the step runs.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface Ref {
 	readonly [RefTypeId]: typeof RefTypeId
 	readonly name: string
 }
 
-/** The id of the event named `name` (a named node of the given chain, or a name a `then` bound). */
+/**
+ * The id of the event named `name` (a named node of the given chain, or a name a `then` bound).
+ *
+ * **Example** (Referring to an event a given named)
+ *
+ * ```ts
+ * import { Story } from "@causalog/testing"
+ * import { Library } from "./library.js"
+ *
+ * const story = Story.make(Library)
+ *   .given(Library.commands.BookAdded, { title: "Emma", isbn: "978-0141439587" }, { as: "book" })
+ *   .given(Library.commands.MemberRegistered, { name: "Mary" }, { as: "member" })
+ *   .when(Library.commands.LoanBook, { book: Story.ref("book"), member: Story.ref("member"), day: "2026-12-14" })
+ *   .then({ loan: "BookLoaned" })
+ * ```
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const ref = (name: string): Ref => ({ [RefTypeId]: RefTypeId, name })
 
+/**
+ *
+ * **Example** (Listing the names an input refers to)
+ *
+ * ```ts
+ * import { Story } from "@causalog/testing"
+ *
+ * const input = { book: Story.ref("book"), member: Story.ref("mary"), day: "2026-12-14" }
+ *
+ * const names = Object.values(input).flatMap((value) => (Story.isRef(value) ? [value.name] : []))
+ * console.log(names) // ["book", "mary"]
+ * ```
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const isRef = (value: unknown): value is Ref =>
 	typeof value === "object" && value !== null && (value as { [RefTypeId]?: unknown })[RefTypeId] === RefTypeId
 
@@ -83,7 +125,12 @@ export const isRef = (value: unknown): value is Ref =>
 // The story
 // ============================================================================
 
-/** What a story reads of a model: its commands and its rules (a `Model.Model` is one). */
+/**
+ * What a story reads of a model: its commands and its rules (a `Model.Model` is one).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface StoryModel {
 	readonly name?: string
 	readonly events: Explore.ModelCommands["events"]
@@ -91,13 +138,23 @@ export interface StoryModel {
 	readonly rules: ReadonlyArray<AnyRule>
 }
 
-/** What a `when` is expected to do. */
+/**
+ * What a `when` is expected to do.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type Expected =
 	| { readonly _tag: "Events"; readonly events: ReadonlyArray<readonly [name: string | undefined, tag: string]> }
 	| { readonly _tag: "Refused"; readonly errorTypeNames: ReadonlyArray<string> }
 	| { readonly _tag: "Conflict" }
 
-/** One event of a given written as data (what {@link fromCounterexample} prints): backlinks name earlier events. */
+/**
+ * One event of a given written as data (what {@link fromCounterexample} prints): backlinks name earlier events.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface GivenEvent {
 	readonly name: string
 	readonly tag: string
@@ -107,6 +164,10 @@ export interface GivenEvent {
 	readonly backlinks: Readonly<Record<string, string | ReadonlyArray<string>>>
 }
 
+/**
+ * @since 0.1.0
+ * @public
+ */
 export type Given =
 	| { readonly _tag: "Chain"; readonly build: (chain: DraftEventChain<Registry.Any, {}, {}, never>) => unknown }
 	| { readonly _tag: "Setup"; readonly setup: Effect.Effect<unknown, unknown, EventStore> }
@@ -124,7 +185,12 @@ export type Given =
 // What a command types
 // ============================================================================
 
-/** `T` with a {@link Ref} allowed wherever it holds a string (an id). */
+/**
+ * `T` with a {@link Ref} allowed wherever it holds a string (an id).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type WithRefs<T> = T extends string
 	? T | Ref
 	: T extends ReadonlyArray<infer U>
@@ -133,22 +199,51 @@ export type WithRefs<T> = T extends string
 			? { readonly [K in keyof T]: WithRefs<T[K]> }
 			: T
 
-/** A story's input for `command`: its decoded input, as `Commands.run` takes it, with a ref wherever it takes a string (an id). */
+/**
+ * A story's input for `command`: its decoded input, as `Commands.run` takes it, with a ref wherever it takes a string (an id).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type InputOf<C extends AnyCommandDefinition> = WithRefs<Schema.Schema.Type<C["inputSchema"]>>
 
-/** The tags `command` may append (its `emits`). */
+/**
+ * The tags `command` may append (its `emits`).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type EmitsOf<C extends AnyCommandDefinition> = C["emits"][number]
 
-/** The errors `command`'s requirements refuse with. */
+/**
+ * The errors `command`'s requirements refuse with.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type RefusalsOf<C extends AnyCommandDefinition> = C["requirementErrors"][number]["tag"]
 
-/** The names `command`'s chain gives the events it appends. */
+/**
+ * The names `command`'s chain gives the events it appends.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type NodesOf<C extends AnyCommandDefinition> =
 	C extends CommandDefinition<any, any, infer Named, any, any, any, any, any> ? keyof Named & string : string
 
-/** What a `given` by command names: its one event, or its chain's names of its events → refs. */
+/**
+ * What a `given` by command names: its one event, or its chain's names of its events → refs.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type GivenAs<C extends AnyCommandDefinition> = string | { readonly [K in NodesOf<C>]?: string }
 
+/**
+ * @since 0.1.0
+ * @public
+ */
 export interface When {
 	readonly command: string
 	readonly input: unknown
@@ -166,6 +261,9 @@ export interface When {
  * A story: a model, what is given, and the steps. Immutable; each method
  * returns a new story. `Commands` are the model's command definitions, and
  * `Last` the one the last `when` ran, which types `then` and `refused`.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class Story<
 	Reg extends Registry.Any = Registry.Any,
@@ -273,19 +371,48 @@ const nameOf = (model: StoryModel, command: AnyCommandDefinition, step: "given" 
 type ModelRegistry<M extends StoryModel> = M["events"]
 type ModelCommands<M extends StoryModel> = M["commands"][keyof M["commands"]]
 
-/** A story of `model`, with nothing given yet. */
+/**
+ * A story of `model`, with nothing given yet.
+ *
+ * **Example** (A story that expects a refusal)
+ *
+ * ```ts
+ * import { Story } from "@causalog/testing"
+ * import { Library } from "./library.js"
+ *
+ * const mary = { book: Story.ref("book"), member: Story.ref("mary") }
+ * const refusedTwice = Story.make(Library)
+ *   .given(Library.commands.BookAdded, { title: "Emma", isbn: "978-0141439587" }, { as: "book" })
+ *   .given(Library.commands.MemberRegistered, { name: "Mary" }, { as: "mary" })
+ *   .given(Library.commands.LoanBook, { ...mary, day: "2026-12-14" })
+ *   .when(Library.commands.LoanBook, { ...mary, day: "2026-12-15" })
+ *   .refused("BookAlreadyLoaned")
+ * ```
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const make = <M extends StoryModel>(model: M): Story<ModelRegistry<M>, ModelCommands<M>> => new Story(model)
 
 // ============================================================================
 // Playing a story
 // ============================================================================
 
+/**
+ * @since 0.1.0
+ * @public
+ */
 export interface PlayOptions {
 	/** The most down-sets enumerated for a stable rule (default 10 000). */
 	readonly downSets?: number
 }
 
-/** One event of a played story, in sequence order. */
+/**
+ * One event of a played story, in sequence order.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface PlayedEvent {
 	readonly id: string
 	readonly tag: string
@@ -297,7 +424,12 @@ export interface PlayedEvent {
 	readonly step: number | undefined
 }
 
-/** What playing a story did. */
+/**
+ * What playing a story did.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface Played {
 	/** Each step as the explorer records one (input with ids, snapshot, time, outcome). */
 	readonly steps: ReadonlyArray<Explore.Step>
@@ -311,7 +443,12 @@ export interface Played {
 	readonly broken: ReadonlyArray<{ readonly rule: string; readonly failure: Rules.Failure }>
 }
 
-/** A story did not go as written: a step's outcome, or a rule broken at the end. */
+/**
+ * A story did not go as written: a step's outcome, or a rule broken at the end.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export class StoryDeviated extends Data.TaggedError("StoryDeviated")<{
 	readonly story: string
 	/** The step (0-based) that differed; `undefined` for a rule broken at the end. */
@@ -327,7 +464,24 @@ export class StoryDeviated extends Data.TaggedError("StoryDeviated")<{
 
 const show = (value: unknown): string => JSON.stringify(value) ?? String(value)
 
-/** A rule failure in one line. */
+/**
+ * A rule failure in one line.
+ *
+ * **Example** (Printing the rules a played story broke)
+ *
+ * ```ts
+ * import { Story } from "@causalog/testing"
+ *
+ * declare const played: Story.Played
+ *
+ * for (const { rule, failure } of played.broken) {
+ *   console.log(Story.describeFailure(rule, failure))
+ * }
+ * ```
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const describeFailure = (rule: string, failure: Rules.Failure): string =>
 	failure._tag === "Always"
 		? `${rule} broken (always) at ${show(failure.params)}: ${show(failure.answer)}`
@@ -412,6 +566,24 @@ const mismatch = (expected: Expected | undefined, outcome: Explore.Outcome): str
  * assertion (a step with nothing asserted and no `bind` counts), and the
  * rules broken at the end. It stops at the first step that cannot run (an
  * unknown command or ref, a snapshot further back than the story goes).
+ *
+ * **Example** (Reading what a story did without failing on it)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Story } from "@causalog/testing"
+ * import { Library } from "./library.js"
+ *
+ * const story = Story.make(Library).when(Library.commands.MemberRegistered, { name: "Mary" })
+ *
+ * const program = Effect.gen(function* () {
+ *   const played = yield* Story.play(story)
+ *   console.log(played.events.map((event) => event.tag), played.problem?.reason)
+ * })
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const play = <Reg extends Registry.Any, Commands extends AnyCommandDefinition>(
 	story: Story<Reg, Commands, any>,
@@ -649,7 +821,26 @@ const bindGiven = (
 		}
 	})
 
-/** Plays `story` (see {@link play}); fails with {@link StoryDeviated} on the first step that differed, or a rule broken at the end. */
+/**
+ * Plays `story` (see {@link play}); fails with {@link StoryDeviated} on the first step that differed, or a rule broken at the end.
+ *
+ * **Example** (Running a story as a test)
+ *
+ * ```ts
+ * import { it } from "@effect/vitest"
+ * import { Story } from "@causalog/testing"
+ * import { Library } from "./library.js"
+ *
+ * const story = Story.make(Library)
+ *   .when(Library.commands.BookAdded, { title: "Emma", isbn: "978-0141439587" })
+ *   .then(["BookAdded"])
+ *
+ * it.effect("adds a book", () => Story.run(story))
+ * ```
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const run = <Reg extends Registry.Any, Commands extends AnyCommandDefinition>(
 	story: Story<Reg, Commands, any>,
 	options: PlayOptions = {}
@@ -719,6 +910,22 @@ const source = (value: unknown): string => {
  * `story` as source text to paste into a test: `Story.make(<model name>)`,
  * then each step. A given must be data (`Events`, as {@link fromCounterexample}
  * writes it); a chain or an effect cannot be printed back.
+ *
+ * **Example** (Printing a story as source text)
+ *
+ * ```ts
+ * import { Story } from "@causalog/testing"
+ * import { Library } from "./library.js"
+ *
+ * const story = Story.make(Library)
+ *   .when(Library.commands.MemberRegistered, { name: "Mary" })
+ *   .then({ mary: "MemberRegistered" })
+ *
+ * console.log(Story.render(story))
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const render = <Reg extends Registry.Any, Commands extends AnyCommandDefinition>(
 	story: Story<Reg, Commands, any>
@@ -765,7 +972,12 @@ export const render = <Reg extends Registry.Any, Commands extends AnyCommandDefi
 	return lines.join("\n")
 }
 
-/** A counterexample as a story: the story, its source text, its DAG in Mermaid, and how it played. */
+/**
+ * A counterexample as a story: the story, its source text, its DAG in Mermaid, and how it played.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface CounterexampleStory {
 	readonly story: Story
 	readonly text: string
@@ -780,6 +992,25 @@ export interface CounterexampleStory {
  * with its event-id inputs as refs and its stale snapshot, and each outcome
  * asserted (the events it appended named the same way). Played, it reaches
  * the same store, so a rule the history breaks fails the story the same way.
+ *
+ * **Example** (Turning an explored history into a story)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Story } from "@causalog/testing"
+ * import { Library } from "./library.js"
+ *
+ * // The steps of a played story, or of a broken rule's counterexample.
+ * declare const played: Story.Played
+ *
+ * const program = Effect.gen(function* () {
+ *   const found = yield* Story.fromCounterexample(Library, played.steps)
+ *   console.log(found.text)
+ * })
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const fromCounterexample = (
 	model: StoryModel,
@@ -842,6 +1073,26 @@ export const fromCounterexample = (
  * alias and tag), grouped by the step that appended it (the given first),
  * an edge from each event to each parent labelled with the backlink's role,
  * and the events a broken rule's instance names marked `broken`.
+ *
+ * **Example** (Drawing a played story)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Story } from "@causalog/testing"
+ * import { Library } from "./library.js"
+ *
+ * const story = Story.make(Library)
+ *   .when(Library.commands.MemberRegistered, { name: "Mary" })
+ *   .then(["MemberRegistered"])
+ *
+ * const program = Effect.gen(function* () {
+ *   const played = yield* Story.run(story)
+ *   console.log(Story.mermaid(played))
+ * })
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const mermaid = (played: Played, aliases: ReadonlyMap<string, string> = aliasesOf(played.events)): string => {
 	const name = (id: string) => aliases.get(id) ?? `e_${id.slice(-8)}`

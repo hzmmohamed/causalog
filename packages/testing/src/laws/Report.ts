@@ -21,6 +21,9 @@
  * declarations contradict it.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @experimental
  */
 import { Schema } from "effect"
 
@@ -28,7 +31,12 @@ import { Schema } from "effect"
 // Sections and lines
 // ============================================================================
 
-/** The report's sections, in the order printed. */
+/**
+ * The report's sections, in the order printed.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const SECTIONS = [
 	"By construction",
 	"Checked",
@@ -40,12 +48,26 @@ export const SECTIONS = [
 	"Not done",
 ] as const
 
+/**
+ * @since 0.1.0
+ * @experimental
+ */
 export type SectionName = (typeof SECTIONS)[number]
 
-/** `✓` held, `✗` broke (or needs coordination), `-` a statement, `⚠` a warning. */
+/**
+ * `✓` held, `✗` broke (or needs coordination), `-` a statement, `⚠` a warning.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type Mark = "✓" | "✗" | "-" | "⚠"
 
-/** One line of a section. */
+/**
+ * One line of a section.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Line {
 	readonly mark: Mark
 	/** What the line is about: a rule, a query, a store, a command, or a short phrase. */
@@ -58,6 +80,10 @@ export interface Line {
 	readonly more: ReadonlyArray<string>
 }
 
+/**
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Section {
 	readonly name: SectionName
 	/** What the section covered, printed after its name (`Checked: every history of up to 3 commands …`). */
@@ -65,7 +91,12 @@ export interface Section {
 	readonly lines: ReadonlyArray<Line>
 }
 
-/** A report: the model, its sections in {@link SECTIONS} order, and whether the run passed. */
+/**
+ * A report: the model, its sections in {@link SECTIONS} order, and whether the run passed.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Report {
 	readonly model: string
 	/** `Model.make`'s warnings, one line each, printed above the header in `Model.make`'s order. */
@@ -80,7 +111,24 @@ export interface Report {
 	readonly replay?: string | undefined
 }
 
-/** A line, with defaults: no detail, failing only when marked `✗`, nothing under it. */
+/**
+ * A line, with defaults: no detail, failing only when marked `✗`, nothing under it.
+ *
+ * **Example** (A held rule and a broken one)
+ *
+ * ```ts
+ * import { Report } from "@causalog/testing/internal"
+ *
+ * const held = Report.line("✓", "OneOpenLoanPerBook", "held in 40 sequences")
+ * const broken = Report.line("✗", "OneOpenLoanPerBook", "needs coordination", {
+ *   fails: false,
+ *   more: ["two desks lent the same copy"],
+ * })
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const line = (
 	mark: Mark,
 	subject: string,
@@ -92,7 +140,12 @@ export const line = (
 // The machine-readable summary
 // ============================================================================
 
-/** What the run covered, as counts. */
+/**
+ * What the run covered, as counts.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const Coverage = Schema.Struct({
 	/** Sequences the exhaustive search explored. */
 	sequences: Schema.Number,
@@ -113,7 +166,12 @@ export const Coverage = Schema.Struct({
 })
 export type Coverage = typeof Coverage.Type
 
-/** One line of the report, as data. */
+/**
+ * One line of the report, as data.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const SummaryLine = Schema.Struct({
 	section: Schema.Literals(SECTIONS),
 	mark: Schema.Literals(["✓", "✗", "-", "⚠"]),
@@ -127,6 +185,9 @@ export type SummaryLine = typeof SummaryLine.Type
  * The machine-readable summary a gate reads (the Alchemy amendment): whether
  * the run passed, how many lines fail and how many are not done, what was
  * covered, and every line of every section.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const Summary = Schema.Struct({
 	model: Schema.String,
@@ -140,7 +201,25 @@ export const Summary = Schema.Struct({
 })
 export type Summary = typeof Summary.Type
 
-/** The report as a {@link Summary}. */
+/**
+ * The report as a {@link Summary}.
+ *
+ * **Example** (A gate reading the result)
+ *
+ * ```ts
+ * import { Report } from "@causalog/testing/internal"
+ *
+ * declare const report: Report.Report
+ *
+ * const summary = Report.summarise(report)
+ * if (!summary.passed) {
+ *   console.log(`${summary.failures} failing lines, ${summary.notDone} not done`)
+ * }
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const summarise = (report: Report): Summary => {
 	const lines = report.sections.flatMap((section) =>
 		section.lines.map(
@@ -166,6 +245,23 @@ export const summarise = (report: Report): Summary => {
  * and scope, then one line per entry: mark, subject padded to the section's
  * widest, detail, and the indented lines under it), the verdict, and on a failing run the line that
  * replays it, last.
+ *
+ * **Example** (Printing a report)
+ *
+ * ```ts
+ * import { Report } from "@causalog/testing/internal"
+ *
+ * declare const report: Report.Report
+ *
+ * const text = Report.render({
+ *   ...report,
+ *   replay: "replay: seed 3, budget small",
+ * })
+ * console.log(text)
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const render = (report: Report): string => {
 	const out = [...(report.warnings ?? []), report.header]

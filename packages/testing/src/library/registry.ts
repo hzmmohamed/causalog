@@ -14,6 +14,14 @@ import { lending } from "./lending.js"
 /** The domains, by name: a test that needs one more domain defines `{ ...libraryDomains, More: { … } }`. */
 export const libraryDomains = { Catalog: catalog, Lending: lending } as const
 
+/**
+ * @since 0.1.0
+ * @experimental
+ */
 export const libraryRegistry = Registry.define(libraryDomains)
 
+/**
+ * @since 0.1.0
+ * @experimental
+ */
 export type LibraryRegistry = typeof libraryRegistry

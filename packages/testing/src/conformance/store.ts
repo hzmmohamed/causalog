@@ -10,6 +10,9 @@ import type { Capabilities, Capability } from "./capabilities.js"
  * A fresh store per call: every case provides its own, so no case sees another's
  * events. The error channel is `unknown` so a SQLite layer can fail with
  * `ConfigError`.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type ConformanceLayerFactory = (
 	registry: Registry.Any,
@@ -20,6 +23,9 @@ export type ConformanceLayerFactory = (
  * The reader and writer views an application wires: for memory and SQLite,
  * the store layer's own (one instance); for Postgres, its standalone reader and
  * writer layers over one database, each its own instance. A fresh store per call.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type ConformanceViewsFactory = (
 	registry: Registry.Any
@@ -34,7 +40,12 @@ export type ConformanceReopenFactory = () => (
 	registry: Registry.Any
 ) => Layer.Layer<EventStore | EventStoreReader | Capability, unknown>
 
-/** One store under the conformance suite. */
+/**
+ * One store under the conformance suite.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface ConformanceStore {
 	readonly name: string
 	readonly layer: ConformanceLayerFactory
