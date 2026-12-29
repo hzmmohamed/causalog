@@ -1,9 +1,11 @@
 /**
  * #584 (G8a): the published declarations keep their names. A library that emits its own declarations exports what
  * it builds from causalog, a type error names the core's types by their own names and files, an id typed through
- * `import` is the one typed through `require`, and a CommonJS consumer still compiles. Each consumer is written
- * under the package's `build/`, so `causalog` resolves to its own `dist` through `exports`, and compiled with the
- * repository's tsgo. The checks read `dist/`, which CI builds before it tests.
+ * `import` is the one typed through `require`, and a CommonJS consumer still compiles. The library that emits
+ * declarations is written outside the package, under the repository's `build/`, and reaches causalog as an
+ * installed package, through a `node_modules` link, as a user's library would. The other consumers are written
+ * under the package's `build/`, so `causalog` resolves to its own `dist` through `exports`. Each is compiled with
+ * the repository's tsgo. The checks read `dist/`, which CI builds before it tests.
  */
 import { spawnSync } from "node:child_process"
 import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
@@ -140,7 +142,7 @@ const plainRegistry = `export const library = Registry.define({
 `
 
 describe("Declarations that keep their names (#584)", () => {
-	it.fails(
+	it(
 		"#584: a library that emits declarations exports a kit, a model and a chain built from causalog",
 		() => {
 			// Outside the causalog package (under the repository's build/), reaching causalog as an installed package
@@ -168,7 +170,7 @@ describe("Declarations that keep their names (#584)", () => {
 		timeout
 	)
 
-	it.fails(
+	it(
 		"#584: a type error and a go-to-definition name the core's types by their own names",
 		() => {
 			const run = compile("declarations-message", { "library.ts": wrongEmits }, check)
@@ -188,7 +190,7 @@ describe("Declarations that keep their names (#584)", () => {
 		timeout
 	)
 
-	it.fails(
+	it(
 		"#584: an id typed through import is the same id typed through require",
 		() => {
 			const sets = [

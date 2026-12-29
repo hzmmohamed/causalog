@@ -67,6 +67,8 @@ for (const dir of packageDirs()) {
 	for (const [subpath, target] of Object.entries(pkg.exports ?? {})) {
 		if (subpath === "./package.json" || typeof target !== "object" || target === null) continue;
 		const source = (target as Record<string, unknown>)["@causalog/source"];
+		// A pattern (`./types/*` → `./src/*.ts`) names no one file: its targets are checked below, as a pattern.
+		if (subpath.includes("*") && typeof source === "string") continue;
 		if (typeof source !== "string") failures.push(`${pkg.name}: exports["${subpath}"] has no "@causalog/source" condition`);
 		else if (!existsSync(join(dir, source))) failures.push(`${pkg.name}: exports["${subpath}"]["@causalog/source"] names ${source}, which is not there`);
 	}
@@ -104,7 +106,10 @@ for (const dir of packageDirs()) {
 	if (!listing.some((f) => f.startsWith("dist/"))) failures.push(`${pkg.name}: no dist/ in the tarball`);
 	for (const target of [...targetsOf(manifest.exports), ...targetsOf(manifest["main"]), ...targetsOf(manifest["types"])]) {
 		const path = target.replace(/^\.\//, "");
-		if (!listing.includes(path)) failures.push(`${pkg.name}: ${target} (from package.json) is not in the tarball`);
+		// A pattern target (`./dist/*.d.ts`) is there when some file of the tarball matches it.
+		const [head, tail] = path.split("*") as [string, string | undefined];
+		const there = tail === undefined ? listing.includes(path) : listing.some((f) => f.startsWith(head) && f.endsWith(tail) && f.length > head.length + tail.length);
+		if (!there) failures.push(`${pkg.name}: ${target} (from package.json) is not in the tarball`);
 	}
 	// Every `bin` (U03's `causalog` in @causalog/api, `create-causalog`): in the tarball, a Node script.
 	const bins = typeof manifest["bin"] === "string" ? { [manifest.name]: manifest["bin"] } : ((manifest["bin"] ?? {}) as Record<string, string>);

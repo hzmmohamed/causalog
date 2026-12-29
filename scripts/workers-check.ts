@@ -184,7 +184,8 @@ export const repositoryEntries = (
 			continue;
 		}
 		for (const [subpath, target] of Object.entries(pkg.exports)) {
-			if (subpath === "./package.json") continue;
+			// A pattern (`./types/*`) publishes declarations only: no JavaScript to bundle.
+			if (subpath === "./package.json" || subpath.includes("*")) continue;
 			const name = subpath === "." ? pkg.name : `${pkg.name}/${subpath.slice(2)}`;
 			const kind = table[dir]?.[subpath];
 			if (kind === undefined) {

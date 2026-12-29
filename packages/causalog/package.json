@@ -92,6 +92,15 @@
 				"default": "./dist/internal/index.cjs"
 			}
 		},
+		"./types/*": {
+			"@causalog/source": "./src/*.ts",
+			"import": {
+				"types": "./dist/*.d.ts"
+			},
+			"require": {
+				"types": "./dist/*.d.cts"
+			}
+		},
 		"./package.json": "./package.json"
 	},
 	"files": [
@@ -103,7 +112,7 @@
 	],
 	"scripts": {
 		"bench": "node bench/runtime/run.ts",
-		"build": "tsup",
+		"build": "tsup && node ../../scripts/dts-values.ts",
 		"clean": "rm -rf .turbo && rm -rf node_modules && rm -rf dist",
 		"dev": "tsup --watch",
 		"example": "tsx --conditions=@causalog/source examples/library-loans.ts",

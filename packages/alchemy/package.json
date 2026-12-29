@@ -59,7 +59,7 @@
 		"COMPATIBILITY.md"
 	],
 	"scripts": {
-		"build": "tsup",
+		"build": "tsup && node ../../scripts/dts-values.ts",
 		"clean": "rm -rf dist node_modules",
 		"lint": "oxlint .",
 		"lint:fix": "oxlint --fix .",

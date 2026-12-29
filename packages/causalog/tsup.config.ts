@@ -1,12 +1,4 @@
-import { join } from "node:path"
-
 import { defineConfig, type Options } from "tsup"
-
-import { restoreOnExit } from "../../scripts/dts-values.ts"
-
-// A schema a namespace re-exports (`Actor.Digest`, `Deployment.Manifest`) is a value in the declarations, as at run
-// time: the declaration bundler writes it as a type only (`scripts/dts-values.ts`).
-restoreOnExit(join(import.meta.dirname, "dist"))
 
 export default defineConfig((options: Options) => ({
 	entry: [
@@ -22,7 +14,7 @@ export default defineConfig((options: Options) => ({
 		"./src/internal/index.ts",
 	],
 	clean: true,
-	dts: true,
+	dts: false,
 	// One copy of each shared module across the entry points, in both formats,
 	// so a class (an error, a service tag) is the same object whichever entry
 	// it is imported from (T43). `treeshake` hands the CommonJS chunks to

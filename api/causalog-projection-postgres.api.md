@@ -4,6 +4,8 @@
 
 40 distinct exported declarations and 332 members across 3 entry points (budget in `api/budget.json`), plus 25 in the internal entry `./internal`.
 
+`./types/*` publishes each module's declarations, types only, so a user's own declarations can name them: internal (not public API, not budgeted).
+
 ## `.`
 
 Source: `src/index.ts` · 21 exports, 289 members

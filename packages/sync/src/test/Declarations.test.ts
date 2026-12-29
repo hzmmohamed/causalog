@@ -68,7 +68,7 @@ const hoversOf = (dir: string, file: string, options: ts.CompilerOptions, member
 }
 
 describe("Declarations that keep their names (#584)", () => {
-	it.fails(
+	it(
 		"#584: an editor's hover through the built packages shows a namespace member's comment and example",
 		() => {
 			// Under the package, so `causalog` and `@causalog/sync` resolve to their dist through `exports`.

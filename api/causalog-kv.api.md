@@ -4,6 +4,8 @@
 
 5 distinct exported declarations and 12 members across 1 entry point (budget in `api/budget.json`).
 
+`./types/*` publishes each module's declarations, types only, so a user's own declarations can name them: internal (not public API, not budgeted).
+
 ## `.`
 
 Source: `src/index.ts` · 5 exports, 12 members
@@ -12,7 +14,7 @@ Source: `src/index.ts` · 5 exports, 12 members
 |---|---|---|
 | `KeyValueEntry` | type | `src/ListenableKeyValueStore.ts` |
 | `Kv` | namespace | `src/Layers.ts` |
-| `Kv.Backing` | class | `src/Layers.ts` |
+| `Kv.Backing` | const + interface | `src/Layers.ts` |
 | `Kv.LayerError` | type | `src/Layers.ts` |
 | `Kv.Metric` | type | `src/Layers.ts` |
 | `Kv.MetricOp` | type | `src/Layers.ts` |

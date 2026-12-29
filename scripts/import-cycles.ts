@@ -187,7 +187,8 @@ for (const pkg of readdirSync(packagesDir).sort()) {
 	if (pkg === "projection") {
 		const pure = JSON.parse(readFileSync(join(packagesDir, pkg, "package.json"), "utf8")) as { exports: Record<string, unknown> };
 		for (const [subpath, target] of Object.entries(pure.exports)) {
-			if (subpath === "./package.json") continue;
+			// A pattern (`./types/*`) publishes declarations only: no module of its own to follow.
+			if (subpath === "./package.json" || subpath.includes("*")) continue;
 			const source = (target as Record<string, unknown>)["@causalog/source"];
 			if (typeof source !== "string") {
 				failures.push(`${pkg}: the entry ${subpath} names no source`);
@@ -220,7 +221,8 @@ for (const pkg of readdirSync(packagesDir).sort()) {
 	}
 	const pkgJson = JSON.parse(readFileSync(join(packagesDir, pkg, "package.json"), "utf8")) as { exports: Record<string, unknown> };
 	for (const [subpath, target] of Object.entries(pkgJson.exports)) {
-		if (subpath === "./package.json" || subpath === ".") continue;
+		// A pattern (`./types/*`) publishes declarations only: no module of its own to follow.
+		if (subpath === "./package.json" || subpath === "." || subpath.includes("*")) continue;
 		// `exports` maps a subpath to a string, `{ types, import, … }`, or per format `{ import: { types }, require: … }`.
 		const t = target as { types?: string; import?: { types?: string } | string };
 		const types =

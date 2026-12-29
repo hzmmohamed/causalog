@@ -9,7 +9,7 @@ export default defineConfig((options: Options) => [
 		// `cli` is its own entry so that `@causalog/api` does not load `effect/cli`.
 		entry: { index: "./src/index.ts", cli: "./src/cli.ts" },
 		clean: false,
-		dts: true,
+		dts: false,
 		splitting: false,
 		sourcemap: true,
 		format: ["cjs", "esm"],

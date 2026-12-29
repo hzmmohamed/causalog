@@ -184,6 +184,10 @@ const reportPackage = (pkgDir: string): Report | undefined => {
 		);
 	}
 
+	// A pattern subpath (`./types/*`) has no one source to list: the summary names it as internal.
+	const exportsMap = (JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8")) as { exports?: Record<string, unknown> }).exports;
+	const patterns = Object.keys(exportsMap ?? {}).filter((s) => s.includes("*"));
+
 	for (const [key, where] of exportedFrom)
 		if (where.length > 1) {
 			const [n, source] = key.split("\u0000");
@@ -204,6 +208,10 @@ const reportPackage = (pkgDir: string): Report | undefined => {
 		"",
 		`${all.size} distinct exported declarations and ${members} members across ${entries.length - internal.size} entry point${entries.length - internal.size === 1 ? "" : "s"} (budget in \`api/budget.json\`)${internal.size > 0 ? `, plus ${internalOnly.size} in the internal entr${internal.size === 1 ? "y" : "ies"} ${[...internal].map((s) => `\`${s}\``).join(", ")}` : ""}.`,
 		"",
+		...patterns.flatMap((p) => [
+			`\`${p}\` publishes each module's declarations, types only, so a user's own declarations can name them: internal (not public API, not budgeted).`,
+			"",
+		]),
 		...sections.flatMap((s) => [s, ""]),
 		"## Error catalogue",
 		"",

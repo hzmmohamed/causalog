@@ -146,8 +146,8 @@ const { Command } = Model.kit(events)
 const BookAdded = Command.record("BookAdded", { offline: true })
 const MemberRegistered = Command.record("MemberRegistered", { offline: true })
 
-// The module's one `Model`. (Annotated only so that a build emitting declarations can name its type.)
-export const library: Model.Model<"Library", typeof events> = Model.make("Library", {
+// The module's one `Model`.
+export const library = Model.make("Library", {
   events,
   commands: [BookAdded, MemberRegistered],
   queries: [],
