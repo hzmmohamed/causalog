@@ -12,7 +12,7 @@ import {
 	Schema,
 } from "effect"
 
-import { Stream } from "effect"
+import { Pipeable, Stream } from "effect"
 
 import * as Actor from "./Actor.js"
 import { readContext } from "./ContextReads.js"
@@ -205,7 +205,7 @@ export interface CommandDefinition<
 	Name extends string = string,
 	Emits extends keyof EReg["events"] & string = keyof EReg["events"] & string,
 	Errors extends string = string,
-> {
+> extends Pipeable.Pipeable {
 	readonly name: Name
 	readonly metadata: CommandMetadata
 	readonly inputSchema: Input
@@ -447,7 +447,10 @@ type ContextStream<EReg extends AnyRegistry> = Stream.Stream<StoredEvent<EReg>>
 const withoutActor = <A, E>(self: Effect.Effect<A, E>): Effect.Effect<A, E> =>
 	Effect.updateContext(self, (context: Context.Context<never>) => Context.omit(Actor.Host.Any)(context))
 
-/** A chain with every input slot filled: one a handler may return. */
+/**
+ * A chain with every input slot filled: one a handler may return, whatever
+ * tags its `add` accepts (`handle`'s chain takes only the command's `emits`).
+ */
 export type SatisfiedChain<EReg extends AnyRegistry> = DraftEventChain<
 	EReg,
 	DraftEventChain.Defined,
@@ -1025,7 +1028,8 @@ export const buildCommand = <EReg extends AnyRegistry>(
 	const planRun = runner(`command.${name}.plan`)
 	const runPlanRun = runner(`command.${name}.runPlan`)
 
-	return {
+	// `pipe` on the prototype: a command's own keys stay its definition.
+	return Object.assign(Object.create(Pipeable.Prototype) as Pipeable.Pipeable, {
 		name,
 		metadata,
 		inputSchema,
@@ -1070,7 +1074,7 @@ export const buildCommand = <EReg extends AnyRegistry>(
 								: Effect.die(new Error(`command ${name}: a run of a plan answered a plan`))
 				)
 			),
-	}
+	})
 }
 
 export interface CommandMetadata {

@@ -33,9 +33,9 @@ Command.make("NamedUndeclared", {
 	input: {},
 	emits: ["Organization"],
 	handle: (_input, chain) =>
-		// @ts-expect-error -- "Project" is not in emits
 		chain
 			.add("org", { tag: "Organization", payload: {}, backlinks: {} })
+			// @ts-expect-error -- "Project" is not in emits: refused at the add that writes it
 			.add("project", (c) => ({ tag: "Project", payload: {}, backlinks: { org: c.refs.org } })),
 })
 
@@ -46,9 +46,9 @@ Command.make("AnonymousUndeclared", {
 	input: {},
 	emits: ["Organization"],
 	handle: (_input, chain) =>
-		// @ts-expect-error -- "Project" is not in emits
 		chain
 			.add("org", { tag: "Organization", payload: {}, backlinks: {} })
+			// @ts-expect-error -- "Project" is not in emits: refused at the add that writes it
 			.add((c) => ({ tag: "Project", payload: {}, backlinks: { org: c.refs.org } })),
 })
 
@@ -118,9 +118,9 @@ Command.make("ReplyUndeclared", {
 	emits: ["Organization"],
 	reply: S.Struct({ url: S.String }),
 	handle: (_input, chain) => ({
-		// @ts-expect-error -- "Project" is not in emits
 		chain: chain
 			.add("org", { tag: "Organization", payload: {}, backlinks: {} })
+			// @ts-expect-error -- "Project" is not in emits: refused at the add that writes it
 			.add((c) => ({ tag: "Project", payload: {}, backlinks: { org: c.refs.org } })),
 		reply: { url: "x" },
 	}),

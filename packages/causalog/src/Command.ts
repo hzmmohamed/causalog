@@ -241,7 +241,8 @@ export interface Definition<
 	 */
 	readonly handle: (
 		input: InputType<In>,
-		chain: DraftEventChain<Reg, {}, {}>,
+		// `add` takes only the tags `emits` lists, so a tag outside them is refused where it is written.
+		chain: DraftEventChain<Reg, {}, {}, never, Emits>,
 		context: HandleContext<Reg, Q, Rs>
 	) =>
 		| (O & Handled<O, Emits, ReplyType<RS>>)

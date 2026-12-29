@@ -14,7 +14,7 @@
  * (`Filter.tag` here is the kit's, `Model.kit(registry).Filter`; the free
  * function takes the registry first.)
  */
-import { DateTime } from "effect"
+import { DateTime, Pipeable } from "effect"
 
 import { backlinkTargets } from "./EventRegistry.js"
 import { makeLineageEventFilter } from "./LineageEventFilter.js"
@@ -42,14 +42,23 @@ const tagsOf = (filters: ReadonlyArray<FilterExpr<AnyRegistry, string>>) =>
 /** Any of the parts: an event matches when it matches at least one. */
 export const or = <const Fs extends ReadonlyArray<FilterExpr<AnyRegistry, string>>>(
 	...filters: Fs
-): FilterOr<RegistryOfFilter<Fs[number]>, TagsOfFilter<Fs[number]>> =>
-	({ _tag: "FilterOr", filters, eventTags: tagsOf(filters) }) as never
+): FilterOr<RegistryOfFilter<Fs[number]>, TagsOfFilter<Fs[number]>> & Pipeable.Pipeable =>
+	// `pipe` on the prototype: the filter's own fields stay its data (its JSON, its key).
+	Object.assign(Object.create(Pipeable.Prototype) as object, {
+		_tag: "FilterOr",
+		filters,
+		eventTags: tagsOf(filters),
+	}) as never
 
 /** Every part at once: an event matches when it matches each. */
 export const and = <const Fs extends ReadonlyArray<FilterExpr<AnyRegistry, string>>>(
 	...filters: Fs
-): FilterAnd<RegistryOfFilter<Fs[number]>, TagsOfFilter<Fs[number]>> =>
-	({ _tag: "FilterAnd", filters, eventTags: tagsOf(filters) }) as never
+): FilterAnd<RegistryOfFilter<Fs[number]>, TagsOfFilter<Fs[number]>> & Pipeable.Pipeable =>
+	Object.assign(Object.create(Pipeable.Prototype) as object, {
+		_tag: "FilterAnd",
+		filters,
+		eventTags: tagsOf(filters),
+	}) as never
 
 type Tags<Reg extends AnyRegistry> = keyof Reg["events"] & string
 
@@ -130,7 +139,7 @@ export type WhereFields<Payload> = {
  * The narrowings of a filter `Filter.tag` made, each returning a new filter
  * (the filter itself is data: `lineage`, `ids`, `payloadPredicate`).
  */
-export interface TagNarrowing<Reg extends AnyRegistry, Tag extends Tags<Reg>> {
+export interface TagNarrowing<Reg extends AnyRegistry, Tag extends Tags<Reg>> extends Pipeable.Pipeable {
 	/**
 	 * Only the events that trace to `ancestor`, one id. The ancestor's tag is
 	 * the id's own. `via` is the role path from the filter's tag to it,
@@ -315,6 +324,9 @@ const lineageChoices = (recipe: Recipe): ReadonlyArray<ReadonlyArray<LineageStep
 	)
 
 const narrowing: TagNarrowing<AnyRegistry, string> = {
+	pipe() {
+		return Pipeable.pipeArguments(this, arguments)
+	},
 	tracesTo(this: object, ancestor, path) {
 		// The type takes one id; a cast array is refused, not read as "all of them".
 		if (Array.isArray(ancestor)) throw new Error("Filter: tracesTo takes one id; several are tracesToAll or tracesToAny")

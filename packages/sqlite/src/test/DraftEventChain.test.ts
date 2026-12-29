@@ -67,7 +67,7 @@ describe("DraftEventChain composition", () => {
 
 	it("concat keeps every chain's names", () => {
 		const merged = DraftEventChain.concat([namedUser("alice"), namedUser("bob")])
-		expect(merged.getDefinedNodes()).toEqual([
+		expect(merged.defined).toEqual([
 			{ name: "alice", tag: "PersonHired" },
 			{ name: "bob", tag: "PersonHired" },
 		])
@@ -84,7 +84,7 @@ describe("DraftEventChain composition", () => {
 			{ name: "b" },
 			{ name: "c" },
 		])
-		expect(batch.getDefinedNodes()).toEqual([])
+		expect(batch.defined).toEqual([])
 	})
 
 	it("concat of nothing throws: an empty list has no registry", () => {
@@ -114,7 +114,7 @@ describe("DraftEventChain composition", () => {
 				payload: { name: "Org" },
 				backlinks: { creator: ctx.refs.alice },
 			}))
-		expect(chain.getDefinedNodes()).toEqual([{ name: "alice", tag: "PersonHired" }])
+		expect(chain.defined).toEqual([{ name: "alice", tag: "PersonHired" }])
 		expect(chain.nodes.map((node) => node.name)).toEqual(["alice", null])
 		expect(() =>
 			// @ts-expect-error -- node name "alice" is already defined
@@ -189,13 +189,13 @@ describe("DraftEventChain composition", () => {
 			{ name: "b's org" },
 			{ name: "b's team" },
 		])
-		expect(batch.getDefinedNodes()).toEqual([
+		expect(batch.defined).toEqual([
 			{ name: "0:user", tag: "PersonHired" },
 			{ name: "0:org", tag: "OrganizationCreated" },
 			{ name: "1:user", tag: "PersonHired" },
 			{ name: "1:org", tag: "OrganizationCreated" },
 		])
-		expect(batch.hasUnsatisfiedInputs()).toBe(false)
+		expect(batch.required.length > 0).toBe(false)
 	})
 
 	it("an indexed concat rejects a chain with unfilled input slots", () => {
@@ -235,7 +235,7 @@ describe("DraftEventChain composition", () => {
 describe("DraftEventChain fixes (B23, B29, decode failures)", () => {
 	it("provide with an undefined value keeps the slot required and its backlink", () => {
 		const chain = orgNeedingCreator().provide({ creator: undefined })
-		expect(chain.getRequiredInputs()).toEqual([{ name: "creator", tag: "PersonHired" }])
+		expect(chain.required).toEqual([{ name: "creator", tag: "PersonHired" }])
 		expect(chain.nodes[0].backlinks).toEqual({
 			creator: { _brand: "InputSlot", name: "creator", tag: "PersonHired" },
 		})
@@ -243,7 +243,7 @@ describe("DraftEventChain fixes (B23, B29, decode failures)", () => {
 
 	it("compose with an undefined mapping keeps the slot required and its backlink", () => {
 		const chain = namedUser("alice").compose(orgNeedingCreator(), { creator: undefined })
-		expect(chain.getRequiredInputs()).toEqual([{ name: "creator", tag: "PersonHired" }])
+		expect(chain.required).toEqual([{ name: "creator", tag: "PersonHired" }])
 		expect(chain.nodes[1].backlinks).toEqual({
 			creator: { _brand: "InputSlot", name: "creator", tag: "PersonHired" },
 		})
@@ -276,7 +276,7 @@ describe("DraftEventChain fixes (B23, B29, decode failures)", () => {
 			payload: { name: "Second" },
 			backlinks: { creator: ctx.input("creator", "PersonHired") },
 		}))
-		expect(chain.getRequiredInputs()).toEqual([{ name: "creator", tag: "PersonHired" }])
+		expect(chain.required).toEqual([{ name: "creator", tag: "PersonHired" }])
 	})
 
 	const badPayload = { name: 42 as unknown as string }
@@ -318,7 +318,7 @@ describe("DraftEventChain fixes (B23, B29, decode failures)", () => {
 		Effect.gen(function* () {
 			const chains = [namedUser("user"), namedUser("user")]
 			const scoped = DraftEventChain.concat(chains, { names: "indexed" })
-			expect(scoped.getDefinedNodes()).toEqual([
+			expect(scoped.defined).toEqual([
 				{ name: "0:user", tag: "PersonHired" },
 				{ name: "1:user", tag: "PersonHired" },
 			])
