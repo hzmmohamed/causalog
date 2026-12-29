@@ -2,8 +2,9 @@
 /**
  * api-report: writes down every workspace package's public surface.
  *
- *   node scripts/api-report.ts           write `api/<package>.api.md` (and add missing budgets)
- *   node scripts/api-report.ts --check   fail when a report is stale or a package exceeds its budget
+ *   node scripts/api-report.ts                     write `api/<package>.api.md` (and add missing budgets)
+ *   node scripts/api-report.ts --check             fail when a report is stale or a package exceeds its budget
+ *   node scripts/api-report.ts --check --budget f  the same against another budget file (`api/budget.json` by default)
  *
  * Packages come from `pnpm-workspace.yaml` (globs of the form `dir/*` or plain directories), so a new
  * package gets a report without editing this script. For each subpath of a package's `exports`
@@ -12,6 +13,11 @@
  * (`export *`, `export { x } from`) are followed to their declarations, type-only exports count.
  * Each declaration is listed with its kind and source file (relative to the package; `node_modules`
  * paths shortened to the package name), sorted by name. No absolute paths, no line numbers.
+ *
+ * The walk is `api-members.ts`'s (imported, so the report and the member list cannot disagree). Each member of a
+ * namespace export is listed too, as `Sync.layerHub` right after the namespace's own row, with its kind and source,
+ * and so are the core kit's members (`kit.Command.make`). A package's members are its top-level exports plus
+ * those, counted over its public entries; the summary line gives that count beside the declarations'.
  *
  * The error catalogue lists every exported class whose name ends in `Error` or that extends a
  * `…TaggedError…` constructor (`Schema.TaggedError`, `Schema.TaggedErrorClass`, `Data.TaggedError`).
@@ -26,27 +32,38 @@
  * types); a value from such a module is a violation there too. It may not re-export what another entry exports.
  *
  * `api/budget.json` caps each package's count of distinct exported declarations (across all its
- * entry points). Budgets start at today's counts; todos that remove exports lower them. Write mode
- * adds a budget for a new package but never raises one: going over it is a deliberate edit. A
- * package's budget is a number (its total), or an object with the total under `"total"` and a cap per
- * entry subpath besides (`{ "total": 156, ".": 40, "./store": 115 }`; AE10: the root entry holds what a
- * model author uses, so it has a budget of its own).
+ * entry points) under `"total"`, and its count of members under `"members"` (SY-10: a new name inside a
+ * namespace is a deliberate edit too). Budgets start at today's counts; todos that remove exports lower them.
+ * Write mode adds a budget (and a `members` cap) for a package that has none but never raises one: going over
+ * it is a deliberate edit. A package's budget is an object with those two caps and a cap per entry subpath
+ * besides (`{ "total": 156, "members": 600, ".": 40, "./store": 115 }`; AE10: the root entry holds what a
+ * model author uses, so it has a budget of its own). The check fails, naming the package, when a cap is missing
+ * or exceeded.
  *
  * Plain Node (>= 22.18 strips the types); uses the root `typescript` dev dependency.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, relative, resolve, sep } from "node:path";
+import { join, relative, resolve } from "node:path";
 import ts from "typescript";
 
-const root = resolve(import.meta.dirname, "..");
-const apiDir = join(root, "api");
-const budgetPath = join(apiDir, "budget.json");
-const check = process.argv.includes("--check");
+import { cmp, INTERNAL, kindOf, loadPackage, membersOf, posix, root, workspacePackages } from "./api-members.ts";
 
-type Entry = { subpath: string; source: string };
+const apiDir = join(root, "api");
+const check = process.argv.includes("--check");
+const budgetFlag = process.argv.indexOf("--budget");
+const budgetPath = budgetFlag >= 0 && process.argv[budgetFlag + 1] !== undefined ? resolve(process.argv[budgetFlag + 1]!) : join(apiDir, "budget.json");
+
 type Decl = { name: string; kind: string; source: string };
 type ErrorDecl = { name: string; extends: string; source: string; entries: string[] };
-type Report = { pkg: string; file: string; text: string; count: number; perEntry: Record<string, number>; violations: string[] };
+type Report = {
+	pkg: string;
+	file: string;
+	text: string;
+	count: number;
+	members: number;
+	perEntry: Record<string, number>;
+	violations: string[];
+};
 
 /**
  * Per package, the source modules no entry point may export from (paths relative to the package).
@@ -58,103 +75,6 @@ type Report = { pkg: string; file: string; text: string; count: number; perEntry
 const UNPUBLISHED: Record<string, RegExp> = {
 	"causalog":
 		/^src\/(ProjectorLease|LeaseSession|ProjectorSetup|ProjectorTrace|RelationalProjector|InMemoryProjector|DisplayAlias)\.ts$/,
-};
-
-/** Per package, the entry subpaths that are internal: listed, not budgeted, type-only exports of `UNPUBLISHED` allowed. */
-const INTERNAL: Record<string, ReadonlyArray<string>> = {
-	"causalog": ["./internal"],
-	"@causalog/projection": ["./internal"],
-	"@causalog/projection-postgres": ["./internal"],
-};
-
-const posix = (p: string) => p.split(sep).join("/");
-
-/** Package directories listed by `pnpm-workspace.yaml`'s `packages:` block. */
-const workspacePackages = (): string[] => {
-	const lines = readFileSync(join(root, "pnpm-workspace.yaml"), "utf8").split("\n");
-	const globs: string[] = [];
-	let inPackages = false;
-	for (const line of lines) {
-		if (/^\S/.test(line)) inPackages = /^packages:\s*$/.test(line);
-		else if (inPackages) {
-			const m = /^\s+-\s+["']?([^"'#]+?)["']?\s*(#.*)?$/.exec(line);
-			if (m) globs.push(m[1]!);
-		}
-	}
-	const dirs: string[] = [];
-	for (const glob of globs) {
-		if (glob.startsWith("!")) continue;
-		if (glob.endsWith("/*")) {
-			const base = join(root, glob.slice(0, -2));
-			if (!existsSync(base)) continue;
-			for (const d of readdirSync(base, { withFileTypes: true }))
-				if (d.isDirectory()) dirs.push(join(base, d.name));
-		} else if (!glob.includes("*")) dirs.push(join(root, glob));
-		else throw new Error(`api-report: unsupported workspace glob ${glob}`);
-	}
-	return dirs.filter((d) => existsSync(join(d, "package.json"))).sort();
-};
-
-/** `./dist/x.d.ts` (or `.js`, `.cjs`, `.mjs`) → `src/x.ts`. */
-const sourceOf = (pkgDir: string, target: string): string => {
-	const rel = target
-		.replace(/^\.\//, "")
-		.replace(/^dist\//, "src/")
-		.replace(/\.d\.[cm]?ts$|\.[cm]?js$/, ".ts");
-	const abs = join(pkgDir, rel);
-	if (!existsSync(abs)) throw new Error(`api-report: ${posix(relative(root, pkgDir))}: no source ${rel} for ${target}`);
-	return abs;
-};
-
-const firstTarget = (value: unknown): string | undefined => {
-	if (typeof value === "string") return value;
-	if (value && typeof value === "object") {
-		const o = value as Record<string, unknown>;
-		for (const key of ["types", "import", "default", "require"]) {
-			const t = firstTarget(o[key]);
-			if (t) return t;
-		}
-	}
-	return undefined;
-};
-
-const entriesOf = (pkgDir: string, pkg: Record<string, unknown>): Entry[] => {
-	const exp = pkg["exports"];
-	const map: Record<string, unknown> =
-		exp === undefined
-			? { ".": pkg["types"] ?? pkg["main"] }
-			: typeof exp === "string" || !Object.keys(exp as object).some((k) => k.startsWith("."))
-				? { ".": exp }
-				: (exp as Record<string, unknown>);
-	const entries: Entry[] = [];
-	for (const [subpath, value] of Object.entries(map)) {
-		if (subpath === "./package.json") continue;
-		const target = firstTarget(value);
-		if (!target || target.endsWith(".json")) continue;
-		entries.push({ subpath, source: sourceOf(pkgDir, target) });
-	}
-	return entries.sort((a, b) => cmp(a.subpath, b.subpath));
-};
-
-const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-
-const KIND: Partial<Record<ts.SyntaxKind, string>> = {
-	[ts.SyntaxKind.ClassDeclaration]: "class",
-	[ts.SyntaxKind.InterfaceDeclaration]: "interface",
-	[ts.SyntaxKind.TypeAliasDeclaration]: "type",
-	[ts.SyntaxKind.FunctionDeclaration]: "function",
-	[ts.SyntaxKind.EnumDeclaration]: "enum",
-	[ts.SyntaxKind.ModuleDeclaration]: "namespace",
-	[ts.SyntaxKind.SourceFile]: "namespace",
-	[ts.SyntaxKind.VariableDeclaration]: "const",
-};
-
-const kindOf = (d: ts.Declaration): string => {
-	if (ts.isVariableDeclaration(d)) {
-		const flags = ts.getCombinedNodeFlags(d);
-		return flags & ts.NodeFlags.Const ? "const" : flags & ts.NodeFlags.Let ? "let" : "var";
-	}
-	return KIND[d.kind] ?? ts.SyntaxKind[d.kind];
 };
 
 const declSource = (pkgDir: string, file: string): string => {
@@ -169,25 +89,12 @@ const declSource = (pkgDir: string, file: string): string => {
 const md = (s: string) => s.replace(/\|/g, "\\|");
 
 const reportPackage = (pkgDir: string): Report | undefined => {
-	const pkg = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8")) as Record<string, unknown>;
-	const name = String(pkg["name"]);
-	const entries = entriesOf(pkgDir, pkg);
-	if (entries.length === 0) return undefined;
-
-	const tsconfig = join(pkgDir, "tsconfig.json");
-	let options: ts.CompilerOptions = { strict: true, module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext };
-	if (existsSync(tsconfig)) {
-		const parsed = ts.getParsedCommandLineOfConfigFile(tsconfig, {}, {
-			...ts.sys,
-			onUnRecoverableConfigFileDiagnostic: (d) => {
-				throw new Error(ts.flattenDiagnosticMessageText(d.messageText, "\n"));
-			},
-		});
-		if (parsed) options = parsed.options;
-	}
-	options = { ...options, noEmit: true, incremental: false, composite: false, tsBuildInfoFile: undefined, skipLibCheck: true };
-	const program = ts.createProgram(entries.map((e) => e.source), options);
-	const checker = program.getTypeChecker();
+	const loaded = loadPackage(pkgDir);
+	if (loaded === undefined) return undefined;
+	const { name, entries, program, checker } = loaded;
+	const found = membersOf(loaded);
+	const sourcesOf = (declarations: ReadonlyArray<ts.Declaration>) =>
+		[...new Set(declarations.map((d) => declSource(pkgDir, d.getSourceFile().fileName)))].sort().join(", ");
 
 	/** Distinct declarations of the package: key → decl, plus the entries reaching it. */
 	const all = new Map<string, Decl>();
@@ -250,14 +157,18 @@ const reportPackage = (pkgDir: string): Report | undefined => {
 				} else errors.set(key, { name: n, extends: head, source, entries: [entry.subpath] });
 			}
 		}
-		decls.sort((a, b) => cmp(a.name, b.name) || cmp(a.source, b.source));
+		// The members inside the namespaces (and the kit), each right after its namespace's row.
+		const inner: Decl[] = found
+			.filter((m) => m.entry === entry.subpath && !m.topLevel)
+			.map((m) => ({ name: m.name, kind: m.kind, source: sourcesOf(m.declarations) }));
+		const listed = [...decls, ...inner].sort((a, b) => cmp(a.name, b.name) || cmp(a.source, b.source));
 		perEntry[entry.subpath] = decls.length;
-		const rows = decls.map((d) => `| \`${md(d.name)}\` | ${d.kind} | \`${d.source}\` |`);
+		const rows = listed.map((d) => `| \`${md(d.name)}\` | ${d.kind} | \`${d.source}\` |`);
 		sections.push(
 			[
 				`## \`${entry.subpath}\``,
 				"",
-				`Source: \`${posix(relative(pkgDir, entry.source))}\` · ${decls.length} exports${internal.has(entry.subpath) ? " · internal (not public API, not budgeted)" : ""}`,
+				`Source: \`${posix(relative(pkgDir, entry.source))}\` · ${decls.length} exports, ${listed.length} members${internal.has(entry.subpath) ? " · internal (not public API, not budgeted)" : ""}`,
 				"",
 				"| Name | Kind | Source |",
 				"|---|---|---|",
@@ -272,6 +183,9 @@ const reportPackage = (pkgDir: string): Report | undefined => {
 			violations.push(`${name}: ${n} (${source}) is exported from ${where.length} entry points: ${where.join(", ")}`);
 		}
 
+	/** Top-level exports plus namespace (and kit) members, over the public entries: what `api-members` lists. */
+	const members = found.filter((m) => !m.internal).length;
+
 	const errorRows = [...errors.values()]
 		.sort((a, b) => cmp(a.name, b.name) || cmp(a.source, b.source))
 		.map((e) => `| \`${md(e.name)}\` | ${e.extends ? `\`${md(e.extends)}\`` : "—"} | \`${e.source}\` | ${e.entries.map((s) => `\`${s}\``).join(", ")} |`);
@@ -281,7 +195,7 @@ const reportPackage = (pkgDir: string): Report | undefined => {
 		"",
 		"<!-- Generated by `pnpm api-report` (scripts/api-report.ts). Do not edit by hand. -->",
 		"",
-		`${all.size} distinct exported declarations across ${entries.length - internal.size} entry point${entries.length - internal.size === 1 ? "" : "s"} (budget in \`api/budget.json\`)${internal.size > 0 ? `, plus ${internalOnly.size} in the internal entr${internal.size === 1 ? "y" : "ies"} ${[...internal].map((s) => `\`${s}\``).join(", ")}` : ""}.`,
+		`${all.size} distinct exported declarations and ${members} members across ${entries.length - internal.size} entry point${entries.length - internal.size === 1 ? "" : "s"} (budget in \`api/budget.json\`)${internal.size > 0 ? `, plus ${internalOnly.size} in the internal entr${internal.size === 1 ? "y" : "ies"} ${[...internal].map((s) => `\`${s}\``).join(", ")}` : ""}.`,
 		"",
 		...sections.flatMap((s) => [s, ""]),
 		"## Error catalogue",
@@ -295,20 +209,21 @@ const reportPackage = (pkgDir: string): Report | undefined => {
 	].join("\n");
 
 	const file = `${name.replace(/^@/, "").replace(/\//g, "-")}.api.md`;
-	return { pkg: name, file, text, count: all.size, perEntry, violations };
+	return { pkg: name, file, text, count: all.size, members, perEntry, violations };
 };
 
 const reports = workspacePackages()
 	.map(reportPackage)
 	.filter((r): r is Report => r !== undefined);
 
-type Budget = number | ({ total: number } & Record<string, number>);
+type Budget = number | ({ total: number; members?: number } & Record<string, number>);
 const budgets: Record<string, Budget> = existsSync(budgetPath)
 	? (JSON.parse(readFileSync(budgetPath, "utf8")) as Record<string, Budget>)
 	: {};
 const totalOf = (b: Budget | undefined): number | undefined => (typeof b === "object" ? b.total : b);
+const membersCapOf = (b: Budget | undefined): number | undefined => (typeof b === "object" ? b.members : undefined);
 const entryBudgetsOf = (b: Budget | undefined): Array<[string, number]> =>
-	typeof b === "object" ? Object.entries(b).filter(([k]) => k !== "total") : [];
+	typeof b === "object" ? Object.entries(b).filter(([k]) => k !== "total" && k !== "members") : [];
 
 const problems: string[] = [];
 const rel = (f: string) => posix(relative(root, f));
@@ -330,7 +245,8 @@ if (check) {
 				[`${rel(path)} is stale:`, ...added.map((l) => `  + ${l}`), ...removed.map((l) => `  - ${l}`)].join("\n"),
 			);
 		}
-		if (budgets[r.pkg] === undefined) problems.push(`api/budget.json has no budget for ${r.pkg}`);
+		if (budgets[r.pkg] === undefined) problems.push(`${rel(budgetPath)} has no budget for ${r.pkg}`);
+		else if (membersCapOf(budgets[r.pkg]) === undefined) problems.push(`${rel(budgetPath)} has no members cap for ${r.pkg}`);
 	}
 	for (const f of stale) problems.push(`api/${f} belongs to no workspace package`);
 	for (const name of Object.keys(budgets))
@@ -339,7 +255,13 @@ if (check) {
 	mkdirSync(apiDir, { recursive: true });
 	for (const r of reports) {
 		writeFileSync(join(apiDir, r.file), r.text);
-		if (budgets[r.pkg] === undefined) budgets[r.pkg] = r.count;
+		const b = budgets[r.pkg];
+		if (b === undefined) budgets[r.pkg] = { total: r.count, members: r.members };
+		else if (typeof b === "number") budgets[r.pkg] = { total: b, members: r.members };
+		else if (b.members === undefined) {
+			const { total, ...entries } = b;
+			budgets[r.pkg] = { total, members: r.members, ...entries };
+		}
 	}
 	const sorted = Object.fromEntries(Object.entries(budgets).sort(([a], [b]) => cmp(a, b)));
 	writeFileSync(budgetPath, `${JSON.stringify(sorted, null, "\t")}\n`);
@@ -353,7 +275,12 @@ for (const r of reports) {
 	const total = totalOf(budgets[r.pkg]);
 	if (total !== undefined && r.count > total)
 		problems.push(
-			`${r.pkg} exports ${r.count} declarations, over its budget of ${total} in api/budget.json (raise it only deliberately)`,
+			`${r.pkg} exports ${r.count} declarations, over its budget of ${total} in ${rel(budgetPath)} (raise it only deliberately)`,
+		);
+	const membersCap = membersCapOf(budgets[r.pkg]);
+	if (membersCap !== undefined && r.members > membersCap)
+		problems.push(
+			`${r.pkg} has ${r.members} members, over its members cap of ${membersCap} in ${rel(budgetPath)} (raise it only deliberately)`,
 		);
 	for (const [subpath, cap] of entryBudgetsOf(budgets[r.pkg])) {
 		const n = r.perEntry[subpath];
@@ -376,7 +303,7 @@ if (check)
 			.map((r) => {
 				const b = budgets[r.pkg];
 				const entries = entryBudgetsOf(b).map(([sub, cap]) => ` ${sub} ${r.perEntry[sub]}/${cap}`);
-				return `${r.pkg} ${r.count}/${totalOf(b)}${entries.length > 0 ? ` (${entries.join(",").trim()})` : ""}`;
+				return `${r.pkg} ${r.count}/${totalOf(b)}, members ${r.members}/${membersCapOf(b)}${entries.length > 0 ? ` (${entries.join(",").trim()})` : ""}`;
 			})
 			.join(", ")}; up to date`,
 	);

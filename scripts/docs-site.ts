@@ -26,11 +26,20 @@
  * generated `tsconfig.json`, so they resolve against that package's own dependencies, as in a project that
  * installed it with its peers, as application code (no declaration emit).
  *
+ * The packages' comments are checked too, through `scripts/api-members.ts --examples`: every fenced ` ```ts `
+ * block in a comment of a package's `src` is type-checked in memory as an application's module, against the
+ * source (no build). A member's example (a block under its `**Example**` line) that does not compile fails the
+ * check; it never fails on a member without one (the example parts' tests require those). Per package it prints
+ * how many callable members have an example, and how many blocks outside an `**Example**` line do not compile
+ * yet (`node scripts/api-members.ts --examples` lists them).
+ *
  * Plain Node (>= 22.18 strips the types); no dependencies beyond the root dev dependencies.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
+
+import { listMembers } from "./api-members.ts";
 
 const root = resolve(import.meta.dirname, "..");
 const site = join(root, "docs-site");
@@ -294,6 +303,23 @@ const examples = () => {
 		console.log(`docs-site: ${found} example(s) of packages/${dir} extracted to ${posix(relative(root, out))}/`);
 		if (!typeCheck(out, "tsconfig.json")) {
 			console.error(`docs-site: an example of packages/${dir} does not type-check (paths above are under ${posix(relative(root, out))}/)`);
+			failed = true;
+		}
+	}
+
+	// The blocks in the packages' comments (api-members), checked against the source.
+	const listing = listMembers({ examples: true });
+	for (const pkg of [...new Set(listing.members.map((m) => m.package))]) {
+		const callable = listing.members.filter((m) => m.package === pkg && !m.internal && m.callable);
+		const blocks = (listing.blocks ?? []).filter((b) => b.package === pkg);
+		const failingExamples = blocks.filter((b) => b.member !== null && b.diagnostics.length > 0);
+		const failingOthers = blocks.filter((b) => b.member === null && b.diagnostics.length > 0);
+		console.log(
+			`docs-site: ${pkg}: ${callable.filter((m) => (m.examples ?? []).length > 0).length} of ${callable.length} callable members have an example; ${blocks.length} block(s) in comments${failingOthers.length > 0 ? `, ${failingOthers.length} outside an **Example** line do not compile yet` : ""}`,
+		);
+		for (const b of failingExamples) {
+			console.error(`docs-site: ${b.file}:${b.line}: the example of ${b.member} does not type-check:`);
+			for (const d of b.diagnostics) console.error(`  ${b.file}:${d.line}: ${d.message}`);
 			failed = true;
 		}
 	}

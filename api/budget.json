@@ -1,19 +1,59 @@
 {
-	"@causalog/alchemy": 36,
-	"@causalog/api": 15,
-	"@causalog/atom": 3,
-	"@causalog/auth-oidc": 1,
-	"@causalog/kv": 10,
-	"@causalog/postgres": 9,
-	"@causalog/projection": 9,
-	"@causalog/projection-hosting": 2,
-	"@causalog/projection-postgraphile": 1,
-	"@causalog/projection-postgres": 40,
-	"@causalog/sqlite": 2,
-	"@causalog/sync": 47,
-	"@causalog/testing": 41,
+	"@causalog/alchemy": {
+		"total": 36,
+		"members": 32
+	},
+	"@causalog/api": {
+		"total": 15,
+		"members": 72
+	},
+	"@causalog/atom": {
+		"total": 3,
+		"members": 15
+	},
+	"@causalog/auth-oidc": {
+		"total": 1,
+		"members": 10
+	},
+	"@causalog/kv": {
+		"total": 10,
+		"members": 12
+	},
+	"@causalog/postgres": {
+		"total": 9,
+		"members": 20
+	},
+	"@causalog/projection": {
+		"total": 9,
+		"members": 107
+	},
+	"@causalog/projection-hosting": {
+		"total": 2,
+		"members": 37
+	},
+	"@causalog/projection-postgraphile": {
+		"total": 1,
+		"members": 26
+	},
+	"@causalog/projection-postgres": {
+		"total": 40,
+		"members": 332
+	},
+	"@causalog/sqlite": {
+		"total": 2,
+		"members": 6
+	},
+	"@causalog/sync": {
+		"total": 47,
+		"members": 279
+	},
+	"@causalog/testing": {
+		"total": 41,
+		"members": 308
+	},
 	"causalog": {
 		"total": 285,
+		"members": 652,
 		".": 66,
 		"./store": 62,
 		"./store/authoring": 79,
@@ -21,6 +61,7 @@
 	},
 	"json-logic-effect": {
 		"total": 22,
+		"members": 31,
 		".": 13,
 		"./JsonLogic": 9
 	}

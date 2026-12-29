@@ -161,7 +161,7 @@ const kitCallable = [
 ]
 
 describe("the member list (scripts/api-members.ts)", () => {
-	it.fails(
+	it(
 		"#615: the member list names every public member, the namespaces' and the kit's included",
 		() => {
 			const listing = allMembers()
@@ -218,7 +218,7 @@ describe("the member list (scripts/api-members.ts)", () => {
 		120_000
 	)
 
-	it.fails(
+	it(
 		"#615: the member list finds each member's examples and type-checks them",
 		() => {
 			const fixture = "scripts/fixtures/api-members"
@@ -256,7 +256,7 @@ describe("the member list (scripts/api-members.ts)", () => {
 		60_000
 	)
 
-	it.fails(
+	it(
 		"#615: the member list type-checks the blocks already in the packages' comments",
 		() => {
 			const listing = apiMembers(["--package", "causalog", "--package", "@causalog/sync", "--examples", "--json"])
@@ -307,7 +307,7 @@ describe("the member list (scripts/api-members.ts)", () => {
 		60_000
 	)
 
-	it.fails(
+	it(
 		"#615: an example may import the guide's model as ./library.js",
 		() => {
 			const dir = mkdtempSync(join(tmpdir(), "api-members-"))
@@ -344,7 +344,7 @@ describe("the member list (scripts/api-members.ts)", () => {
 		60_000
 	)
 
-	it.fails(
+	it(
 		"#615: the API report lists every namespace member",
 		() => {
 			const all = reports()
@@ -375,7 +375,7 @@ describe("the member list (scripts/api-members.ts)", () => {
 		120_000
 	)
 
-	it.fails(
+	it(
 		"#615: the budget caps each package's members",
 		async () => {
 			const listing = allMembers()
