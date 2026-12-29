@@ -1,6 +1,8 @@
 // The key-value store's options (#504, G6c: KV-1, KV-3): `Kv.layer` takes its `backing` (`Kv.Backing.memory()`), and
 // its call metrics are labelled through `Kv.Metrics`. The keys the store writes do not move.
-import { readFileSync } from "node:fs"
+import { spawnSync } from "node:child_process"
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 
 import { describe, expect, it } from "@effect/vitest"
 import { Effect, Schema as S, Stream } from "effect"
@@ -123,4 +125,80 @@ describe("key-value store options (#504)", () => {
 		expect(report).toContain("| `Kv` |")
 		expect(report).toContain("| `KvStoreOptions` |")
 	})
+})
+
+/** A consumer of `@causalog/kv`'s published declarations, every `.d.ts` checked (`skipLibCheck: false`). */
+const backingConsumer = `import { Kv } from "@causalog/kv"
+
+export const own: Kv.Backing = {
+	get: (key: string) => (key === "k" ? "v" : undefined),
+	set: () => {},
+	delete: () => false,
+	keys: () => [],
+	listen: () => () => {},
+}
+
+export class Mine implements Kv.Backing {
+	get(key: string): string | undefined {
+		return key === "k" ? "v" : undefined
+	}
+	set(_key: string, _value: string): void {}
+	delete(_key: string): boolean {
+		return false
+	}
+	keys(_prefix: string): ReadonlyArray<string> {
+		return []
+	}
+	listen(_listener: (key: string) => void): () => void {
+		return () => {}
+	}
+}
+
+export const kept: Kv.Backing = Kv.Backing.memory()
+`
+
+describe("the backing's type (#582)", () => {
+	it.fails(
+		"#584: Kv.Backing is a plain type with a memory constructor, not a class",
+		() => {
+			expect(typeof Kv.Backing).toBe("object")
+			const backing = Kv.Backing.memory()
+			backing.set("k", "a value")
+			expect(backing.get("k")).toBe("a value")
+
+			// Under the package, so `@causalog/kv` resolves to its own published declarations through `exports`.
+			const pkg = join(import.meta.dirname, "..", "..")
+			const tsgo = join(pkg, "..", "..", "node_modules", ".bin", "tsgo")
+			const dir = join(pkg, "build", "consumer-backing")
+			rmSync(dir, { recursive: true, force: true })
+			mkdirSync(dir, { recursive: true })
+			const compilerOptions = {
+				strict: true,
+				skipLibCheck: false,
+				noEmit: true,
+				module: "NodeNext",
+				moduleResolution: "NodeNext",
+				target: "ES2022",
+				lib: ["ES2022", "DOM", "DOM.Iterable"],
+				types: ["node"],
+			}
+			writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({ compilerOptions, include: ["consumer.ts"] }, null, "\t"))
+			const run = () => {
+				const result = spawnSync(tsgo, ["-p", join(dir, "tsconfig.json")], { cwd: dir, encoding: "utf8" })
+				return { status: result.status, output: `${result.stdout}${result.stderr}` }
+			}
+			writeFileSync(join(dir, "consumer.ts"), backingConsumer)
+			expect(run()).toEqual({ status: 0, output: "" })
+
+			// The check is a real one: an object literal missing `listen` fails it.
+			writeFileSync(
+				join(dir, "consumer.ts"),
+				`${backingConsumer}\nexport const partial: Kv.Backing = { get: () => undefined, set: () => {}, delete: () => false, keys: () => [] }\n`
+			)
+			const wrong = run()
+			expect(wrong.status).not.toBe(0)
+			expect(wrong.output).toContain("listen")
+		},
+		60_000
+	)
 })
