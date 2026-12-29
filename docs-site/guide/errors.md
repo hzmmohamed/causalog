@@ -17,8 +17,9 @@ An error is one of two kinds:
   in a test). A server sends it as HTTP 500, and as an MCP internal error, with no detail. Fix the code; do not
   catch it.
 
-A command's own refusals are not in the catalogue: a requirement names its refusal with `refuse("BookAlreadyLoaned")`,
-and the command fails with that tag ([Commands](./commands#a-requirement)). They are `CommandRefused` below.
+A requirement names its refusal with `refuse("BookAlreadyLoaned")`, and the command fails with that tag
+([Commands](./commands#a-requirement)). The tag a requirement names is not in the catalogue, which lists all of
+them as `CommandRefused`.
 
 The [error catalogue](/reference/errors) is the full list, generated
 from the source: each tag's kind, whether it is retryable, its HTTP status, its MCP mapping, the sync verdict it
@@ -124,6 +125,14 @@ a hub keeps its verdict, an import stops.
 | `ReplicatedEventRejected` | 502 | The store refused an event the remote served; `reason` is the store's tag | Stop the stream and report the remote |
 | `ReplicationUnsupported` | 422 | A stream descriptor needs something the RPC surface does not offer | Use a descriptor the surface supports |
 
+## Fix a projector's handler
+
+A projector found one event its handler cannot take. Retrying gives the same failure.
+
+| Error | HTTP | When | What to do |
+|---|---|---|---|
+| `ProjectorEventPoisoned` | 500 | A projector's bisection isolated one event whose handler or writes fail on their own | Fix the handler, or skip the event |
+
 ## Decide what the hub quarantined
 
 An operator accepts or rejects what the hub held back.
@@ -132,7 +141,6 @@ An operator accepts or rejects what the hub held back.
 |---|---|---|---|
 | `ParentStillQuarantined` | 409 | A quarantined event cannot be accepted while a parent of it is still quarantined | Accept the parent first |
 | `QuarantinedEventNotFound` | 404 | A hub command named an event the quarantine does not hold | It was already decided, or never held |
-| `ProjectorEventPoisoned` | 500 | A projector's bisection isolated one event whose handler or writes fail on their own | Fix the handler, or skip the event |
 
 ## Stop the deploy or the rewrite
 

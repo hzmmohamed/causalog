@@ -110,18 +110,31 @@ conflict key).
 | `ghost` | stub, known id |
 | `graph` | the store, or its events and their backlinks |
 | `group` (the registry's label) | domain |
-| `invariant` (for a command), `precondition` (for a command) | requirement |
+| `invariant`, `precondition` (for a command) | requirement |
+| `Authz.byCone`, `sync authorize` | permission, policy |
 | `anchor` (for a relation's object leg) | object |
 | `grant set` | standing |
+| `CurrentActor`, `actor.strength.level` | actor (`actor.authentication.strength`) |
 | `sync gate` | receive gate |
-| `re-authorize on receipt`, `sync authorize` | admission |
+| `re-authorize on receipt` | admission |
+| `sync-time re-authorization` | request event |
 | `traits.leaf`, `leaf` (for tags) | terminal tag |
-| `lane` (for a free tag), `write class` | free tag |
-| `commutativity rule`, `commutes` | path agreement, rule |
+| `lane` (for a free tag), `write class`, `contexts: "never"` | free tag |
+| `commutativity rule`, `commutes` | `agree`, path agreement |
+| `sync selection` (for a cone) | selection |
+| `Frontier` (the capability) | frontier |
 | `safe frontier` | head |
 | `sequence number` (in the core) | position |
-| `CurrentActor` | actor |
+| `sequence number to wait for` | commit token |
 | `frame` (for a storage class's unit) | columnar batch |
-| `keep` (for retention), `keepSynced` | retain |
+| `keep`, `keepSynced` | retain |
+| `anchor` (for a storage class's clustering) | clusterBy |
 | `shreddable field` | personal field |
+| `deleting personal data` | erasure |
+| `identity: { key }` | `oneFactPer` |
+| `merge: "required"`, `merge: "coordinated"` | `underMerge: "holds"`, `underMerge: "needsCoordination"` |
 | `wave` (as a release) | milestone |
+| `parents` (on the read side: a read event and a fold's selector) | backlinks (`event.backlinks.book`, `"backlinks.<key>"`, the type `Backlinks`); the encoded node and the wire keep `parents` |
+| `registry:` (the option of `Model.make`) | `events:` |
+| `RequirementFailed` | the refusal's own name (`BookAlreadyLoaned`), caught as `CommandRefused` |
+| `store` (for the key-value port) | backing (`Kv.Backing`) |
