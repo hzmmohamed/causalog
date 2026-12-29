@@ -296,7 +296,8 @@ const bodies = <E, R>(sink: Sink.Sink<void, SQS.QueueSinkEntry, ReadonlyArray<SQ
  *   Effect.flatMap((registered) => HttpServerResponse.json({ position: registered.position }))
  * )
  *
- * // The function's construction phase; the function provides `AWS.RDS.ConnectHttp` and `AWS.SQS.QueueSinkHttp`.
+ * // The function's construction phase; the function provides `AWS.RDS.ConnectHttp`, and `AWS.SQS.QueueSinkHttp`
+ * // over the `AWS.SQS.SendMessageBatchHttp` it needs.
  * export const construct = (cluster: Cluster) =>
  *   Effect.gen(function* () {
  *     const store = yield* CausalogAws.layerPostgres(library, cluster)
