@@ -403,7 +403,7 @@ export type WithRequestContext<A extends Any, P, R> =
  * const LibraryApi = Api.make(Library, { expose: { commands, queries } })
  *
  * // A test provider, a table of tokens: for a local test only. In production, `Oidc.provider`
- * // of @causalog/auth-oidc verifies the issuer's tokens.
+ * // of `@causalog/auth-oidc` verifies the issuer's tokens.
  * const provider = Authentication.test({ "token-mary": { subject: "Mary" } })
  *
  * // `Authorization: Bearer token-mary` runs as Mary; any other token, or none, answers 401.

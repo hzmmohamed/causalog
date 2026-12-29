@@ -1,5 +1,5 @@
 /**
- * @causalog/alchemy: the deploy-time constructs of causalog
+ * `@causalog/alchemy`: the deploy-time constructs of causalog
  * (`docs/architecture/alchemy-integration.md` §3.2), imported as `Causalog`:
  *
  *     import * as Causalog from "@causalog/alchemy"

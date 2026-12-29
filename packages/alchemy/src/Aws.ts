@@ -1,5 +1,5 @@
 /**
- * @causalog/alchemy/Aws: the AWS Layers, imported as `CausalogAws`:
+ * `@causalog/alchemy/Aws`: the AWS Layers, imported as `CausalogAws`:
  *
  *     import * as CausalogAws from "@causalog/alchemy/Aws"
  *

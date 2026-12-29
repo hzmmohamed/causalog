@@ -203,8 +203,6 @@ function traverseAST(ast: AST.AST, currentPath: string, map: Map<string, FieldTy
  * `schema.ast`, so a `S.Struct`-typed parameter was narrower than what the
  * implementation actually supports (every schema carries an `.ast`,
  * including classes, `StructWithRest`, and transformed/encoded structs).
- * @param schema The Effect Schema object.
- * @returns A read-only map of every dot-separated path to its simple FieldType.
  *
  * **Example** (The fields a payload schema declares)
  *
@@ -222,6 +220,8 @@ function traverseAST(ast: AST.AST, currentPath: string, map: Map<string, FieldTy
  * export const fields = JsonLogic.introspect(Book)
  * ```
  *
+ * @param schema The Effect Schema object.
+ * @returns A read-only map of every dot-separated path to its simple FieldType.
  * @since 0.1.0
  * @experimental
  */

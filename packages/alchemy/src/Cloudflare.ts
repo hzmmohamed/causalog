@@ -1,5 +1,5 @@
 /**
- * @causalog/alchemy/Cloudflare: the Cloudflare Layers.
+ * `@causalog/alchemy/Cloudflare`: the Cloudflare Layers.
  *
  * This entry holds the Worker's Postgres Layer ({@link layerPostgres}) and {@link serve}, the generated surfaces of an
  * `Api` on one Worker `fetch`; units, wake, drain, archive, blobs and identity come later
@@ -252,7 +252,7 @@ const recordingCommitTokens = <A extends Api.Any>(api: A): A =>
  * const LibraryApi = Api.make(Library, { expose: { commands, queries } })
  *
  * // The Worker's construction phase; the Worker provides `Cloudflare.Hyperdrive.ConnectBinding`. Each request runs as
- * // the subject of its bearer token, which `provider` verifies (`Oidc.provider` of @causalog/auth-oidc, say).
+ * // the subject of its bearer token, which `provider` verifies (`Oidc.provider` of `@causalog/auth-oidc`, say).
  * export const construct = (connection: Connection, provider: Authentication.Provider) =>
  *   Effect.gen(function* () {
  *     const store = yield* CausalogCloudflare.layerPostgres(library, connection, { tableName: "library_events" })
