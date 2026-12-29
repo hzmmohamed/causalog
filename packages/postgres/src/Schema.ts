@@ -40,7 +40,12 @@ export const notifyTriggerOf = (table: string) => `${table}_inserted_trg`
 /** The newest layout of the Postgres store: its last numbered migration step. */
 export const POSTGRES_LAYOUT_VERSION = 8
 
-/** One database object a Postgres store owns. */
+/**
+ * One database object a Postgres store owns.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface LayoutObject {
 	readonly kind: "table" | "index" | "sequence" | "function" | "trigger" | "channel"
 	/** As Postgres stores it (an identifier longer than 63 bytes is truncated there). */
@@ -49,7 +54,12 @@ export interface LayoutObject {
 	readonly on?: string
 }
 
-/** What a Postgres store with given options puts in its database, as data (`Postgres.describe`). */
+/**
+ * What a Postgres store with given options puts in its database, as data (`Postgres.describe`).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface Layout {
 	readonly table: string
 	/** The layout these objects are at ({@link POSTGRES_LAYOUT_VERSION}). */

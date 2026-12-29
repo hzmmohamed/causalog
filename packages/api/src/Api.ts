@@ -5,9 +5,9 @@
  * default (DR-10): a command or query is reachable only when `expose` lists
  * it, by value: the definitions themselves, as the model lists them.
  *
- *     const Library = Model.make("Library", { events, commands: [LoanBook, ReturnBook], queries: [OpenLoans] })
+ *     const Library = Model.make("Library", { events, commands: [LoanBook, ReturnBook], queries: [LoansOfBook] })
  *     const LibraryApi = Api.make(Library, {
- *       expose: { commands: [LoanBook], queries: [OpenLoans] },
+ *       expose: { commands: [LoanBook], queries: [LoansOfBook] },
  *     })
  *
  *     Api.layerHttp(LibraryApi)                 // the HTTP endpoints and /openapi.json on a host's HttpRouter
@@ -30,6 +30,8 @@
  * The model is a `Model` (`Model.make`). `access` (authorization)
  * comes later.
  *
+ * @since 0.1.0
+ * @public
  * @module
  */
 import { Data, Effect, Layer } from "effect"
@@ -63,13 +65,28 @@ import type { Actor, Authentication, EventStore, Model } from "causalog"
 import type { EventStoreReader, Position } from "causalog/store"
 import type { Internal } from "./Internal.js"
 
-/** What an `Api` is made from: any `Model`. */
+/**
+ * What an `Api` is made from: any `Model`.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type AnyModel = Model.Model
 
-/** The names of the queries `Qs` (a model's `queries`). */
+/**
+ * The names of the queries `Qs` (a model's `queries`).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type QueryName<Qs extends ReadonlyArray<AnyQuery>> = Qs[number]["name"]
 
-/** Query `N` of the queries `Qs`. */
+/**
+ * Query `N` of the queries `Qs`.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type QueryOf<Qs extends ReadonlyArray<AnyQuery>, N extends QueryName<Qs>> = Extract<
 	Qs[number],
 	{ readonly name: N }
@@ -78,6 +95,9 @@ export type QueryOf<Qs extends ReadonlyArray<AnyQuery>, N extends QueryName<Qs>>
 /**
  * The commands and queries to expose, by value (the definitions the model
  * lists); each list defaults to none.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface Expose<Cs extends ReadonlyArray<{ readonly name: string }>, Qs extends ReadonlyArray<AnyQuery>> {
 	readonly commands?: Cs
@@ -87,6 +107,9 @@ export interface Expose<Cs extends ReadonlyArray<{ readonly name: string }>, Qs 
 /**
  * The procedures of an `Api` exposing commands `CN` of `CR` and queries `QN`
  * of `Qs`: one per command and query, and a watch per query.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type Rpcs<
 	CR,
@@ -107,6 +130,9 @@ type HandlerServices<CR, CN extends CommandName<CR>> =
 /**
  * An `Api` of model `M` exposing commands `CN` and queries `QN`, whose
  * request-context middleware provides services `P` and needs services `PR`.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface Api<
 	M extends AnyModel,
@@ -134,7 +160,12 @@ export interface Api<
 	>
 }
 
-/** Any `Api`. */
+/**
+ * Any `Api`.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface Any {
 	readonly _tag: "Api"
 	readonly model: AnyModel
@@ -148,10 +179,18 @@ export interface Any {
  * The services an `Api`'s handlers need: the store, and the services the exposed
  * commands' handlers read that its middleware does not provide, with the middleware's own.
  * What `toWebHandler`'s layer provides, and what `clientInProcess`'s calls need.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type Services<A extends Any> = A[typeof internal] extends Internal<any, infer R> ? R : never
 
-/** What {@link make} found wrong with what it was asked to expose, in words. */
+/**
+ * What {@link make} found wrong with what it was asked to expose, in words.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export class ApiInvalid extends Data.TaggedError("ApiInvalid")<{
 	readonly model: string
 	readonly problems: ReadonlyArray<string>
@@ -161,7 +200,12 @@ export class ApiInvalid extends Data.TaggedError("ApiInvalid")<{
 	}
 }
 
-/** Options of {@link make}. */
+/**
+ * Options of {@link make}.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface MakeOptions<Cs extends ReadonlyArray<{ readonly name: string }>, Qs extends ReadonlyArray<AnyQuery>> {
 	/** The commands and queries a client may reach, by value; none unless listed. */
 	readonly expose: Expose<Cs, Qs>
@@ -182,6 +226,24 @@ export interface MakeOptions<Cs extends ReadonlyArray<{ readonly name: string }>
  * definition (made twice: expose the one `Model.make` lists), one given
  * twice, or a command and a query of the same name (counting each query's
  * `<name>.watch`).
+ *
+ * **Example** (Exposing some of a model's commands and queries)
+ *
+ * ```ts
+ * import { Api } from "@causalog/api"
+ * import { Library, LoanBook, LoansOfBook, ReturnBook } from "./library.js"
+ *
+ * // A desk's Api: lending and returns, and a book's loans. `BookAdded` is not reachable.
+ * export const DeskApi = Api.make(Library, {
+ *   expose: { commands: [LoanBook, ReturnBook], queries: [LoansOfBook] },
+ * })
+ *
+ * // ["LoanBook", "ReturnBook"]
+ * export const exposed = DeskApi.exposed.commands
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const make = <
 	M extends AnyModel,
@@ -271,6 +333,26 @@ const mapHandlers = <H>(handlers: { readonly [name: string]: H }, f: (handler: H
  * and each handler runs with them. Its handlers no longer need what `context`
  * provides, and need what `context` itself needs. Applied again, the later
  * middleware runs first and the earlier one's services win on a clash.
+ *
+ * **Example** (The actor from a request header)
+ *
+ * ```ts
+ * import { Context, Effect } from "effect"
+ * import { Actor } from "causalog"
+ * import { Api } from "@causalog/api"
+ * import { Library, commands, queries } from "./library.js"
+ *
+ * const LibraryApi = Api.make(Library, { expose: { commands, queries } })
+ *
+ * // Trusted: whoever the `x-member` header names runs the command, unchecked.
+ * // For a local test only; `Api.withAuthentication` checks a credential instead.
+ * export const served = Api.withRequestContext(LibraryApi, ({ headers }) =>
+ *   Effect.succeed(Context.make(Actor.Host.Any, Actor.test({ app: { name: headers["x-member"] ?? "nobody" } })))
+ * )
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const withRequestContext = <A extends Any, P, R = never>(
 	api: A,
@@ -291,6 +373,9 @@ export const withRequestContext = <A extends Any, P, R = never>(
 /**
  * `A` with middleware providing `P` and needing `R`: its handlers need
  * neither what `A`'s middleware nor what this one provides.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type WithRequestContext<A extends Any, P, R> =
 	A extends Api<infer M, infer CN, infer QN, infer P0, infer R0> ? Api<M, CN, QN, P0 | P, Exclude<R0, P> | R> : never
@@ -307,11 +392,26 @@ export type WithRequestContext<A extends Any, P, R> =
  * run as `Actor.anonymous`; a provider that could not be reached is
  * `AuthenticationUnavailable` (HTTP 503).
  *
- *     const served = Api.withAuthentication(LibraryApi, {
- *       provider: Oidc.provider({ issuer, audience, jwks, claims: S.Struct({ email: S.String }) }),
- *       actor: (a) => Authentication.toActor(a, { app: (x) => ({ email: x.claims.email }) }),
- *     })
- *     Api.toWebHandler(served, Layer.mergeAll(storeLayer, FetchHttpClient.layer))
+ * **Example** (Bearer tokens checked by a provider)
+ *
+ * ```ts
+ * import { Authentication } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { Api } from "@causalog/api"
+ * import { Library, commands, library, queries } from "./library.js"
+ *
+ * const LibraryApi = Api.make(Library, { expose: { commands, queries } })
+ *
+ * // A test provider, a table of tokens: for a local test only. In production, `Oidc.provider`
+ * // of `@causalog/auth-oidc` verifies the issuer's tokens.
+ * const provider = Authentication.test({ "token-mary": { subject: "Mary" } })
+ *
+ * // `Authorization: Bearer token-mary` runs as Mary; any other token, or none, answers 401.
+ * export const handler = Api.toWebHandler(Api.withAuthentication(LibraryApi, { provider }), Memory.layer(library))
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export function withAuthentication<A extends Any, Claims, R, App = undefined>(
 	api: A,
@@ -328,13 +428,23 @@ export function withAuthentication<A extends Any>(
 	return withRequestContext(api, authenticated(options as AuthenticatedOptions<unknown>))
 }
 
-/** What a command's success holds that every command's has: its commit token. */
+/**
+ * What a command's success holds that every command's has: its commit token.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface CommandSucceeded {
 	/** The commit token: the store position the command's append left the store at. */
 	readonly position: Position
 }
 
-/** Options of {@link tap}: the hooks a host runs beside the `Api`'s handlers. */
+/**
+ * Options of {@link tap}: the hooks a host runs beside the `Api`'s handlers.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface TapOptions {
 	/**
 	 * Runs after each command's success, with the command's name and its
@@ -356,9 +466,23 @@ export interface TapOptions {
  * `Api` runs both hooks, the earlier first; a request context applied before
  * or after the tap still runs the command.
  *
- *     const audited = Api.tap(LibraryApi, {
- *       command: (name, success) => Effect.log(`${name} at ${success.position}`),
- *     })
+ * **Example** (Logging each command's commit token)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Api } from "@causalog/api"
+ * import { Library, commands, queries } from "./library.js"
+ *
+ * const LibraryApi = Api.make(Library, { expose: { commands, queries } })
+ *
+ * // Logs "BookAdded at …" after each success, on HTTP, RPC, MCP and in process alike.
+ * export const audited = Api.tap(LibraryApi, {
+ *   command: (name, success) => Effect.log(`${name} at ${success.position}`),
+ * })
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const tap = <A extends Any>(api: A, options: TapOptions): A => {
 	const command = options.command
@@ -385,15 +509,46 @@ export const tap = <A extends Any>(api: A, options: TapOptions): A => {
  * The handlers of `api`'s RPC group (`api.group`) as a layer, run against the
  * store, with `api`'s request context built per request: what a host serving
  * the group itself provides (`RpcServer`, `RpcTest.makeClient`).
+ *
+ * **Example** (Calling the RPC group with Effect's test client)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { RpcTest } from "effect/rpc"
+ * import { Memory } from "causalog/memory"
+ * import { Api } from "@causalog/api"
+ * import { Library, commands, library, queries } from "./library.js"
+ *
+ * const LibraryApi = Api.make(Library, { expose: { commands, queries } })
+ *
+ * export const program = Effect.gen(function* () {
+ *   const client = yield* RpcTest.makeClient(LibraryApi.group)
+ *   const added = yield* client.BookAdded({ title: "Seeing Like a State", isbn: "978-0300078152" })
+ *   return added.all.length // 1: the one BookAdded it appended
+ * }).pipe(Effect.scoped, Effect.provide(Api.layerHandlers(LibraryApi)), Effect.provide(Memory.layer(library)))
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const layerHandlers = <A extends Any>(
 	api: A
 ): Layer.Layer<Rpc.ToHandler<RpcsOf<A>>, never, Services<A>> => internalOf(api).handlers as never
 
-/** Where `layerRpc` serves the RPC group unless told otherwise. */
+/**
+ * Where `layerRpc` serves the RPC group unless told otherwise.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const rpcPath = "/rpc" as const
 
-/** Options of `layerRpc`. */
+/**
+ * Options of `layerRpc`.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface RpcOptions {
 	/** Where the RPC group is mounted on the host's router; `/rpc` (`rpcPath`) unless given. */
 	readonly path?: HttpRouter.PathInput
@@ -404,6 +559,24 @@ export interface RpcOptions {
  * over HTTP with NDJSON serialization (framed, so a watch streams), its
  * handlers included: what `clientHttp` calls. A host mounts it beside its
  * other routes.
+ *
+ * **Example** (The RPC group under a path of the host's)
+ *
+ * ```ts
+ * import { Layer } from "effect"
+ * import { Memory } from "causalog/memory"
+ * import { Api } from "@causalog/api"
+ * import { Library, commands, library, queries } from "./library.js"
+ *
+ * const LibraryApi = Api.make(Library, { expose: { commands, queries } })
+ *
+ * // What `Api.clientHttp(LibraryApi, { baseUrl, path: "/library/rpc" })` calls. The host
+ * // serves the router (`HttpRouter.serve` on its `HttpServer`).
+ * export const Rpc = Api.layerRpc(LibraryApi, { path: "/library/rpc" }).pipe(Layer.provide(Memory.layer(library)))
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const layerRpc = <A extends Any>(
 	api: A,
@@ -420,6 +593,9 @@ export const layerRpc = <A extends Any>(
 /**
  * Which surfaces `layer` and `toWebHandler` serve, each with its own options:
  * all three unless one is `false`.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface LayerOptions {
 	/** The HTTP endpoints and `/openapi.json` (`layerHttp`). */
@@ -430,7 +606,12 @@ export interface LayerOptions {
 	readonly mcp?: false | McpOptions
 }
 
-/** `Proposals` when `O`'s tools ask for confirmation; nothing otherwise. */
+/**
+ * `Proposals` when `O`'s tools ask for confirmation; nothing otherwise.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type LayerProposals<O extends LayerOptions> = O extends { readonly mcp: { readonly tools: infer T } }
 	? T extends ToolkitOptions
 		? ProposalsOf<T>
@@ -441,6 +622,25 @@ export type LayerProposals<O extends LayerOptions> = O extends { readonly mcp: {
  * The `Api`'s three surfaces on a host's `HttpRouter`, over the same services:
  * `layerHttp`, `layerRpc` and `layerMcp`, each given its own options. A
  * surface set to `false` is left out, and its paths answer 404.
+ *
+ * **Example** (HTTP and RPC on a host's router, without MCP)
+ *
+ * ```ts
+ * import { Layer } from "effect"
+ * import { HttpRouter } from "effect/http"
+ * import { Memory } from "causalog/memory"
+ * import { Api } from "@causalog/api"
+ * import { Library, commands, library, queries } from "./library.js"
+ *
+ * const LibraryApi = Api.make(Library, { expose: { commands, queries } })
+ *
+ * // `/commands/*`, `/queries/*`, `/openapi.json` and `/rpc`; `/mcp` answers 404.
+ * export const App = HttpRouter.serve(Api.layer(LibraryApi, { mcp: false })).pipe(Layer.provide(Memory.layer(library)))
+ * // The host provides an `HttpServer` (`NodeHttpServer.layer`, say) and launches `App`.
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const layer = <A extends Any, const O extends LayerOptions = {}>(
 	api: A,
@@ -497,6 +697,29 @@ type LayerError<L> = L extends Layer.Layer<any, infer E, any> ? E : never
  * them. When an exposed command reads the actor and nothing provides it (no
  * `Api.withAuthentication` or `Api.withRequestContext`, no `Actor.layer` in
  * `services`), it does not compile, and the error names the commands.
+ *
+ * **Example** (A command, then a query, over one fetch)
+ *
+ * ```ts
+ * import { Memory } from "causalog/memory"
+ * import { Api } from "@causalog/api"
+ * import { Library, commands, library, queries } from "./library.js"
+ *
+ * export const handler = Api.toWebHandler(Api.make(Library, { expose: { commands, queries } }), Memory.layer(library))
+ *
+ * const post = (path: string, body: unknown) =>
+ *   handler.fetch(new Request(`http://library.test${path}`, { method: "POST", body: JSON.stringify(body) }))
+ *
+ * // One store behind both calls: the query reads the book the command added.
+ * export const everLoaned = async () => {
+ *   const added = await (await post("/commands/BookAdded", { title: "Seeing Like a State", isbn: "978-0300078152" })).json()
+ *   const answer = await (await post("/queries/EverLoaned", { book: added.ids.bookAdded })).json()
+ *   return answer.value // false: added, never lent
+ * }
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const toWebHandler = <A extends Any, L extends Layer.Layer<never, unknown, never>, const O extends LayerOptions = {}>(
 	api: A,
@@ -516,7 +739,12 @@ export const toWebHandler = <A extends Any, L extends Layer.Layer<never, unknown
 	return { fetch: (request) => web.handler(request), ready: web.ready, dispose: web.dispose }
 }
 
-/** The procedures of an `Api`, as a union of `Rpc`s (for `RpcClient.RpcClient<RpcsOf<typeof api>>`). */
+/**
+ * The procedures of an `Api`, as a union of `Rpc`s (for `RpcClient.RpcClient<RpcsOf<typeof api>>`).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type RpcsOf<A extends Any> = A["group"] extends RpcGroup.RpcGroup<infer R> ? R : never
 
 export { clientHttp, clientInProcess, type Client, type ClientHttpOptions, type InProcessClient } from "./Client.js"

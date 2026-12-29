@@ -6,9 +6,9 @@
  *     const client = yield* Api.clientHttp(LibraryApi, { baseUrl: "https://library.example" })
  *     const local = Api.clientInProcess(LibraryApi)
  *
- *     yield* client.LoanBook({ book, member })   // over HTTP
- *     yield* local.LoanBook({ book, member })    // in process: needs the store
- *     client["OpenLoans.watch"]({ params: { book } })   // a Stream of answers
+ *     yield* client.LoanBook({ book, member, day })   // over HTTP
+ *     yield* local.LoanBook({ book, member, day })    // in process: needs the store
+ *     client["LoansOfBook.watch"]({ params: { book } })   // a Stream of answers
  *
  * `clientHttp` calls the `Api`'s RPC group over HTTP with NDJSON (what
  * `Api.layerRpc`, `Api.layer` and `Api.toWebHandler` serve); a refusal arrives as its
@@ -29,7 +29,12 @@ import type { Any, Services, RpcsOf } from "./Api.js"
 import type { Scope } from "effect"
 import type { Rpc, RpcClientError, RpcGroup } from "effect/rpc"
 
-/** Options of `clientHttp`. */
+/**
+ * Options of `clientHttp`.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface ClientHttpOptions {
 	/** Where the host serves the `Api`: its origin, and any path prefix. */
 	readonly baseUrl: string
@@ -49,12 +54,41 @@ export interface ClientHttpOptions {
  * The client `clientHttp` gives for the `Api` `A`: one method per command and
  * query `A` exposes, and a `<name>.watch` per query, so calling one it does
  * not expose is a type error.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type Client<A extends Any> = RpcClient.RpcClient<RpcsOf<A>, RpcClientError.RpcClientError>
 
 /**
  * A client of the `Api` over HTTP: one method per exposed command and query,
  * typed by the declaration. A transport failure is an `RpcClientError`.
+ *
+ * **Example** (A command, then a query, over HTTP)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Memory } from "causalog/memory"
+ * import { Api } from "@causalog/api"
+ * import { Library, commands, library, queries } from "./library.js"
+ *
+ * const LibraryApi = Api.make(Library, { expose: { commands, queries } })
+ * // The server, in process: its `fetch` stands in for the network. Leave `fetch` out to call a real host.
+ * const server = Api.toWebHandler(LibraryApi, Memory.layer(library))
+ *
+ * export const program = Effect.gen(function* () {
+ *   const client = yield* Api.clientHttp(LibraryApi, {
+ *     baseUrl: "https://library.example",
+ *     fetch: (input, init) => server.fetch(new Request(input, init)),
+ *   })
+ *   const added = yield* client.BookAdded({ title: "Seeing Like a State", isbn: "978-0300078152" })
+ *   const answer = yield* client.EverLoaned({ book: added.ids.bookAdded })
+ *   return answer.value // false: added, never lent
+ * }).pipe(Effect.scoped)
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const clientHttp = <A extends Any>(
 	api: A,
@@ -84,6 +118,9 @@ export const clientHttp = <A extends Any>(
  * A client of the `Api` in process: one method per exposed command and query,
  * and per query's watch (a `Stream`), each the procedure's handler, needing
  * `R` from the caller.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type InProcessClient<Rpcs extends Rpc.Any, R> = {
 	readonly [Current in Rpcs as Current["_tag"]]: (
@@ -98,6 +135,29 @@ export type InProcessClient<Rpcs extends Rpc.Any, R> = {
  * serialization: the same procedures, inputs, answers and refusals as
  * `clientHttp`. `headers` is what the request-context middleware sees as the
  * request's headers.
+ *
+ * **Example** (A refusal, typed by the command)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Memory } from "causalog/memory"
+ * import { Api } from "@causalog/api"
+ * import { Library, LoanBook, commands, library, queries } from "./library.js"
+ *
+ * const client = Api.clientInProcess(Api.make(Library, { expose: { commands, queries } }))
+ *
+ * // Its calls need the store (`Api.Services`): one memory store for the whole program.
+ * export const program = Effect.gen(function* () {
+ *   const book = (yield* client.BookAdded({ title: "Seeing Like a State", isbn: "978-0300078152" })).ids.bookAdded
+ *   const member = (yield* client.MemberRegistered({ name: "Mary" })).ids.memberRegistered
+ *   yield* client.LoanBook({ book, member, day: "2026-12-14" })
+ *   const refused: Api.FailureOf<typeof LoanBook> = yield* Effect.flip(client.LoanBook({ book, member, day: "2026-12-15" }))
+ *   return refused._tag // "BookAlreadyLoaned": the first loan is open
+ * }).pipe(Effect.provide(Memory.layer(library)))
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const clientInProcess = <A extends Any>(
 	api: A,

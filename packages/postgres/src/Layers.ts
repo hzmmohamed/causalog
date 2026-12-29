@@ -2,6 +2,9 @@
  * The Postgres store, as `@causalog/postgres` exports it (`Postgres.*`): its layers (`layer`, `layerQueue`,
  * `layerServerless`, `layerReader`, `layerWriter`, `layerTest`) and its layout steps (`migrate`, `layout`,
  * `describe`) over one options value (`options`).
+ *
+ * @since 0.1.0
+ * @public
  */
 import { PgClient } from "@effect/sql-pg"
 import { allSyncPorts, coreOf, sequencedOf, storeLayer } from "causalog/internal"
@@ -37,6 +40,9 @@ export type { PayloadIndex, PostgresLayerOptions as LayerOptions } from "./Optio
  * Why the Postgres store's layers fail to build: a statement of its own failed (a `StorageFailure`, named by the
  * driver's error: `StorageUnreachable` when the server cannot be reached), a layout not migrated yet
  * (`StoreLayoutNotMigrated`), or a layout newer than this build knows (`StoreLayoutTooNew`).
+ *
+ * @since 0.1.0
+ * @public
  */
 export type LayerError = StorageFailure | StoreLayoutNotMigrated | StoreLayoutTooNew
 
@@ -51,11 +57,22 @@ const hubLayer = (registry: Registry.Any, options: PostgresStoreOptions | undefi
  * it (the table, its schema, the payload indexes, `syncQueue`) decides the layout, and the layers read the rest.
  * It keeps `syncQueue: true` in its type, so {@link layerQueue} takes it.
  *
+ * **Example** (Sharing the layout between the deploy step and the service)
+ *
  * ```ts
- * const options = Postgres.options({ tableName: "shipping_events", syncQueue: true })
- * yield* Postgres.migrate(options) // the deploy step
- * Postgres.layerQueue(registry, { ...options, layout: "check" }) // the service
+ * import { Postgres } from "@causalog/postgres"
+ * import { library } from "./library.js"
+ *
+ * // One value for both, so the deploy step and the service agree on the layout (here, with the queue).
+ * const options = Postgres.options({ tableName: "library_events", syncQueue: true })
+ *
+ * // The deploy step applies the layout; the service only checks it. Both need a `PgClient`.
+ * export const deploy = Postgres.migrate(options)
+ * export const Store = Postgres.layerQueue(library, { ...options, layout: "check" })
  * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const options = <const O extends PostgresStoreOptions>(
 	options: O
@@ -69,6 +86,29 @@ export const options = <const O extends PostgresStoreOptions>(
  *
  * It migrates the layout as it starts, unless `layout: "check"` makes it wait for the deploy step's
  * {@link migrate}; it runs the live machinery (the LISTEN connection, the frontier's poll) for `subscribe`.
+ *
+ * **Example** (Running a command on the Postgres store)
+ *
+ * ```ts
+ * import { PgClient } from "@effect/sql-pg"
+ * import { Config, Effect, Layer } from "effect"
+ * import { Actor, Commands } from "causalog"
+ * import { Postgres } from "@causalog/postgres"
+ * import { BookAdded, library } from "./library.js"
+ *
+ * // The store on `library_events`, migrated as the layer starts, over the database in `DATABASE_URL`.
+ * const Store = Postgres.layer(library, { tableName: "library_events" }).pipe(
+ *   Layer.provide(PgClient.layerConfig({ url: Config.Redacted("DATABASE_URL") }))
+ * )
+ *
+ * export const program = Commands.run(BookAdded, { title: "Middlemarch", isbn: "978-0141439549" }).pipe(
+ *   Actor.provide(Actor.test()),
+ *   Effect.provide(Store)
+ * )
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const layer = (
 	registry: Registry.Any,
@@ -90,6 +130,30 @@ type KeepsQueue<O> = O extends { readonly syncQueue: true } ? unknown : never
  * two options values, say), and refuses a single value without it. The layer always keeps the queue: given a value
  * without it and `layout: "check"`, over a table migrated without the queue, its build succeeds and an append
  * fails, since the `<table>_sync_status` side table it writes is missing.
+ *
+ * **Example** (Reading what is left to push)
+ *
+ * ```ts
+ * import { PgClient } from "@effect/sql-pg"
+ * import { Config, Effect, Layer } from "effect"
+ * import { SyncQueue } from "causalog/sync-ports"
+ * import { Postgres } from "@causalog/postgres"
+ * import { library } from "./library.js"
+ *
+ * const options = Postgres.options({ tableName: "library_events", syncQueue: true })
+ * const Store = Postgres.layerQueue(library, options).pipe(
+ *   Layer.provide(PgClient.layerConfig({ url: Config.Redacted("DATABASE_URL") }))
+ * )
+ *
+ * // The chains appended here that no push has marked synced yet.
+ * export const pending = Effect.gen(function* () {
+ *   const queue = yield* SyncQueue
+ *   return yield* queue.getPendingChains("library-desk")
+ * }).pipe(Effect.provide(Store))
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const layerQueue = <const O extends PostgresLayerOptions>(
 	registry: Registry.Any,
@@ -107,6 +171,28 @@ export const layerQueue = <const O extends PostgresLayerOptions>(
  * `StoreLayoutNotMigrated` until the deploy step's {@link migrate} has run. `subscribe` dies, and
  * `Sequenced.head` is the highest sequence number (a step reads a committed token, which is settled without a
  * frontier), its `changes` emitting it once.
+ *
+ * **Example** (A query in a serverless function)
+ *
+ * ```ts
+ * import { PgClient } from "@effect/sql-pg"
+ * import { Config, Effect, Layer } from "effect"
+ * import { Queries } from "causalog"
+ * import { Postgres } from "@causalog/postgres"
+ * import { EverLoaned, Id, library } from "./library.js"
+ *
+ * // The deploy step ran `Postgres.migrate`: this layer runs no DDL, no LISTEN and no poll.
+ * const Store = Postgres.layerServerless(library, { tableName: "library_events" }).pipe(
+ *   Layer.provide(PgClient.layerConfig({ url: Config.Redacted("DATABASE_URL") }))
+ * )
+ *
+ * const BookId = Id("BookAdded")
+ * export const everLoaned = (book: typeof BookId.Type) =>
+ *   Queries.run(EverLoaned, { book }).pipe(Effect.provide(Store))
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const layerServerless = (
 	registry: Registry.Any,
@@ -119,6 +205,28 @@ export const layerServerless = (
  * store instance of its own on the same database. It reads what any writer on
  * that database committed, and hears it through the database's notifications.
  * Use {@link layer} instead when reads and writes coexist in one process.
+ *
+ * **Example** (A process that only reads)
+ *
+ * ```ts
+ * import { PgClient } from "@effect/sql-pg"
+ * import { Config, Effect, Layer } from "effect"
+ * import { Queries } from "causalog"
+ * import { Postgres } from "@causalog/postgres"
+ * import { Id, library, LoansOfMember } from "./library.js"
+ *
+ * // It answers queries over what any writer on the same database committed.
+ * const Reader = Postgres.layerReader(library, { tableName: "library_events", layout: "check" }).pipe(
+ *   Layer.provide(PgClient.layerConfig({ url: Config.Redacted("DATABASE_URL") }))
+ * )
+ *
+ * const MemberId = Id("MemberRegistered")
+ * export const loansOf = (member: typeof MemberId.Type) =>
+ *   Queries.run(LoansOfMember, { member }).pipe(Effect.provide(Reader))
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const layerReader = (
 	registry: Registry.Any,
@@ -141,6 +249,34 @@ export const layerReader = (
  * Standalone write-side layer. Creates its own event store instance over the
  * same database.
  * Use {@link layer} instead when reads and writes coexist in one process.
+ *
+ * **Example** (An importer that only appends)
+ *
+ * ```ts
+ * import { PgClient } from "@effect/sql-pg"
+ * import { Config, Effect, Layer } from "effect"
+ * import { DraftEventChain, EventStoreWriter } from "causalog/store"
+ * import { Postgres } from "@causalog/postgres"
+ * import { library } from "./library.js"
+ *
+ * const Writer = Postgres.layerWriter(library, { tableName: "library_events" }).pipe(
+ *   Layer.provide(PgClient.layerConfig({ url: Config.Redacted("DATABASE_URL") }))
+ * )
+ *
+ * // One book from a catalogue import, appended without running a command.
+ * export const importBook = Effect.gen(function* () {
+ *   const writer = yield* EventStoreWriter.for(library)
+ *   const chain = DraftEventChain.make(library).add("book", {
+ *     tag: "BookAdded",
+ *     payload: { title: "Middlemarch", isbn: "978-0141439549" },
+ *     backlinks: {}
+ *   })
+ *   return yield* writer.append(chain)
+ * }).pipe(Effect.provide(Writer))
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const layerWriter = (
 	registry: Registry.Any,
@@ -159,6 +295,24 @@ export const layerWriter = (
  * its own for it. `Verify.stores` and `Verify.model`'s `stores` take it
  * (`stores: [Postgres.layerTest({ tableName: "verify_events" })]`), and its `storeName` names it in their
  * report. Needs a `PgClient`.
+ *
+ * **Example** (The store laws on Postgres)
+ *
+ * ```ts
+ * import { PgClient } from "@effect/sql-pg"
+ * import { Config, Effect } from "effect"
+ * import { Verify } from "@causalog/testing"
+ * import { Postgres } from "@causalog/postgres"
+ * import { Library } from "./library.js"
+ *
+ * // A table of its own: each build deletes every row of it.
+ * export const report = Verify.stores(Library, [Postgres.layerTest({ tableName: "verify_library_events" })]).pipe(
+ *   Effect.provide(PgClient.layerConfig({ url: Config.Redacted("DATABASE_URL") }))
+ * )
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const layerTest = (
 	options: PostgresLayerOptions & { readonly tableName: string }
@@ -180,12 +334,48 @@ export const layerTest = (
  * The objects a Postgres store with these options owns and the hash of its layout, without a database: what a
  * deployment manifest records (`Deployment.manifest(model, { store: Postgres.describe(options) })`) and
  * `Causalog.StoreSchema` diffs. Every name is derived from the table name; equal hashes, equal layout.
+ *
+ * **Example** (The layout a deployment manifest records)
+ *
+ * ```ts
+ * import { Deployment } from "causalog"
+ * import { Postgres } from "@causalog/postgres"
+ * import { Library } from "./library.js"
+ *
+ * // No database: every name is derived from the table name.
+ * const layout = Postgres.describe({ tableName: "library_events" })
+ * console.log(layout.table, layout.objects.length, layout.ddlHash)
+ *
+ * export const manifest = Deployment.manifest(Library, { store: layout })
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const describe = (options?: LayoutOptions): Layout => describeLayout(options)
 
 /**
  * What the database holds of the store with these options: its recorded layout (0 for a database with no store)
  * and the DDL hash {@link migrate} stamped last. Reads only.
+ *
+ * **Example** (Checking a database before the deploy)
+ *
+ * ```ts
+ * import { PgClient } from "@effect/sql-pg"
+ * import { Config, Effect } from "effect"
+ * import { Postgres } from "@causalog/postgres"
+ *
+ * const options = { tableName: "library_events" }
+ *
+ * // Reads only: whether the database already holds this build's layout.
+ * export const upToDate = Effect.gen(function* () {
+ *   const stored = yield* Postgres.layout(options)
+ *   return stored.ddlHash === Postgres.describe(options).ddlHash
+ * }).pipe(Effect.provide(PgClient.layerConfig({ url: Config.Redacted("DATABASE_URL") })))
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const layout = (options?: LayoutOptions): Effect.Effect<StoredLayout, SqlError.SqlError, PgClient.PgClient> =>
 	readLayout(options)
@@ -200,6 +390,24 @@ export const layout = (options?: LayoutOptions): Effect.Effect<StoredLayout, Sql
  * watermark per migrated tag lives in the schema-meta table). Reads derive missing rows either way. A layer
  * that migrates runs the same backfill in the background; one that checks the layout, and the serverless one,
  * run none.
+ *
+ * **Example** (The deploy step)
+ *
+ * ```ts
+ * import { PgClient } from "@effect/sql-pg"
+ * import { Config, Effect } from "effect"
+ * import { Postgres } from "@causalog/postgres"
+ * import { library } from "./library.js"
+ *
+ * // Run once per deploy, before the services start; a second run applies nothing.
+ * export const deploy = Effect.gen(function* () {
+ *   const migrated = yield* Postgres.migrate({ tableName: "library_events" }, { backfill: library })
+ *   console.log(`layout ${migrated.from} -> ${migrated.layout}`, migrated.applied.map((step) => step.name))
+ * }).pipe(Effect.provide(PgClient.layerConfig({ url: Config.Redacted("DATABASE_URL") })))
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const migrate = (
 	options?: PostgresStoreOptions,

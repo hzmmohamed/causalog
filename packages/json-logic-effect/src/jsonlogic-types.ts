@@ -23,6 +23,9 @@ export interface JsonLogicOperation {
  * rule structurally (`typeof`, `Array.isArray`, `Object.keys`) rather than
  * validating it against a known operator set. `JsonLogic.validate` is what
  * checks an untyped value against the operator set.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type JsonLogicValue =
 	| string
@@ -38,7 +41,12 @@ export type JsonLogicValue =
 	| JsonLogicValue[]
 	| JsonLogicOperation
 
-/** A JSON Logic rule: any JSON Logic value — a primitive, an array, or an operator object. */
+/**
+ * A JSON Logic rule: any JSON Logic value — a primitive, an array, or an operator object.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type JsonLogicRule = JsonLogicValue
 
 // ====================================================================
@@ -100,6 +108,9 @@ type Comparison<Op extends string, TData> = { readonly [K in Op]: ComparisonArgs
  *
  * Any other operator is a type error here, and a `JsonLogicOperatorUnsupported` from
  * `JsonLogic.validate` for untyped input.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type TypedRulesLogic<TData> =
 	| boolean

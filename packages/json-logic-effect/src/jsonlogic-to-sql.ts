@@ -13,11 +13,17 @@ import type { Schema as S } from "effect"
 
 /**
  * Maps the Effect Schema AST kind to a simple SQL-relevant type.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type FieldType = "string" | "number" | "boolean" | "date" | "array"
 
 /**
  * Maps a field path (e.g., 'details.price') to its derived simple type.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type FieldTypeMap = ReadonlyMap<string, FieldType>
 
@@ -30,6 +36,9 @@ export type FieldTypeMap = ReadonlyMap<string, FieldType>
  * composing fragments together (via `sql.and`, `sql`-template
  * interpolation, or `compileFragment`'s own joining) never requires manual
  * renumbering.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type SqlFragment = Stmt.Fragment
 
@@ -194,8 +203,27 @@ function traverseAST(ast: AST.AST, currentPath: string, map: Map<string, FieldTy
  * `schema.ast`, so a `S.Struct`-typed parameter was narrower than what the
  * implementation actually supports (every schema carries an `.ast`,
  * including classes, `StructWithRest`, and transformed/encoded structs).
+ *
+ * **Example** (The fields a payload schema declares)
+ *
+ * ```ts
+ * import { Schema } from "effect"
+ * import { JsonLogic } from "json-logic-effect"
+ *
+ * const Book = Schema.Struct({
+ *   title: Schema.String,
+ *   shelf: Schema.Struct({ room: Schema.String, row: Schema.Number }),
+ *   tags: Schema.Array(Schema.String)
+ * })
+ *
+ * // Map { "title" => "string", "shelf.room" => "string", "shelf.row" => "number", "tags" => "array" }
+ * export const fields = JsonLogic.introspect(Book)
+ * ```
+ *
  * @param schema The Effect Schema object.
  * @returns A read-only map of every dot-separated path to its simple FieldType.
+ * @since 0.1.0
+ * @experimental
  */
 export function introspect(schema: S.Top): FieldTypeMap {
 	const ast = schema.ast
@@ -776,7 +804,12 @@ function convert(
 // SECTION 5: Public API
 // ====================================================================
 
-/** Options of {@link toSqlite}. */
+/**
+ * Options of {@link toSqlite}.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface ToSqliteOptions {
 	/**
 	 * The payload's field paths and their types, from {@link introspect}. A
@@ -788,7 +821,12 @@ export interface ToSqliteOptions {
 	readonly column: string
 }
 
-/** Options of {@link toPostgres}. */
+/**
+ * Options of {@link toPostgres}.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface ToPostgresOptions extends ToSqliteOptions {
 	/**
 	 * Inline each JSON key as literal SQL text (`payload->>'name'`) instead of
@@ -823,6 +861,27 @@ export interface ToPostgresOptions extends ToSqliteOptions {
  * directly into an `effect/sql` template (`${fragment}`) or
  * `sql.and([...fragments])`, or compile it with
  * `compileFragment(fragment, "pg")`.
+ *
+ * **Example** (A rule as a Postgres condition)
+ *
+ * ```ts
+ * import { Schema } from "effect"
+ * import { JsonLogic } from "json-logic-effect"
+ *
+ * const BookAdded = Schema.Struct({ title: Schema.String, isbn: Schema.String })
+ * const fields = JsonLogic.introspect(BookAdded)
+ *
+ * // Typed by the payload: a path BookAdded does not declare is a type error
+ * export const fragment = JsonLogic.toPostgres<typeof BookAdded.Type>(
+ *   { "==": [{ var: "isbn" }, "978-0141439549"] },
+ *   { fields, column: "payload" }
+ * )
+ * // { sql: "payload->>$1 = $2", params: ["isbn", "978-0141439549"] }
+ * export const compiled = JsonLogic.compileFragment(fragment, "pg")
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export function toPostgres<TData>(rule: TypedRulesLogic<TData>, options: ToPostgresOptions): Stmt.Fragment
 export function toPostgres(rule: JsonLogicValue, options: ToPostgresOptions): Stmt.Fragment
@@ -838,6 +897,27 @@ export function toPostgres(rule: unknown, options: ToPostgresOptions): Stmt.Frag
  * a bound parameter (SQLite's `?` placeholder has no fixed numbering, so
  * fragments compiled with `compileFragment(fragment, "sqlite")` can simply
  * be concatenated in text order).
+ *
+ * **Example** (A rule as a SQLite condition)
+ *
+ * ```ts
+ * import { Schema } from "effect"
+ * import { JsonLogic } from "json-logic-effect"
+ *
+ * const BookAdded = Schema.Struct({ title: Schema.String, isbn: Schema.String })
+ * const fields = JsonLogic.introspect(BookAdded)
+ *
+ * // The book is one of two
+ * export const fragment = JsonLogic.toSqlite<typeof BookAdded.Type>(
+ *   { in: [{ var: "isbn" }, ["978-0141439549", "978-0099518471"]] },
+ *   { fields, column: "payload" }
+ * )
+ * // { sql: "json_extract(payload, ?) IN (?, ?)", params: ["$.isbn", "978-0141439549", "978-0099518471"] }
+ * export const compiled = JsonLogic.compileFragment(fragment, "sqlite")
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export function toSqlite<TData>(rule: TypedRulesLogic<TData>, options: ToSqliteOptions): Stmt.Fragment
 export function toSqlite(rule: JsonLogicValue, options: ToSqliteOptions): Stmt.Fragment
@@ -889,6 +969,24 @@ function requirePrimitiveBind(value: unknown): string | number | boolean | null 
  * Compiles a `Stmt.Fragment` to `(sql, params)` for a given dialect, with no
  * live database connection required. `"pg"` numbers placeholders `$1, $2,
  * ...`; `"sqlite"` renders every parameter as `?`.
+ *
+ * **Example** (One rule, compiled for each dialect)
+ *
+ * ```ts
+ * import { Schema } from "effect"
+ * import { JsonLogic } from "json-logic-effect"
+ *
+ * const fields = JsonLogic.introspect(Schema.Struct({ title: Schema.String }))
+ * const rule = { "==": [{ var: "title" }, "Middlemarch"] }
+ *
+ * // { sql: "payload->>$1 = $2", params: ["title", "Middlemarch"] }
+ * export const pg = JsonLogic.compileFragment(JsonLogic.toPostgres(rule, { fields, column: "payload" }), "pg")
+ * // { sql: "json_extract(payload, ?) = ?", params: ["$.title", "Middlemarch"] }
+ * export const sqlite = JsonLogic.compileFragment(JsonLogic.toSqlite(rule, { fields, column: "payload" }), "sqlite")
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export function compileFragment(
 	fragment: Stmt.Fragment,

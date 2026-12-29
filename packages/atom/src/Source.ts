@@ -16,6 +16,9 @@ import type { Queries } from "causalog"
  * A client of an `Api` (`Api.clientHttp` or `Api.clientInProcess` of
  * `@causalog/api`), as the atoms call it: one procedure per exposed command
  * and query, and `<query>.watch` per query.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type Client = { readonly [procedure: string]: (input: any) => unknown }
 

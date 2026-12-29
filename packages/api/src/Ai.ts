@@ -2,7 +2,7 @@
  * The `Api` as tools for agents: one tool per exposed command
  * and query, on `effect/ai`'s `Toolkit`, served over MCP by `McpServer`.
  *
- *     const tools = Api.toToolkit(LibraryApi)          // a Toolkit: LoanBook, LoansOf, …
+ *     const tools = Api.toToolkit(LibraryApi)          // a Toolkit: LoanBook, LoansOfBook, …
  *     const handlers = Api.layerToolkit(LibraryApi)    // its handlers, run against the store
  *     Api.layerMcp(LibraryApi)                         // an MCP endpoint on a host's HttpRouter
  *
@@ -73,10 +73,20 @@ import type { WireError } from "./Rpc.js"
 import type { Commands } from "causalog"
 import type { HttpRouter } from "effect/http"
 
-/** The tool names of an `Api`: its exposed commands and queries. */
+/**
+ * The tool names of an `Api`: its exposed commands and queries.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type ToolName<A extends Any> = A["exposed"]["commands"][number] | A["exposed"]["queries"][number]
 
-/** The tools of an `Api`, by name. */
+/**
+ * The tools of an `Api`, by name.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type Tools<A extends Any> = { readonly [N in ToolName<A>]: Tool.Any }
 
 /**
@@ -92,13 +102,21 @@ export type Tools<A extends Any> = { readonly [N in ToolName<A>]: Tool.Any }
  *   `find_operations` (search, with each operation's parameter schema) and
  *   `run_operation` (by name, input as JSON text), so a model's tool list
  *   and prompt cache stay the same as the `Api` grows.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface ToolkitOptions {
 	readonly confirm?: "all" | ReadonlyArray<string>
 	readonly mode?: "operations" | "catalogue"
 }
 
-/** A proposal as `Proposals` keeps it: what a tool needing confirmation planned, nothing run. */
+/**
+ * A proposal as `Proposals` keeps it: what a tool needing confirmation planned, nothing run.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface Proposal {
 	readonly id: string
 	readonly command: string
@@ -114,6 +132,9 @@ export interface Proposal {
  * `confirm` found no proposal: never made, used up (appended, or refused
  * for good), being confirmed by another call, expired, or of a command the
  * `Api` does not expose.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class ProposalNotFound extends S.TaggedError<ProposalNotFound>()("ProposalNotFound", { id: S.String }) {
 	override get message(): string {
@@ -121,7 +142,12 @@ export class ProposalNotFound extends S.TaggedError<ProposalNotFound>()("Proposa
 	}
 }
 
-/** `run_operation` was given a name the `Api` does not expose (catalogue mode). */
+/**
+ * `run_operation` was given a name the `Api` does not expose (catalogue mode).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export class OperationUnknown extends S.TaggedError<OperationUnknown>()("OperationUnknown", { name: S.String }) {
 	override get message(): string {
 		return `No operation ${this.name}: call find_operations for the names you may run.`
@@ -132,6 +158,9 @@ export class OperationUnknown extends S.TaggedError<OperationUnknown>()("Operati
  * Where proposals wait for a person (a port: memory here, a table or a KV
  * store in an app). `take` hands a proposal out once, and never after it
  * expired; `confirm` `put`s it back after a failure that does not use it up.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class Proposals extends Context.Service<
 	Proposals,
@@ -171,7 +200,12 @@ export class Proposals extends Context.Service<
 	)
 }
 
-/** How long a proposal can be confirmed. */
+/**
+ * How long a proposal can be confirmed.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const PROPOSAL_TTL_MILLIS = 30 * 60 * 1000
 
 const needsConfirmation = (options: ToolkitOptions | undefined, command: string): boolean =>
@@ -234,10 +268,20 @@ const toolsOf = (api: Any, options?: ToolkitOptions): ReadonlyArray<Tool.Any> =>
 	return [...commands, ...queries] as ReadonlyArray<Tool.Any>
 }
 
-/** The two tools of catalogue mode, by name. */
+/**
+ * The two tools of catalogue mode, by name.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type CatalogueTools = Toolkit.ToolsByName<readonly [typeof FindOperations, typeof RunOperation]>
 
-/** The tools `toToolkit(api, options)` has: the catalogue's two in catalogue mode, one per operation otherwise. */
+/**
+ * The tools `toToolkit(api, options)` has: the catalogue's two in catalogue mode, one per operation otherwise.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type ToolsOf<A extends Any, O extends ToolkitOptions> = O extends { readonly mode: "catalogue" }
 	? CatalogueTools
 	: Tools<A>
@@ -246,6 +290,24 @@ export type ToolsOf<A extends Any, O extends ToolkitOptions> = O extends { reado
  * The `Api` as a `Toolkit`: one tool per exposed command and query, in the
  * order exposed, or `find_operations` and `run_operation` in catalogue mode.
  * Its handlers are `layerToolkit(api, options)`.
+ *
+ * **Example** (One tool per operation, or the catalogue's two)
+ *
+ * ```ts
+ * import { Api } from "@causalog/api"
+ * import { Library, commands, queries } from "./library.js"
+ *
+ * const LibraryApi = Api.make(Library, { expose: { commands, queries } })
+ *
+ * // ["BookAdded", "MemberRegistered", "LoanBook", "ReturnBook", "LoansOfBook", "LoanReturned", "LoansOfMember", "EverLoaned"]
+ * export const names = Object.keys(Api.toToolkit(LibraryApi).tools)
+ *
+ * // ["find_operations", "run_operation"], however many operations the Api exposes
+ * export const catalogue = Object.keys(Api.toToolkit(LibraryApi, { mode: "catalogue" }).tools)
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const toToolkit = <A extends Any, O extends ToolkitOptions = {}>(
 	api: A,
@@ -263,6 +325,29 @@ const requestHeaders: Effect.Effect<Headers.Headers> = Effect.map(
  * The handlers of `toToolkit(api, options)`: each runs its procedure, with
  * the `Api`'s request-context middleware, against the services the `Api`
  * needs.
+ *
+ * **Example** (Running a model's tool call)
+ *
+ * ```ts
+ * import { Effect, Stream } from "effect"
+ * import { Memory } from "causalog/memory"
+ * import { Api } from "@causalog/api"
+ * import { Library, commands, library, queries } from "./library.js"
+ *
+ * const LibraryApi = Api.make(Library, { expose: { commands, queries } })
+ * const toolkit = Api.toToolkit(LibraryApi)
+ *
+ * // What an `effect/ai` chat does with a tool call in the model's answer, by hand.
+ * export const program = Effect.gen(function* () {
+ *   const tools = yield* toolkit
+ *   const results = yield* tools.handle("BookAdded", { title: "Seeing Like a State", isbn: "978-0300078152" })
+ *   const [result] = yield* Stream.runCollect(results)
+ *   return result?.isFailure // false: the book was added
+ * }).pipe(Effect.provide(Api.layerToolkit(LibraryApi)), Effect.provide(Memory.layer(library)))
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const layerToolkit = <A extends Any, O extends ToolkitOptions = {}>(
 	api: A,
@@ -279,7 +364,12 @@ export const layerToolkit = <A extends Any, O extends ToolkitOptions = {}>(
 				)) as never
 	) as never
 
-/** `Proposals` when `O` asks for confirmation; nothing otherwise. */
+/**
+ * `Proposals` when `O` asks for confirmation; nothing otherwise.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type ProposalsOf<O extends ToolkitOptions> = O extends { readonly confirm: "all" | ReadonlyArray<string> }
 	? Proposals
 	: never
@@ -309,7 +399,12 @@ const runOrPropose = (api: Any, options: ToolkitOptions | undefined, procedure: 
 		})
 	})
 
-/** How `confirm` fails: no proposal to confirm, a plan that would not append as approved, or a run's refusal. */
+/**
+ * How `confirm` fails: no proposal to confirm, a plan that would not append as approved, or a run's refusal.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type ConfirmFailure = ProposalNotFound | Commands.PlanChanged | WireError
 
 /**
@@ -353,6 +448,25 @@ const usesUp = (exit: Exit.Exit<unknown, unknown>, appending: boolean): boolean 
  *
  * Not a tool: an app calls it from the person's own request (a button),
  * never from a model. It succeeds with what the command's procedure answers.
+ *
+ * **Example** (A loan an agent proposed, confirmed by a person)
+ *
+ * ```ts
+ * import { Api } from "@causalog/api"
+ * import { Library, commands, queries } from "./library.js"
+ *
+ * // An agent's `LoanBook` tool proposes a loan; nothing is lent until a person confirms it.
+ * export const LibraryApi = Api.make(Library, { expose: { commands, queries } })
+ * export const tools = Api.toToolkit(LibraryApi, { confirm: ["LoanBook"] })
+ *
+ * // The person's own request (a button), never a tool: appends the proposal's plan, or nothing.
+ * // Needs the store, and the `Proposals` the tool put the proposal in (`Api.Proposals.layerMemory`
+ * // for one process), both from the caller.
+ * export const confirmLoan = (proposalId: string) => Api.confirm(LibraryApi, proposalId)
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const confirm = <A extends Any>(
 	api: A,
@@ -507,7 +621,12 @@ export const mcpTools = <A extends Any, O extends ToolkitOptions = {}>(
 		Layer.provide(layerToolkit(api, options) as unknown as Layer.Layer<never>)
 	) as never
 
-/** Where `layerMcp` serves the tools unless told otherwise. */
+/**
+ * Where `layerMcp` serves the tools unless told otherwise.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const mcpPath = "/mcp" as const
 
 /** The MCP protocol revisions `layerMcp` accepts unless told otherwise, newest first. */
@@ -518,7 +637,12 @@ export const defaultMcpProtocols = [
 	McpProtocol.v2025_03_26,
 ] as const
 
-/** Options of `layerMcp`. */
+/**
+ * Options of `layerMcp`.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface McpOptions {
 	/** Where the endpoint is mounted on the host's router; `/mcp` (`mcpPath`) unless given. */
 	readonly path?: HttpRouter.PathInput
@@ -541,6 +665,30 @@ export interface McpOptions {
  * `HttpRouter`, at `path` (default `/mcp`): mounted beside `Api.layerHttp` and `Api.layerRpc` on
  * the same app. The host binds the server and authenticates requests; the
  * request-context middleware sees each request's HTTP headers.
+ *
+ * **Example** (MCP beside the RPC group, a person confirming loans)
+ *
+ * ```ts
+ * import { Layer } from "effect"
+ * import { HttpRouter } from "effect/http"
+ * import { Memory } from "causalog/memory"
+ * import { Api } from "@causalog/api"
+ * import { Library, commands, library, queries } from "./library.js"
+ *
+ * const LibraryApi = Api.make(Library, { expose: { commands, queries } })
+ * const Mcp = Api.layerMcp(LibraryApi, {
+ *   instructions: "The library's catalogue and loans. A loan waits for a librarian's confirmation.",
+ *   tools: { confirm: ["LoanBook"] },
+ * })
+ *
+ * // The tools at `/mcp` and the RPC group at `/rpc`, over one store and one set of proposals.
+ * export const handler = HttpRouter.toWebHandler(
+ *   Layer.mergeAll(Mcp, Api.layerRpc(LibraryApi)).pipe(Layer.provide([Memory.layer(library), Api.Proposals.layerMemory]))
+ * )
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const layerMcp = <A extends Any, O extends McpOptions = {}>(
 	api: A,

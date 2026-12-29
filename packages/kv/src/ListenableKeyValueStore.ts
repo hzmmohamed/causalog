@@ -4,10 +4,20 @@
  * memory one (`Kv.Backing.memory()`) and no driver. `Kv.Backing` names it.
  */
 
-/** One write of `Kv.Backing`'s `setMany`: a key and its new value. */
+/**
+ * One write of `Kv.Backing`'s `setMany`: a key and its new value.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type KeyValueEntry = readonly [key: string, value: string]
 
-/** Removes a listener `Kv.Backing`'s `listen` registered. */
+/**
+ * Removes a listener `Kv.Backing`'s `listen` registered.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type StopListening = () => void
 
 /**

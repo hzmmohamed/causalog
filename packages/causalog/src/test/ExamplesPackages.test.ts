@@ -188,7 +188,7 @@ const tagsOf = (m: Member): ReadonlyArray<Tag> => {
 }
 
 describe("examples and tags on the other packages (#622)", () => {
-	it.fails(
+	it(
 		"#622: every function of the other packages has an example",
 		() => {
 			const callable = members().filter((m) => m.callable)
@@ -217,7 +217,7 @@ describe("examples and tags on the other packages (#622)", () => {
 		TIMEOUT
 	)
 
-	it.fails(
+	it(
 		"#622: every TypeScript block in the comments of the other packages' modules compiles",
 		() => {
 			const files = new Set(members().map((m) => fromRoot(m.file)))
@@ -238,7 +238,7 @@ describe("examples and tags on the other packages (#622)", () => {
 		TIMEOUT
 	)
 
-	it.fails(
+	it(
 		"#622: every name of the other packages says since when and how settled it is",
 		() => {
 			const all = members()

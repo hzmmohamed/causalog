@@ -25,18 +25,33 @@
  * `Oidc.provider(options)` is the provider, a value; `Oidc.layer(options)` the
  * `Authentication` service with it.
  *
- * @example
- * ```ts
- * import { Oidc } from "@causalog/auth-oidc"
- * import { FetchHttpClient } from "effect/http"
+ * **Example** (Serving the Api to the issuer's signed-in users)
  *
- * const AuthLive = Oidc.layer({
- *   issuer: "https://id.example.com/",
- *   audience: "https://api.example.com",
- *   jwks: "https://id.example.com/.well-known/jwks.json",
- * }).pipe(Layer.provide(FetchHttpClient.layer))
+ * ```ts
+ * import { Layer } from "effect"
+ * import { FetchHttpClient } from "effect/http"
+ * import { Memory } from "causalog/memory"
+ * import { Api } from "@causalog/api"
+ * import { Oidc } from "@causalog/auth-oidc"
+ * import { Library, commands, library, queries } from "./library.js"
+ *
+ * const LibraryApi = Api.make(Library, { expose: { commands, queries } })
+ *
+ * // Each request runs as the subject of its bearer token; a request without a valid one answers 401.
+ * const served = Api.withAuthentication(LibraryApi, {
+ *   provider: Oidc.provider({
+ *     issuer: "https://id.example.com/",
+ *     audience: "https://api.example.com",
+ *     jwks: "https://id.example.com/.well-known/jwks.json",
+ *   }),
+ * })
+ *
+ * // The key set is fetched with `FetchHttpClient`; the events are kept in memory.
+ * export const handler = Api.toWebHandler(served, Layer.mergeAll(Memory.layer(library), FetchHttpClient.layer))
  * ```
  *
+ * @since 0.1.0
+ * @experimental
  * @module
  */
 import { DateTime, Deferred, Effect, Layer, Redacted, Schema as S, Scope } from "effect"
@@ -47,13 +62,28 @@ import { Jwk, Jwks, Jwt } from "effect/jose"
 import type { JoseError } from "effect/jose"
 import { Authentication, AuthenticationUnavailable, Unauthenticated } from "causalog"
 
-/** A key set given in place: a JWKS document (`{ keys: [...] }`), public keys only. */
+/**
+ * A key set given in place: a JWKS document (`{ keys: [...] }`), public keys only.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type KeySet = Jwks.KeySet
 
-/** How the remote key set is fetched and cached (`effect/jose`'s `Jwks.RemoteOptions` without the URL). */
+/**
+ * How the remote key set is fetched and cached (`effect/jose`'s `Jwks.RemoteOptions` without the URL).
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type RemoteOptions = Omit<Jwks.RemoteOptions, "url">
 
-/** The registered and OIDC claims the provider reads, besides the application's. */
+/**
+ * The registered and OIDC claims the provider reads, besides the application's.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface TokenClaims {
 	readonly iss: string
 	readonly sub: string
@@ -67,7 +97,12 @@ export interface TokenClaims {
 	readonly amr?: ReadonlyArray<string> | undefined
 }
 
-/** What {@link provider} and {@link layer} take. */
+/**
+ * What {@link provider} and {@link layer} take.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Options<Claims = {}> {
 	/** The issuer, as the tokens' `iss` names it (several when the provider has more than one). */
 	readonly issuer: string | ReadonlyArray<string>
@@ -99,7 +134,12 @@ export interface Options<Claims = {}> {
 	readonly strength?: ((claims: TokenClaims) => Authentication.Authenticated["strength"]) | undefined
 }
 
-/** The default {@link Options.maxTokenLength}: 8 kB. */
+/**
+ * The default {@link Options.maxTokenLength}: 8 kB.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const defaultMaxTokenLength = 8192
 
 const allAlgorithms: ReadonlyArray<Jwk.AsymmetricAlgorithm> = Jwk.AsymmetricAlgorithm.literals
@@ -172,6 +212,31 @@ const once = <A, R>(build: Effect.Effect<A, never, R>): Effect.Effect<A, never, 
  *
  * Every other credential (a cookie, a service key) is `Unauthenticated`, so
  * `oneOf` passes it on.
+ *
+ * **Example** (Verifying a bearer token and reading its claims)
+ *
+ * ```ts
+ * import { Effect, Schema } from "effect"
+ * import { Authentication } from "causalog"
+ * import { Oidc } from "@causalog/auth-oidc"
+ *
+ * // Tokens the issuer signed for this audience, checked against the key set it publishes.
+ * export const provider = Oidc.provider({
+ *   issuer: "https://id.example.com/",
+ *   audience: "https://api.example.com",
+ *   jwks: "https://id.example.com/.well-known/jwks.json",
+ *   claims: Schema.Struct({ email: Schema.optional(Schema.String) }),
+ * })
+ *
+ * // Who a token names, or `Unauthenticated`; it needs an `HttpClient` to fetch the key set (`FetchHttpClient.layer`).
+ * export const whoIs = (token: string) =>
+ *   provider.authenticate(Authentication.Credential.bearer(token)).pipe(
+ *     Effect.map(({ subject, claims }) => `${subject.id} <${claims.email ?? "no email"}>`)
+ *   )
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export function provider<Claims = {}>(
 	options: Options<Claims> & { readonly jwks: KeySet }
@@ -245,6 +310,28 @@ export function provider<Claims = {}>(options: Options<Claims>): Authentication.
  * `HttpClient` (`FetchHttpClient.layer`). The provider is made once, when
  * `layer` is called, so its key set lives as long as it does: every build of
  * the layer shares one set, built with the client of the first request.
+ *
+ * **Example** (The Authentication service over keys given in place)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Authentication } from "causalog"
+ * import { Oidc } from "@causalog/auth-oidc"
+ *
+ * // The issuer's public keys given in place (a JWKS document, `{ keys: [...] }`): the layer needs no HttpClient.
+ * export const AuthLive = (keys: Oidc.KeySet) =>
+ *   Oidc.layer({ issuer: "https://id.example.com/", audience: "https://api.example.com", jwks: keys })
+ *
+ * // The subject a bearer token names, or `Unauthenticated` when the keys do not verify it.
+ * // `AuthLive(keys)` provides the service.
+ * export const subjectOf = (token: string) =>
+ *   Authentication.authenticate(Authentication.Credential.bearer(token)).pipe(
+ *     Effect.map((signedIn) => signedIn.subject.id)
+ *   )
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export function layer<Claims = {}>(
 	options: Options<Claims> & { readonly jwks: KeySet }
@@ -260,7 +347,12 @@ export function layer<Claims = {}>(
 
 // Presets.
 
-/** What {@link betterAuth} takes. */
+/**
+ * What {@link betterAuth} takes.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface BetterAuthOptions<Claims = {}>
 	extends Omit<Options<Claims>, "issuer" | "audience" | "jwks"> {
 	/** better-auth's `baseURL`: its JWT plugin's default issuer and audience. */
@@ -279,9 +371,22 @@ export interface BetterAuthOptions<Claims = {}>
  * `${basePath}/jwks` key set; issuer and audience `baseURL` unless the plugin
  * sets them. Its default algorithm is EdDSA, which `effect/jose` verifies.
  *
+ * **Example** (Verifying better-auth's tokens)
+ *
  * ```ts
- * Oidc.layer(Oidc.betterAuth({ baseURL: "https://app.example.com" }))
+ * import { Layer } from "effect"
+ * import { FetchHttpClient } from "effect/http"
+ * import { Oidc } from "@causalog/auth-oidc"
+ *
+ * // better-auth at app.example.com: issuer and audience its baseURL, its key set at /api/auth/jwks.
+ * export const options = Oidc.betterAuth({ baseURL: "https://app.example.com" })
+ *
+ * // The key set is fetched with `FetchHttpClient`.
+ * export const AuthLive = Oidc.layer(options).pipe(Layer.provide(FetchHttpClient.layer))
  * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const betterAuth = <Claims = {}>(options: BetterAuthOptions<Claims>): Options<Claims> => {
 	const { baseURL, basePath, issuer, audience, ...rest } = options

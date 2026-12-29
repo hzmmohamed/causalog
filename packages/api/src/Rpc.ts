@@ -89,7 +89,12 @@ export const queryDescription = (query: AnyQuery): string =>
 
 // --- Errors of the surface ---
 
-/** A requirement's refusal tagged by one of the names `E`: the same error as in process (`Requirement.RefusalOf`). */
+/**
+ * A requirement's refusal tagged by one of the names `E`: the same error as in process (`Requirement.RefusalOf`).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type Refusal<E extends string> = Requirement.RefusalOf<E>
 
 /**
@@ -97,6 +102,9 @@ export type Refusal<E extends string> = Requirement.RefusalOf<E>
  * credential is bad (`Unauthenticated`, 401) or the identity provider could
  * not be reached (`AuthenticationUnavailable`, 503). Every procedure can fail
  * with them.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type RequestError = Unauthenticated | AuthenticationUnavailable
 
@@ -106,7 +114,12 @@ export const requestErrors: readonly [
 	typeof AuthenticationUnavailable,
 ] = [Unauthenticated, AuthenticationUnavailable]
 
-/** Every error tag an `Api`'s procedures can fail with. */
+/**
+ * Every error tag an `Api`'s procedures can fail with.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type WireError =
 	| Requirement.Refusal
 	| InputInvalid
@@ -137,6 +150,25 @@ const looksRefused = (error: { readonly _tag: string }): boolean => {
  * refusals' row's (`CommandRefused`, 409), whether it is a refusal's class
  * or the plain object a client decoded for a refusal its model does not
  * declare; 500 for a tag it does not list.
+ *
+ * **Example** (The status of an error tag)
+ *
+ * ```ts
+ * import { httpStatusOf } from "@causalog/api"
+ *
+ * const refused = { _tag: "BookAlreadyLoaned", requirement: "BookIsAvailable", others: [] }
+ *
+ * export const statuses = [
+ *   httpStatusOf({ _tag: "InputInvalid" }), // 400
+ *   httpStatusOf({ _tag: "Unauthenticated" }), // 401
+ *   httpStatusOf({ _tag: "StorageUnreachable" }), // 503
+ *   httpStatusOf(refused), // 409: a refusal, as a client decoded it
+ *   httpStatusOf({ _tag: "NoSuchTag" }), // 500: not in the catalogue
+ * ]
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const httpStatusOf = (error: { readonly _tag: string }): number => {
 	const listed = (ErrorCatalogue as Record<string, { readonly http: number } | undefined>)[error._tag]
@@ -156,6 +188,9 @@ type DefinitionIn<CR, N extends CommandName<CR>> = CR[N] extends AnyCommandDefin
 /**
  * What a client sends to the command `D`: its input, encoded (an id as its
  * string), not the decoded input `handle` gets (`Commands.InputOf`).
+ *
+ * @since 0.1.0
+ * @public
  */
 export type InputOf<D extends AnyCommandDefinition> = S.Codec.Encoded<D["inputSchema"]>
 
@@ -163,6 +198,9 @@ export type InputOf<D extends AnyCommandDefinition> = S.Codec.Encoded<D["inputSc
  * What the command `D` answers over the wire: the ids it appended, by name and
  * in chain order, its position and its reply. Written out field by field, so a
  * hover or an error prints the fields, not the model.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type SuccessOf<D extends AnyCommandDefinition> =
 	D extends CommandDefinition<infer EReg, any, infer Named, infer Reply, any, string, any, string>
@@ -183,6 +221,9 @@ export type SuccessOf<D extends AnyCommandDefinition> =
  * declare, by name, and the surface's errors. A client's call adds
  * `RpcClientError`. (A resolved conditional, so a hover or an error prints the
  * union's members, not this alias of the model.)
+ *
+ * @since 0.1.0
+ * @public
  */
 export type FailureOf<D extends AnyCommandDefinition> = D extends unknown
 	? ([Commands.RefusalsOf<D>] extends [never] ? never : Refusal<Commands.RefusalsOf<D>>) | CommandErrors
@@ -199,10 +240,20 @@ type CommandErrors =
 	| StorageBusy
 	| RequestError
 
-/** What command `N` answers: the ids it appended, its position and its reply ({@link SuccessOf}). */
+/**
+ * What command `N` answers: the ids it appended, its position and its reply ({@link SuccessOf}).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type CommandResult<CR, N extends CommandName<CR>> = SuccessOf<DefinitionIn<CR, N>>
 
-/** How command `N` fails: its declared refusals and the surface's errors ({@link FailureOf}). */
+/**
+ * How command `N` fails: its declared refusals and the surface's errors ({@link FailureOf}).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type CommandFailure<CR, N extends CommandName<CR>> = FailureOf<DefinitionIn<CR, N>>
 
 /** The services command `N`'s `handle` reads. */
@@ -214,7 +265,12 @@ export type CommandServices<CR, N extends CommandName<CR>> =
 /** A wire schema whose type, and constructor input, is `T`. */
 export type Typed<T> = S.Codec<T, unknown> & { readonly "~type.make.in": T }
 
-/** The procedure of command `N`: its encoded input in, its result or failure out. */
+/**
+ * The procedure of command `N`: its encoded input in, its result or failure out.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type CommandRpc<CR, N extends CommandName<CR>> = Rpc.Rpc<
 	N,
 	Typed<InputOf<DefinitionIn<CR, N>>>,
@@ -222,7 +278,12 @@ export type CommandRpc<CR, N extends CommandName<CR>> = Rpc.Rpc<
 	S.Codec<CommandFailure<CR, N>, unknown>
 >
 
-/** The procedure of query `Q`: its parameters in, its answer out. */
+/**
+ * The procedure of query `Q`: its parameters in, its answer out.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type QueryRpc<Q extends AnyQuery> = Rpc.Rpc<
 	Q["name"],
 	Typed<ParamsOf<Q>>,

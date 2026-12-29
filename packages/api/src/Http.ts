@@ -81,7 +81,12 @@ import type { AnyQuery } from "./Rpc.js"
 import type { HttpRouter, HttpServerRequest } from "effect/http"
 import type { AnyCommandDefinition } from "causalog"
 
-/** Options of the `HttpApi` and its OpenAPI document (`toHttpApi`, `openApi`, `layerHttp`). */
+/**
+ * Options of the `HttpApi` and its OpenAPI document (`toHttpApi`, `openApi`, `layerHttp`).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface HttpOptions {
 	/** The document's title; the model's name unless given. */
 	readonly title?: string
@@ -91,7 +96,12 @@ export interface HttpOptions {
 	readonly description?: string
 }
 
-/** Where `layerHttp` serves the OpenAPI document. */
+/**
+ * Where `layerHttp` serves the OpenAPI document.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const openApiPath = "/openapi.json" as const
 
 /** The groups of endpoints: commands and queries. */
@@ -211,6 +221,26 @@ const cache = new WeakMap<Any, Map<string, HttpApi.Top>>()
  * /queries/{name}` and one `GET /queries/{name}/watch` per exposed query (a
  * group with no endpoint is left out).
  * The same `Api` and options give the same value.
+ *
+ * **Example** (The Api's HttpApi and its groups)
+ *
+ * ```ts
+ * import { Api } from "@causalog/api"
+ * import { Library, commands, queries } from "./library.js"
+ *
+ * const LibraryApi = Api.make(Library, { expose: { commands, queries } })
+ *
+ * export const LibraryHttp = Api.toHttpApi(LibraryApi, { title: "Library" })
+ *
+ * // ["commands", "queries"]
+ * export const groups = Object.keys(LibraryHttp.groups)
+ *
+ * // true: the same `Api` and options give the same value
+ * export const same = Api.toHttpApi(LibraryApi, { title: "Library" }) === LibraryHttp
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const toHttpApi = (api: Any, options?: HttpOptions): HttpApi.Top => {
 	const key = JSON.stringify(options ?? {})
@@ -246,6 +276,23 @@ export const toHttpApi = (api: Any, options?: HttpOptions): HttpApi.Top => {
 /**
  * The OpenAPI 3.1 document of the `Api` (what `layerHttp` serves at
  * `/openapi.json`), as a JSON value: a stack can publish it as an Output.
+ *
+ * **Example** (The document, as a value)
+ *
+ * ```ts
+ * import { Api } from "@causalog/api"
+ * import { Library, LoanBook, LoansOfBook } from "./library.js"
+ *
+ * const DeskApi = Api.make(Library, { expose: { commands: [LoanBook], queries: [LoansOfBook] } })
+ *
+ * export const document = Api.openApi(DeskApi, { title: "Library desk", version: "1.0.0" })
+ *
+ * // ["/commands/LoanBook", "/queries/LoansOfBook", "/queries/LoansOfBook/watch"]
+ * export const paths = Object.keys(document.paths)
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const openApi = (api: Any, options?: HttpOptions): OpenApi.OpenAPISpec => OpenApi.fromApi(toHttpApi(api, options))
 
@@ -369,6 +416,26 @@ const groupLayer = (
  * The `Api`'s endpoints and `/openapi.json` on a host's `HttpRouter`, their
  * handlers included: a host mounts it beside its other routes (the RPC group
  * of `Api.layerRpc` and the MCP endpoint of `Api.layerMcp`, say).
+ *
+ * **Example** (The endpoints beside a host's own route)
+ *
+ * ```ts
+ * import { Layer } from "effect"
+ * import { HttpRouter, HttpServerResponse } from "effect/http"
+ * import { Memory } from "causalog/memory"
+ * import { Api } from "@causalog/api"
+ * import { Library, commands, library, queries } from "./library.js"
+ *
+ * const LibraryApi = Api.make(Library, { expose: { commands, queries } })
+ * const health = HttpRouter.add("GET", "/health", HttpServerResponse.text("ok"))
+ *
+ * // `POST /commands/*`, `POST /queries/*`, `GET /openapi.json` and the host's `GET /health`, on one router.
+ * export const Routes = Layer.mergeAll(Api.layerHttp(LibraryApi), health).pipe(Layer.provide(Memory.layer(library)))
+ * export const handler = HttpRouter.toWebHandler(Routes)
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const layerHttp = <A extends Any>(
 	api: A,

@@ -153,6 +153,24 @@ function operand(value: JsonLogicValue, data: unknown): unknown {
  * `JsonLogicOperatorUnsupported` or `JsonLogicRuleMalformed` for an operator
  * or shape outside the supported set. {@link matches} is the same check as
  * an Effect.
+ *
+ * **Example** (Matching a payload on a hot path)
+ *
+ * ```ts
+ * import { JsonLogic } from "json-logic-effect"
+ *
+ * // A loan's payload, as stored
+ * const loan = { day: "2026-12-29" }
+ *
+ * // true: ISO days order as strings
+ * export const thisMonth = JsonLogic.matchesUnsafe({ ">=": [{ var: "day" }, "2026-12-01"] }, loan)
+ *
+ * // false: no coercion, "5" never equals 5
+ * export const coerced = JsonLogic.matchesUnsafe({ "==": [{ var: "copies" }, 5] }, { copies: "5" })
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export function matchesUnsafe(rule: JsonLogicRule, data: unknown): boolean {
 	return matchRule(rule, data)
@@ -164,6 +182,25 @@ export function matchesUnsafe(rule: JsonLogicRule, data: unknown): boolean {
  * `JsonLogicOperatorUnsupported` or `JsonLogicRuleMalformed` for an operator
  * or shape outside the supported set. {@link matchesUnsafe} answers the same
  * without an Effect, throwing instead.
+ *
+ * **Example** (Matching a payload, and a missing field)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { JsonLogic } from "json-logic-effect"
+ *
+ * const rule = { "==": [{ var: "isbn" }, "978-0141439549"] }
+ *
+ * export const program = Effect.gen(function* () {
+ *   const same = yield* JsonLogic.matches(rule, { title: "Middlemarch", isbn: "978-0141439549" })
+ *   // A missing field is null, and a comparison with null never matches
+ *   const missing = yield* JsonLogic.matches(rule, { title: "Middlemarch" })
+ *   return { same, missing } // { same: true, missing: false }
+ * })
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const matches = (rule: JsonLogicRule, data: unknown): Effect.Effect<boolean, JsonLogicFailure> =>
 	refusalsOf(() => matchRule(rule, data))
@@ -240,6 +277,26 @@ function matchRule(rule: JsonLogicRule, data: unknown): boolean {
  * to the field's value (`null` when missing); every other rule to whether it
  * matches ({@link matches}). Fails with `JsonLogicOperatorUnsupported` or
  * `JsonLogicRuleMalformed`.
+ *
+ * **Example** (A field's value, or whether a rule matches)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { JsonLogic } from "json-logic-effect"
+ *
+ * const book = { title: "Middlemarch", isbn: "978-0141439549" }
+ *
+ * export const program = Effect.gen(function* () {
+ *   // A bare `var` rule: the field's value
+ *   const title = yield* JsonLogic.evaluate({ var: "title" }, book)
+ *   // Any other rule: whether it matches
+ *   const added = yield* JsonLogic.evaluate({ "==": [{ var: "isbn" }, "978-0141439549"] }, book)
+ *   return { title, added } // { title: "Middlemarch", added: true }
+ * })
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export function evaluate(rule: JsonLogicRule, data: unknown): EvaluationEffect {
 	if (isOperation(rule) && Object.keys(rule)[0] === "var") {

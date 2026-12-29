@@ -2,12 +2,24 @@
 import type { RetentionOptions, Wake } from "causalog/store"
 import { Duration, Effect } from "effect"
 
-/** A partial expression index on one payload field of one tag ({@link payloadFieldIndexOf}). */
+/**
+ * A partial expression index on one payload field of one tag ({@link payloadFieldIndexOf}).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface PayloadIndex {
 	readonly tag: string
 	readonly field: string
 }
 
+/**
+ * The Postgres store's options: the table and its schema, the payload indexes and the queue (its layout), and how
+ * the live machinery runs.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface PostgresStoreOptions extends RetentionOptions {
 	readonly tableName?: string
 	/**
@@ -89,6 +101,9 @@ export interface PostgresStoreOptions extends RetentionOptions {
  * What `Postgres.layer`, `Postgres.layerQueue`, `Postgres.layerReader` and
  * `Postgres.layerWriter` take: the store's options and how the layer treats
  * the layout.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface PostgresLayerOptions extends PostgresStoreOptions {
 	/**

@@ -1,5 +1,5 @@
 /**
- * @causalog/alchemy: the deploy-time constructs of causalog
+ * `@causalog/alchemy`: the deploy-time constructs of causalog
  * (`docs/architecture/alchemy-integration.md` §3.2), imported as `Causalog`:
  *
  *     import * as Causalog from "@causalog/alchemy"
@@ -36,5 +36,20 @@ export {
 	type GateProps,
 } from "./Gate.js"
 
-/** The providers of every construct here; merge them into the stack's `providers`. */
+/**
+ * The providers of every construct here; merge them into the stack's `providers`.
+ *
+ * **Example** (Giving a stack the providers of the gate and the store schema)
+ *
+ * ```ts
+ * import * as Causalog from "@causalog/alchemy"
+ *
+ * // The gate's and the store schema's providers, for the stack's `providers`, merged with the cloud's own:
+ * // `Alchemy.Stack("Library", { providers: Layer.mergeAll(Cloudflare.providers(), providers), state }, resources)`.
+ * export const providers = Causalog.providers()
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const providers = () => Layer.mergeAll(StoreSchemaProvider(), GateProvider())
