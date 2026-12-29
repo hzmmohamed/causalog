@@ -36,6 +36,9 @@
  * Imported as a namespace: `Model.kit(registry)`, `Model.make(name, …)`.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @public
  */
 import { Data, Option, Pipeable } from "effect"
 
@@ -73,23 +76,40 @@ import type { AnyQuery } from "./QueryRegistry.js"
  * Everything a domain defines, typed by its registry: `Query`, `Filter` and
  * `Id` (the query kit), `Command`, `Requirement` and `Rule`. The root exports
  * none of them as a value: definitions come from the kit, running from the root.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface Kit<Reg extends AnyRegistry> extends Omit<QueryKit<Reg>, "Id"> {
 	/**
 	 * The schema of an id of a tag: `Id(tag)` is a typed id and looks nothing
 	 * up (for query parameters); `Id.existing(tag)` decodes only if the store
 	 * holds an event of that tag (for command inputs).
+	 *
+	 * @since 0.1.0
+	 * @public
 	 */
 	readonly Id: QueryKit<Reg>["Id"] & {
+		/**
+		 * @since 0.1.0
+		 * @public
+		 */
 		readonly existing: <const T extends keyof Reg["events"] & string>(
 			tag: T
 		) => S.Codec<EventId<T>, string, EventStoreReader>
 	}
+	/**
+	 * @since 0.1.0
+	 * @public
+	 */
 	readonly Command: {
 		/**
 		 * A command typed by the registry, as one definition object
 		 * (`Command.ts`): `Command.make(name, { description, offline, input,
 		 * requires, emits, handle })`.
+		 *
+		 * @since 0.1.0
+		 * @public
 		 */
 		readonly make: Command.Make<Reg>
 		/**
@@ -97,15 +117,25 @@ export interface Kit<Reg extends AnyRegistry> extends Omit<QueryKit<Reg>, "Id"> 
 		 * `Command.record("CourierOnboarded", { offline: true })` is named by
 		 * the tag, takes the event's payload fields and backlinks, flat, and
 		 * appends that one event (`Command.ts`).
+		 *
+		 * @since 0.1.0
+		 * @public
 		 */
 		readonly record: Command.RecordCommand<Reg>
 	}
+	/**
+	 * @since 0.1.0
+	 * @public
+	 */
 	readonly Requirement: {
 		/**
 		 * A requirement typed by the registry, as `Requirement.make`: a
 		 * condition on a query's answer,
 		 * `Requirement.make("Name", { over, holds, otherwise })`. `over` is
 		 * required; a call without it throws.
+		 *
+		 * @since 0.1.0
+		 * @public
 		 */
 		readonly make: <
 				const Name extends string,
@@ -124,27 +154,65 @@ export interface Kit<Reg extends AnyRegistry> extends Omit<QueryKit<Reg>, "Id"> 
 				Requirement.MetadataOf<Name, E, Or>,
 				A
 			>
-		/** A requirement's refusal, as the kit's `refuse`. */
+		/**
+		 * A requirement's refusal, as the kit's `refuse`.
+		 *
+		 * @since 0.1.0
+		 * @public
+		 */
 		readonly refuse: typeof Requirement.refuse
-		/** A `detail` result naming which of a requirement's refusals applies: `new Requirement.Refused({ name })`. */
+		/**
+		 * A `detail` result naming which of a requirement's refusals applies: `new Requirement.Refused({ name })`.
+		 *
+		 * @since 0.1.0
+		 * @public
+		 */
 		readonly Refused: typeof Requirement.Refused
-		/** Whether a value is a refusal `refuse` made (a command's domain failure). */
+		/**
+		 * Whether a value is a refusal `refuse` made (a command's domain failure).
+		 *
+		 * @since 0.1.0
+		 * @public
+		 */
 		readonly isRefusal: typeof Requirement.isRefusal
-		/** The schema of a refusal's `others` entry: the other requirements that failed with it. */
+		/**
+		 * The schema of a refusal's `others` entry: the other requirements that failed with it.
+		 *
+		 * @since 0.1.0
+		 * @public
+		 */
 		readonly OtherRefusal: typeof Requirement.OtherRefusal
-		/** Any refusal as it travels, whatever its name: for a surface that does not know which command failed. */
+		/**
+		 * Any refusal as it travels, whatever its name: for a surface that does not know which command failed.
+		 *
+		 * @since 0.1.0
+		 * @public
+		 */
 		readonly AnyRefusal: typeof Requirement.AnyRefusal
 	}
 	/**
 	 * A rule over the registry (`Rule.ts`): `Rule.always(name, { over, forEach,
 	 * holds })`, `Rule.stable` or `Rule.sometimes`. `Model.make` checks it.
+	 *
+	 * @since 0.1.0
+	 * @public
 	 */
 	readonly Rule: Rule.Kit<Reg>
-	/** A requirement's refusal (`Requirement.refuse`): `otherwise: refuse("BookOnLoan", "The book is on loan.")`. */
+	/**
+	 * A requirement's refusal (`Requirement.refuse`): `otherwise: refuse("BookOnLoan", "The book is on loan.")`.
+	 *
+	 * @since 0.1.0
+	 * @public
+	 */
 	readonly refuse: typeof Requirement.refuse
 }
 
-/** The kit of `registry`: every definition made from it is typed by it. */
+/**
+ * The kit of `registry`: every definition made from it is typed by it.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const kit = <Reg extends AnyRegistry>(registry: Reg): Kit<Reg> => {
 	const queries = queryKit(registry)
 	return {
@@ -174,7 +242,12 @@ export const kit = <Reg extends AnyRegistry>(registry: Reg): Kit<Reg> => {
 // Problems and warnings
 // ============================================================================
 
-/** Why `make` refused a model: each problem names what it is about, and says what is wrong in `message`. */
+/**
+ * Why `make` refused a model: each problem names what it is about, and says what is wrong in `message`.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type ModelProblem =
 	| {
 			readonly _tag: "CommandEmitsUnknownTag"
@@ -242,7 +315,12 @@ export type ModelProblem =
 			readonly message: string
 	  }
 
-/** What `make` warns about: the model is usable, but something is likely wrong. */
+/**
+ * What `make` warns about: the model is usable, but something is likely wrong.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type ModelWarning =
 	| {
 			/** An exposed query with neither a bound nor a materialisation policy (`queries.md` §6). */
@@ -314,7 +392,12 @@ const problemText = (problem: ProblemFields): string => {
 	}
 }
 
-/** `make` refused the model: every problem found, in the order checked. */
+/**
+ * `make` refused the model: every problem found, in the order checked.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export class ModelInvalid extends Data.TaggedError("ModelInvalid")<{
 	readonly model: string
 	readonly problems: ReadonlyArray<ModelProblem>
@@ -331,6 +414,9 @@ export class ModelInvalid extends Data.TaggedError("ModelInvalid")<{
 /**
  * A model: a registry, the commands and queries over it, and the rules that
  * must hold. Made by {@link make}, which checks it.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface Model<
 	Name extends string = string,
@@ -402,6 +488,9 @@ type OneActor<Commands extends ReadonlyArray<AnyCommandDefinition>, ActorClass> 
  *   those reads are checked: a command that reads the slot itself
  *   (`yield* Clerk`, `Effect.service(Clerk)`) is not, so commands read the
  *   actor through `app` or `actor`.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const make = <
 	const Name extends string,

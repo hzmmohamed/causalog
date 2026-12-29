@@ -9,6 +9,9 @@ import { Data, Schema } from "effect"
  * chain (contract rule 1). `id` is that parent; `append` also names the event
  * (`tag`) and the backlink key (`backlink`) that point at it. No store accepts
  * such an append and stores a shortened lineage.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class CausalParentMissing extends Schema.TaggedError<CausalParentMissing>()(
 	"CausalParentMissing",
@@ -25,6 +28,9 @@ export class CausalParentMissing extends Schema.TaggedError<CausalParentMissing>
  * is there; this says it is the wrong kind. No store accepts such an append or
  * replicated insert, and a hub refuses such a chain with it (`chainId` and
  * `eventId` then name the chain and the event). Final: fix the backlink.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class BacklinkTagInvalid extends Schema.TaggedError<BacklinkTagInvalid>()(
 	"BacklinkTagInvalid",
@@ -53,6 +59,9 @@ export class BacklinkTagInvalid extends Schema.TaggedError<BacklinkTagInvalid>()
  * (unreachable from typed code) and such a replicated insert. A backlink
  * migration also fails with it, without `rev` and `requiredFrom`, when an
  * event of the causal past it reads lacks a backlink its tag requires.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class BacklinkMissing extends Schema.TaggedError<BacklinkMissing>()(
 	"BacklinkMissing",
@@ -88,6 +97,9 @@ const storageFailureFields = {
  * never established, the server is shutting down or starting, or it has no
  * connection to spare. Nothing is wrong with the request: retry it later.
  * A key-value backing says so by throwing this class.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class StorageUnreachable extends Schema.TaggedError<StorageUnreachable>()(
 	"StorageUnreachable",
@@ -100,6 +112,9 @@ export class StorageUnreachable extends Schema.TaggedError<StorageUnreachable>()
  * `55P03`), or SQLite answered `SQLITE_BUSY` (another connection holds the
  * lock). Running the same request again is expected to succeed: retry it.
  * A key-value backing says so by throwing this class.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class StorageBusy extends Schema.TaggedError<StorageBusy>()("StorageBusy", storageFailureFields) {}
 
@@ -110,6 +125,9 @@ export class StorageBusy extends Schema.TaggedError<StorageBusy>()("StorageBusy"
  * the two retryable tags. Retrying repeats it: it is a bug or a layout
  * problem for an operator. A surface answers it as an internal error and
  * never sends its text.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class StorageRejected extends Schema.TaggedError<StorageRejected>()(
 	"StorageRejected",
@@ -120,6 +138,9 @@ export class StorageRejected extends Schema.TaggedError<StorageRejected>()(
  * Any failure of a store's storage, named by its cause: `StorageUnreachable`
  * and `StorageBusy` are worth retrying, `StorageRejected` is not. Catch them
  * all with `Effect.catchTags`, or one by its tag.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type StorageFailure = StorageUnreachable | StorageBusy | StorageRejected
 
@@ -129,6 +150,9 @@ export type StorageFailure = StorageUnreachable | StorageBusy | StorageRejected
  * key of a key-value store's record, or the event's id. Never a caller's
  * mistake: the storage was written by something other than this store, or
  * damaged. Like `StoredPayloadUndecodable`, an internal error.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class StoredRowUndecodable extends Schema.TaggedError<StoredRowUndecodable>()(
 	"StoredRowUndecodable",
@@ -248,6 +272,9 @@ export class StoreLayoutNotMigrated extends Schema.TaggedError<StoreLayoutNotMig
  * The store holds no event with this id, or none the caller may read: the two
  * are answered alike on purpose, so the answer says nothing about what another
  * caller wrote. Over sync, a hub's `FetchEvent` answers it too.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class EventNotFound extends Schema.TaggedError<EventNotFound>()("EventNotFound", {
 	id: Schema.String,
@@ -353,6 +380,9 @@ export class ContentAddressMismatched extends Schema.TaggedError<ContentAddressM
  * names each: the event's tag, the two paths and the ids they resolved to.
  * An append fails with it, and a hub refuses a submitted chain with it
  * (`eventId` then names the event, `chainId` its chain). Final.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class PathAgreementViolated extends Schema.TaggedError<PathAgreementViolated>()(
 	"PathAgreementViolated",
@@ -385,6 +415,9 @@ export class PathAgreementViolated extends Schema.TaggedError<PathAgreementViola
  * may write a new one. The type level already rejects the tag in
  * `DraftEventChain` and `emits`; this is the runtime backstop for
  * chains built around the types.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class DeprecatedEventEmitted extends Schema.TaggedError<DeprecatedEventEmitted>()(
 	"DeprecatedEventEmitted",
@@ -509,6 +542,9 @@ export type BacklinkMigrationFailure =
  * that judges its callers was sent a chain with no caller. Act on it (sign in
  * again); waiting does not help. Deliberately without detail: an
  * unauthenticated caller is not told which.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class Unauthenticated extends Schema.TaggedError<Unauthenticated>()("Unauthenticated", {}) {}
 
@@ -516,6 +552,9 @@ export class Unauthenticated extends Schema.TaggedError<Unauthenticated>()("Unau
  * The identity provider could not be reached (its key set, its session
  * store): the credential was not judged. Wait and repeat; never answered as
  * {@link Unauthenticated} ("a key-fetch failure is a 5xx, never a 401").
+ *
+ * @since 0.1.0
+ * @public
  */
 export class AuthenticationUnavailable extends Schema.TaggedError<AuthenticationUnavailable>()(
 	"AuthenticationUnavailable",
@@ -526,6 +565,9 @@ export class AuthenticationUnavailable extends Schema.TaggedError<Authentication
  * What a read of decoded events fails with: a storage failure, or, for an
  * event stored before a backlink was added, its migration's failure
  * ({@link BacklinkMigrationFailure}).
+ *
+ * @since 0.1.0
+ * @public
  */
 export type ReadFailure = StorageFailure | BacklinkMigrationFailure
 

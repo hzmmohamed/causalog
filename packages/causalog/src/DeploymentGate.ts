@@ -44,7 +44,12 @@ import type { Incompatibility, RegistryDescription } from "./Registry.js"
 // Findings
 // ============================================================================
 
-/** A locked rule deleted, weakened or downgraded: one of `Deployment.Lock.compare`'s failures. */
+/**
+ * A locked rule deleted, weakened or downgraded: one of `Deployment.Lock.compare`'s failures.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface RuleLockBroken {
 	readonly _tag: "RuleLockBroken"
 	readonly rule: string
@@ -54,7 +59,12 @@ export interface RuleLockBroken {
 	readonly message: string
 }
 
-/** The registry cannot read what the previous deploy's registry wrote. */
+/**
+ * The registry cannot read what the previous deploy's registry wrote.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface RegistryIncompatible {
 	readonly _tag: "RegistryIncompatible"
 	readonly incompatibility: Incompatibility
@@ -62,7 +72,12 @@ export interface RegistryIncompatible {
 	readonly message: string
 }
 
-/** A domain-lint finding the baseline does not accept. */
+/**
+ * A domain-lint finding the baseline does not accept.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface DomainLintUnaccepted {
 	readonly _tag: "DomainLintUnaccepted"
 	readonly finding: DomainFinding
@@ -74,6 +89,9 @@ export interface DomainLintUnaccepted {
  * A device seen within the window, on a published build, writes `tag` at
  * `revision`, and this registry reads `tag` only up to `reads` (`null`: it has
  * no such tag).
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface DevicesStranded {
 	readonly _tag: "DevicesStranded"
@@ -85,12 +103,22 @@ export interface DevicesStranded {
 	readonly message: string
 }
 
-/** What fails the gate: each finding says what it is in `message`, as `Registry.Finding` does. */
+/**
+ * What fails the gate: each finding says what it is in `message`, as `Registry.Finding` does.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type Finding = RuleLockBroken | RegistryIncompatible | DomainLintUnaccepted | DevicesStranded
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
 
-/** One line of prose for a finding: its `message`, from its other fields. */
+/**
+ * One line of prose for a finding: its `message`, from its other fields.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const describeFinding = (finding: DistributiveOmit<Finding, "message">): string => {
 	switch (finding._tag) {
 		case "RuleLockBroken":
@@ -116,7 +144,12 @@ const withMessage = <F extends DistributiveOmit<Finding, "message">>(finding: F)
 // Errors
 // ============================================================================
 
-/** The rule lock file at `path` is absent or is not a lock file: the gate cannot check the rules. */
+/**
+ * The rule lock file at `path` is absent or is not a lock file: the gate cannot check the rules.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export class LockUnreadable extends Data.TaggedError("LockUnreadable")<{
 	readonly path: string
 	readonly reason: string
@@ -126,7 +159,12 @@ export class LockUnreadable extends Data.TaggedError("LockUnreadable")<{
 	}
 }
 
-/** The domain baseline file at `path` is absent or cannot be read: the gate cannot run the domain lint. */
+/**
+ * The domain baseline file at `path` is absent or cannot be read: the gate cannot run the domain lint.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export class BaselineUnreadable extends Data.TaggedError("BaselineUnreadable")<{
 	readonly path: string
 	readonly reason: string
@@ -136,7 +174,12 @@ export class BaselineUnreadable extends Data.TaggedError("BaselineUnreadable")<{
 	}
 }
 
-/** The gate refused a deploy of `model`: every finding, as {@link check} reported it. */
+/**
+ * The gate refused a deploy of `model`: every finding, as {@link check} reported it.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export class DeployRefused extends Data.TaggedError("DeployRefused")<{
 	readonly model: string
 	readonly findings: ReadonlyArray<Finding>
@@ -150,7 +193,12 @@ export class DeployRefused extends Data.TaggedError("DeployRefused")<{
 // The checks
 // ============================================================================
 
-/** A device's registry as the hub recorded it: what `Sync.recentRegistries` of `@causalog/sync/hub` lists. */
+/**
+ * A device's registry as the hub recorded it: what `Sync.recentRegistries` of `@causalog/sync/hub` lists.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface SeenDeviceRegistry {
 	readonly fingerprint: string
 	/** The payload revision it writes of each tag. */
@@ -160,7 +208,12 @@ export interface SeenDeviceRegistry {
 /** How long ago a device counts as recently seen by default. */
 const RECENTLY_SEEN: Duration.Input = "30 days"
 
-/** What {@link check} and {@link gate} take beside the model; each check runs only when its key is given. */
+/**
+ * What {@link check} and {@link gate} take beside the model; each check runs only when its key is given.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface CheckOptions<E = never, R = never> {
 	/** The model's rule lock file (`Deployment.Lock.render` of `Deployment.Lock.of`). */
 	readonly lock?: string
@@ -244,7 +297,12 @@ const skewFindings = <E, R>(model: Model, devices: NonNullable<CheckOptions<E, R
 		return skewOf(describeRegistry(model.events), recorded, devices.published)
 	})
 
-/** Each way the registry described by `next` (wanted) cannot read what `previous` (deployed) wrote (`Registry.incompatibilities`), as a finding. */
+/**
+ * Each way the registry described by `next` (wanted) cannot read what `previous` (deployed) wrote (`Registry.incompatibilities`), as a finding.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const evolutionOf = (previous: RegistryDescription, next: RegistryDescription): ReadonlyArray<RegistryIncompatible> =>
 	incompatibilities(previous, next).map(
 		(incompatibility): RegistryIncompatible => withMessage({ _tag: "RegistryIncompatible", incompatibility })
@@ -256,6 +314,9 @@ export const evolutionOf = (previous: RegistryDescription, next: RegistryDescrip
  * when its option is given. Empty when the deploy may go ahead. Fails with
  * {@link LockUnreadable} or {@link BaselineUnreadable} when a file cannot be
  * read, and with what `devices.recorded` fails with.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const check = <E = never, R = never>(
 	model: Model,
@@ -272,6 +333,9 @@ export const check = <E = never, R = never>(
 /**
  * {@link check}, failing with {@link DeployRefused} when it finds anything: run
  * it before the schema is applied.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const gate = <E = never, R = never>(
 	model: Model,

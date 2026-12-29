@@ -930,6 +930,9 @@ export class DraftEventChain<
  * when the chain was built, or did not encode when the chain was appended.
  * `node` is the node's name in the chain (its tag for an anonymous node),
  * `message` what the schema said. Fix the payload.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class DraftPayloadInvalid extends Schema.TaggedError<DraftPayloadInvalid>()("DraftPayloadInvalid", {
 	node: Schema.String,
@@ -949,6 +952,9 @@ export type ChainRefUnresolvedReason = Schema.Schema.Type<typeof ChainRefUnresol
  * is the name it refers to (the backlink key, for a null backlink), `node` the
  * node that holds it and `backlink` its key. A bug in the code that built the
  * chain: define the node earlier, or `provide` the input before appending.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class ChainRefUnresolved extends Schema.TaggedError<ChainRefUnresolved>()("ChainRefUnresolved", {
 	ref: Schema.String,

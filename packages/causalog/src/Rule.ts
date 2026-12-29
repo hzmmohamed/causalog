@@ -30,11 +30,19 @@
  * Made from the kit, `const { Rule } = Model.kit(registry)`: `Rule.always(name, …)`.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @public
  */
 import type { AnyRegistry } from "./EventRegistry.js"
 import type { Query } from "./Query.js"
 
-/** Which statement a rule makes. */
+/**
+ * Which statement a rule makes.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type Kind = "always" | "stable" | "sometimes"
 
 /**
@@ -42,16 +50,29 @@ export type Kind = "always" | "stable" | "sometimes"
  * prints: `"holds"` must survive offline decisions; `"needsCoordination"`
  * documents that the commands that can
  * break it run online only.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type UnderMerge = "holds" | "needsCoordination"
 
-/** An answer before and after: what a {@link stable} rule relates. */
+/**
+ * An answer before and after: what a {@link stable} rule relates.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface Transition<A> {
 	readonly before: A
 	readonly after: A
 }
 
-/** A rule: a kind, a query and a predicate over its answers. */
+/**
+ * A rule: a kind, a query and a predicate over its answers.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface Rule<
 	K extends Kind = Kind,
 	Name extends string = string,
@@ -74,13 +95,23 @@ export interface Rule<
 	readonly underMerge?: UnderMerge
 }
 
-/** A rule of any kind, name, query or registry. */
+/**
+ * A rule of any kind, name, query or registry.
+ *
+ * @since 0.1.0
+ * @public
+ */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- parameters and answer vary per rule
 export type AnyRule = Rule<Kind, string, any, any, any>
 
 type Tags<Reg extends AnyRegistry> = keyof Reg["events"] & string
 
-/** What every kind's definition shares. */
+/**
+ * What every kind's definition shares.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface Definition<P, A, Reg extends AnyRegistry> {
 	readonly over: Query<string, P, A, Reg>
 	readonly forEach?: Tags<Reg>
@@ -106,7 +137,12 @@ const make = <K extends Kind, Name extends string, P, A, Reg extends AnyRegistry
 		...(definition.underMerge === undefined ? {} : { underMerge: definition.underMerge }),
 	}) as Rule<K, Name, P, A, Reg>
 
-/** The answer satisfies `holds` in every reachable history, for every `forEach` event. */
+/**
+ * The answer satisfies `holds` in every reachable history, for every `forEach` event.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const always = <const Name extends string, P, A, Reg extends AnyRegistry>(
 	name: Name,
 	definition: Definition<P, A, Reg> & {
@@ -119,6 +155,9 @@ export const always = <const Name extends string, P, A, Reg extends AnyRegistry>
  * For every downward-closed subset of a reachable history and every larger
  * one, `holds({ before, after })` of the answers there, for every `forEach`
  * event the smaller one holds.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const stable = <const Name extends string, P, A, Reg extends AnyRegistry>(
 	name: Name,
@@ -128,7 +167,12 @@ export const stable = <const Name extends string, P, A, Reg extends AnyRegistry>
 	}
 ): Rule<"stable", Name, P, A, Reg> => make("stable", name, definition)
 
-/** Some reachable history has a `forEach` event whose answer satisfies `holds`. */
+/**
+ * Some reachable history has a `forEach` event whose answer satisfies `holds`.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const sometimes = <const Name extends string, P, A, Reg extends AnyRegistry>(
 	name: Name,
 	definition: Definition<P, A, Reg> & {
@@ -140,9 +184,17 @@ export const sometimes = <const Name extends string, P, A, Reg extends AnyRegist
  * The kit's `Rule` (`Model.kit(registry).Rule`): {@link always}, {@link stable}
  * and {@link sometimes}, typed by the kit's registry, so `forEach` names one of
  * its tags.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface Kit<Reg extends AnyRegistry> {
-	/** The answer satisfies `holds` in every reachable history, for every `forEach` event. */
+	/**
+	 * The answer satisfies `holds` in every reachable history, for every `forEach` event.
+	 *
+	 * @since 0.1.0
+	 * @public
+	 */
 	readonly always: <const Name extends string, P, A>(
 		name: Name,
 		definition: Definition<P, A, Reg> & {
@@ -150,7 +202,12 @@ export interface Kit<Reg extends AnyRegistry> {
 			readonly underMerge?: UnderMerge
 		}
 	) => Rule<"always", Name, P, A, Reg>
-	/** `holds({ before, after })` of the answers at every downward-closed subset of a history and a larger one. */
+	/**
+	 * `holds({ before, after })` of the answers at every downward-closed subset of a history and a larger one.
+	 *
+	 * @since 0.1.0
+	 * @public
+	 */
 	readonly stable: <const Name extends string, P, A>(
 		name: Name,
 		definition: Definition<P, A, Reg> & {
@@ -158,7 +215,12 @@ export interface Kit<Reg extends AnyRegistry> {
 			readonly underMerge?: UnderMerge
 		}
 	) => Rule<"stable", Name, P, A, Reg>
-	/** Some reachable history has a `forEach` event whose answer satisfies `holds`. */
+	/**
+	 * Some reachable history has a `forEach` event whose answer satisfies `holds`.
+	 *
+	 * @since 0.1.0
+	 * @public
+	 */
 	readonly sometimes: <const Name extends string, P, A>(
 		name: Name,
 		definition: Definition<P, A, Reg> & {
@@ -167,5 +229,10 @@ export interface Kit<Reg extends AnyRegistry> {
 	) => Rule<"sometimes", Name, P, A, Reg>
 }
 
-/** The {@link Kit} of a registry: the three kinds, which read the registry from the query they are over. */
+/**
+ * The {@link Kit} of a registry: the three kinds, which read the registry from the query they are over.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const kit = <Reg extends AnyRegistry>(): Kit<Reg> => ({ always, stable, sometimes })

@@ -64,6 +64,9 @@ export type SourceEvent<Reg extends AnyRegistry, F> = StoredEvent<
 /**
  * A query: from parameters of type `P`, sources (a filter expression) folded
  * to an answer of type `A`.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface Query<
 	Name extends string = string,
@@ -117,6 +120,9 @@ export interface Query<
  * `bound` up to the frontier (`queries.md` §6): the query has no
  * materialisation policy, so a cold read that large is refused rather than
  * waited on.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class QueryBoundExceeded extends S.TaggedError<QueryBoundExceeded>()("QueryBoundExceeded", {
 	/** The query's name. */
@@ -133,6 +139,9 @@ export class QueryBoundExceeded extends S.TaggedError<QueryBoundExceeded>()("Que
  * Under `Queries.shadow()`, a run's engine (the reducers' SQL, a query's accelerator, a warm table or a fold cache)
  * answered otherwise than the reference fold at the same frontier. A defect: the engine is wrong, so the run dies
  * with it, naming the query and both answers.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class ShadowReadDiffered extends S.TaggedError<ShadowReadDiffered>()("ShadowReadDiffered", {
 	/** The query's name. */
@@ -261,6 +270,10 @@ const idSchema = <Tag extends string>(tag: Tag): IdSchema<Tag> => {
 
 /** The query kit of one registry: `Query`, `Filter` and `Id` typed by it. */
 export interface QueryKit<Reg extends AnyRegistry> {
+	/**
+	 * @since 0.1.0
+	 * @public
+	 */
 	readonly registry: Reg
 	/**
 	 * The schema of an id of a tag, `EventId<T>`; it looks nothing up. `Id(tag).parse(text)` turns a string from a
@@ -268,27 +281,51 @@ export interface QueryKit<Reg extends AnyRegistry> {
 	 * it or throws that error. Neither checks the store: `Id.existing(tag)` does.
 	 */
 	readonly Id: <const T extends Tags<Reg>>(tag: T) => IdSchema<T>
+	/**
+	 * @since 0.1.0
+	 * @public
+	 */
 	readonly Filter: {
 		/**
 		 * One leaf per tag, all narrowed the same way (`Filter.tag`), the tags as
 		 * arguments: `Filter.tag("BookLoaned", "BookReturned")`. Narrow it with
 		 * `.tracesTo(id, { via })`, `.tracesToAll(ids, { via })`, `.tracesToAny(ids, { via })`, `.only(id, …)`,
 		 * `.where({ field: value })`, `.wherePredicate(rule)` and `.within(window)`.
+		 *
+		 * @since 0.1.0
+		 * @public
 		 */
 		readonly tag: <const T extends Tags<Reg>>(...tags: ReadonlyArray<T>) => FilterFns.TagFilter<Reg, T>
-		/** Any of the parts (`Filter.or`). */
+		/**
+		 * Any of the parts (`Filter.or`).
+		 *
+		 * @since 0.1.0
+		 * @public
+		 */
 		readonly or: <const Fs extends ReadonlyArray<FilterExpr<Reg, Tags<Reg>>>>(
 			...filters: Fs
 		) => FilterOr<Reg, TagsOfFilter<Fs[number]> & Tags<Reg>> & Pipeable.Pipeable
-		/** Every part at once (`Filter.and`). */
+		/**
+		 * Every part at once (`Filter.and`).
+		 *
+		 * @since 0.1.0
+		 * @public
+		 */
 		readonly and: <const Fs extends ReadonlyArray<FilterExpr<Reg, Tags<Reg>>>>(
 			...filters: Fs
 		) => FilterAnd<Reg, TagsOfFilter<Fs[number]> & Tags<Reg>> & Pipeable.Pipeable
 	}
+	/**
+	 * @since 0.1.0
+	 * @public
+	 */
 	readonly Query: {
 		/**
 		 * A query. The fold takes a kit typed by the events `sources` selects:
 		 * `fold: (f) => f.reduce(init, (s, e) => …)`.
+		 *
+		 * @since 0.1.0
+		 * @public
 		 */
 		readonly make: <
 			const Name extends string,
@@ -329,6 +366,9 @@ export interface QueryKit<Reg extends AnyRegistry> {
 		/**
 		 * The query as Cypher/GQL text (`reducers.md` §7): its sources as a `MATCH` pattern with
 		 * parameters as `$name`, its fold as the `RETURN`. The Api appends it to the query's description.
+		 *
+		 * @since 0.1.0
+		 * @public
 		 */
 		// eslint-disable-next-line @typescript-eslint/no-explicit-any -- any query of this registry
 		readonly toCypher: (query: Query<string, any, unknown, Reg>) => string

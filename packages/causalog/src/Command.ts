@@ -37,6 +37,9 @@
  * the tag in camel case (`courierOnboarded`).
  *
  * @module
+ *
+ * @since 0.1.0
+ * @public
  */
 import { Effect, Schema as S } from "effect"
 
@@ -70,31 +73,66 @@ import type * as Requirement from "./Requirement.js"
 
 type Tags<Reg extends AnyRegistry> = keyof Reg["events"] & string
 
-/** The input's fields: schemas the library makes the struct of (an id field may look the store up). */
+/**
+ * The input's fields: schemas the library makes the struct of (an id field may look the store up).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type InputFields = S.Struct.Fields
 
-/** The command's input, decoded: what `requires`, `reads` and `handle` are given. */
+/**
+ * The command's input, decoded: what `requires`, `reads` and `handle` are given.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type InputType<In extends InputFields> = S.Struct<In>["Type"]
 
-/** The value `reply` declares (`undefined` without one). */
+/**
+ * The value `reply` declares (`undefined` without one).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type ReplyType<RS> = RS extends S.Top ? S.Schema.Type<RS> : undefined
 
-/** The reads a command declares besides its requirements, by key. */
+/**
+ * The reads a command declares besides its requirements, by key.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type Reads<Reg extends AnyRegistry> = Readonly<Record<string, FilterExpr<Reg>>>
 
-/** The errors the requirements a `requires` list holds may refuse with. */
+/**
+ * The errors the requirements a `requires` list holds may refuse with.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type ErrorsOfRequires<Rs extends ReadonlyArray<Requirement.AnyBound>> = Rs[number] extends infer B
 	? B extends Requirement.Bound<any, any, any, infer M, any>
 		? ErrorTypeNamesOf<M>
 		: never
 	: never
 
-/** What `handle` may return, before an Effect: a chain, or `{ chain, reply }`. */
+/**
+ * What `handle` may return, before an Effect: a chain, or `{ chain, reply }`.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type Output<Reg extends AnyRegistry> =
 	| SatisfiedChain<Reg>
 	| { readonly chain: SatisfiedChain<Reg>; readonly reply: unknown }
 
-/** The chain in what `handle` returned. */
+/**
+ * The chain in what `handle` returned.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type ChainOf<O> = O extends { readonly chain: infer C; readonly reply: unknown } ? C : O
 
 /**
@@ -106,6 +144,9 @@ export type ChainOf<O> = O extends { readonly chain: infer C; readonly reply: un
  * `handle` returns): then `unknown`, so the error is that field's, not
  * `handle`'s. (Tested that way, not as `Output<Reg>` against `O`, which costs
  * the type checker an assignability check over the registry per command.)
+ *
+ * @since 0.1.0
+ * @public
  */
 export type Handled<O, Emits extends string, Reply> = boolean extends (O extends { readonly chain: unknown; readonly reply: unknown } ? true : false)
 	? unknown
@@ -117,19 +158,32 @@ export type Handled<O, Emits extends string, Reply> = boolean extends (O extends
 		? { readonly chain: EmitsWithin<C, Emits>; readonly reply: Reply }
 		: { readonly "handle returns { chain, reply }: the command declares a reply": Reply }
 
-/** The answer a bound requirement is checked against: its query's (`undefined` for a builder requirement). */
+/**
+ * The answer a bound requirement is checked against: its query's (`undefined` for a builder requirement).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type CheckedAnswer<B> = B extends Requirement.Bound<any, any, any, any, infer A> ? A : never
 
 /**
  * The answers the requirements `Rs` were checked against, keyed by each
  * requirement's name (the first argument of `Requirement.make`), each typed
  * by its query's answer.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type AnswersOf<Rs extends ReadonlyArray<Requirement.AnyBound>> = {
 	readonly [B in Rs[number] as B["requirement"]["name"]]: CheckedAnswer<B>
 }
 
-/** The names `Rs` lists more than once (`never` when each is listed once). */
+/**
+ * The names `Rs` lists more than once (`never` when each is listed once).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type RepeatedNames<Rs, Seen = never> = Rs extends readonly [infer H extends Requirement.AnyBound, ...infer T]
 	? {} extends Record<H["requirement"]["name"], unknown>
 		? RepeatedNames<T, Seen> // a name that is not one literal (`string`, a template) is checked at run time only
@@ -142,12 +196,20 @@ export type RepeatedNames<Rs, Seen = never> = Rs extends readonly [infer H exten
  * `unknown` when `requires` lists each requirement once; otherwise an object
  * type the list lacks, naming the repeated requirement, so the list does not
  * compile (`answers` would be ambiguous). Checked at run time as well.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type NamedOnce<Rs> = [RepeatedNames<Rs>] extends [never]
 	? unknown
 	: { readonly "requires lists a requirement more than once": RepeatedNames<Rs> }
 
-/** What `handle` is given besides the input and the chain. */
+/**
+ * What `handle` is given besides the input and the chain.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface HandleContext<
 	Reg extends AnyRegistry,
 	Q extends Reads<Reg>,
@@ -171,6 +233,9 @@ export interface HandleContext<
  * append, `O` what `handle` returns (its chain, and its reply), `Rs` the requirements `requires`
  * lists, `Q` the reads, `RS` the reply schema and `R` the services `handle`
  * reads.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface Definition<
 	Reg extends AnyRegistry,
@@ -267,6 +332,9 @@ export interface Definition<
 /**
  * `make` as a kit gives it, typed by the kit's registry. It builds today's
  * {@link CommandDefinition}, which the model, the Api, `Verify` and `Story` take.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type Make<Reg extends AnyRegistry> = <
 	const Name extends string,
@@ -306,6 +374,9 @@ const namesOf = (list: ReadonlyArray<Requirement.AnyBound>): ReadonlyArray<strin
 /**
  * The command `name`, typed by `registry`'s events (a kit's `Command.make`
  * passes its registry).
+ *
+ * @since 0.1.0
+ * @public
  */
 export const make = <Reg extends AnyRegistry>(
 	registry: Reg,
@@ -437,6 +508,9 @@ type IdField<T extends string> = S.Codec<DistributedEventId<T>, string, EventSto
  * optional field. An actor backlink is not an input: the pipeline fills it
  * from the running actor. (`Registry.define` refuses a tag whose payload field
  * and backlink share a name, so the record is unambiguous.)
+ *
+ * @since 0.1.0
+ * @public
  */
 export type RecordFields<Reg extends AnyRegistry, Tag extends Tags<Reg>> = PayloadFieldsOf<Reg, Tag> & {
 	readonly [K in Exclude<WriteRequiredBacklinkKeys<BacklinksOf<Reg, Tag>>, ActorKeysOf<EventOf<Reg, Tag>>> &
@@ -448,7 +522,12 @@ export type RecordFields<Reg extends AnyRegistry, Tag extends Tags<Reg>> = Paylo
 	>
 }
 
-/** `Command.record`'s options. */
+/**
+ * `Command.record`'s options.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface RecordOptions<
 	Reg extends AnyRegistry,
 	Tag extends Tags<Reg>,
@@ -474,6 +553,9 @@ export interface RecordOptions<
 /**
  * `record` as a kit gives it, typed by the kit's registry: the command
  * derived from a fact, named by its tag, appending that one event.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type RecordCommand<Reg extends AnyRegistry> = <
 	const Tag extends EmittableTag<Reg> & Tags<Reg>,
@@ -499,6 +581,9 @@ const camel = (tag: string): string => tag.charAt(0).toLowerCase() + tag.slice(1
  * A record's default description: "Records " and the event's description,
  * or "Records a <tag in words>." when the event has none (`Registry.define`
  * defaults an event's description to its tag).
+ *
+ * @since 0.1.0
+ * @public
  */
 export const recordDescription = (tag: string, eventDescription: string | undefined): string => {
 	if (eventDescription === undefined || eventDescription === "" || eventDescription === tag) {
@@ -515,6 +600,9 @@ export const recordDescription = (tag: string, eventDescription: string | undefi
  * its registry): named by the tag, its input the event's payload fields and
  * backlinks (but its actor backlinks, which the pipeline fills), appending that
  * one event under the tag in camel case.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const record = <Reg extends AnyRegistry>(
 	registry: Reg,

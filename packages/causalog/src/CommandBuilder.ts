@@ -61,6 +61,9 @@ import type { Position } from "./Position.js"
  *   attempt its retries allow; run it again (HTTP 409, retryable)
  * - InputInvalid: an input that does not decode with the command's schema
  *   (HTTP 400), an `Id.existing` id that names no event of its tag among them
+ *
+ * @since 0.1.0
+ * @public
  */
 export type CommandDomainError<Errors extends string = string> =
 	| Requirement.RefusalOf<Errors>
@@ -70,6 +73,9 @@ export type CommandDomainError<Errors extends string = string> =
 /**
  * Infrastructure errors — external system failures.
  * These remain in the Effect error channel so OTEL spans get status ERROR.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type CommandInfrastructureError = ReadFailure | ChainResolutionFailure
 
@@ -96,6 +102,9 @@ export type CommandInfrastructureError = ReadFailure | ChainResolutionFailure
  *   running actor's principal (the handler set it; the type level does not let
  *   it), or a required one could not be filled (the actor has no principal of
  *   its kind)
+ *
+ * @since 0.1.0
+ * @public
  */
 export type CommandHandlerDefect =
 	| CausalParentMissing
@@ -116,6 +125,9 @@ export type CommandHandlerDefect =
  * `reads` the reads it had pinned (a requirement's query by its name, a
  * `reads` key by its key). Its row:
  * https://hzmmohamed.github.io/causalog/reference/errors#appendconflicted
+ *
+ * @since 0.1.0
+ * @public
  */
 export class AppendConflicted extends S.TaggedError<AppendConflicted>()("AppendConflicted", {
 	command: S.String,
@@ -131,6 +143,9 @@ export class AppendConflicted extends S.TaggedError<AppendConflicted>()("AppendC
  * A handler built a chain holding a tag its command does not declare in
  * `emits`: a defect in the handler, raised as `Effect.die` before
  * anything is appended.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class UndeclaredEventEmitted extends S.TaggedError<UndeclaredEventEmitted>()(
 	"UndeclaredEventEmitted",
@@ -150,6 +165,9 @@ export class UndeclaredEventEmitted extends S.TaggedError<UndeclaredEventEmitted
  * defect in the handler or in who runs the command, raised as `Effect.die`
  * before anything is appended. The pipeline fills actor backlinks; a handler
  * never sets them.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class ActorBacklinkMismatched extends S.TaggedError<ActorBacklinkMismatched>()(
 	"ActorBacklinkMismatched",
@@ -180,6 +198,9 @@ export class ActorBacklinkMismatched extends S.TaggedError<ActorBacklinkMismatch
  * §4): `position` is the store's position after the append, issued by the
  * store and opaque to callers. `reply` is the value the handler
  * produced for a command that declares `reply`; `undefined` otherwise.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface CommandSuccess<
 	EReg extends AnyRegistry,
@@ -196,6 +217,10 @@ export interface CommandSuccess<
 	readonly reply: Reply
 }
 
+/**
+ * @since 0.1.0
+ * @public
+ */
 export interface CommandDefinition<
 	EReg extends AnyRegistry,
 	Input extends S.Top = S.Top,

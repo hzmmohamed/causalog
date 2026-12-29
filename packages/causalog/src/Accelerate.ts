@@ -19,16 +19,29 @@
  * `ShadowReadDiffered` when they differ.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @public
  */
 import type { Effect } from "effect"
 import type { SqlClient } from "effect/sql"
 
 import type { Position } from "./Position.js"
 
-/** The SQL dialect of a store's events table. */
+/**
+ * The SQL dialect of a store's events table.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type Dialect = "postgres" | "sqlite"
 
-/** What an accelerator is given for one run. */
+/**
+ * What an accelerator is given for one run.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface Context<P = unknown> {
 	/** The store's dialect: write the statement for it. */
 	readonly dialect: Dialect
@@ -40,7 +53,12 @@ export interface Context<P = unknown> {
 	readonly upTo: Position
 }
 
-/** An accelerator: the query's answer computed in the store's SQL. */
+/**
+ * An accelerator: the query's answer computed in the store's SQL.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface Accelerator<A = unknown> {
 	readonly _tag: "Accelerator"
 	readonly kind: "sql"
@@ -51,6 +69,9 @@ export interface Accelerator<A = unknown> {
 /**
  * An accelerator in SQL: `ctx` names the store's dialect and events table, the run's parameters and its frontier
  * (`upTo`); the effect reads the store's `SqlClient` and returns the fold's answer.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const sql = <A, E = never>(
 	answer: (ctx: Context) => Effect.Effect<A, E, SqlClient.SqlClient>

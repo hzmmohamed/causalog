@@ -34,10 +34,20 @@ import type {
 	WithDeprecation,
 } from "./EventRegistry.js"
 
-/** What makes two recordings of a tag one fact: its identity mode (`docs/spec/event-id.md` §5). */
+/**
+ * What makes two recordings of a tag one fact: its identity mode (`docs/spec/event-id.md` §5).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type OneFactPer = "content" | "content-per-run" | "occurrence" | ReadonlyArray<string>
 
-/** A backlink as `define` takes it: one tag, a union's tags, or `optional(…)` of either. */
+/**
+ * A backlink as `define` takes it: one tag, a union's tags, or `optional(…)` of either.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type BacklinkDefinition = string | ReadonlyArray<string> | OptionalBacklink<string>
 
 /**
@@ -51,6 +61,9 @@ export type BacklinkDefinition = string | ReadonlyArray<string> | OptionalBackli
  *   description: "a book's loan to a member",
  * }
  * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface EventDefinition {
 	/**
@@ -98,7 +111,12 @@ export interface EventDefinition {
 	readonly description?: string
 }
 
-/** An event's actor backlinks as `define` takes them: keys (each filled from the `account`), or keys by principal kind. */
+/**
+ * An event's actor backlinks as `define` takes them: keys (each filled from the `account`), or keys by principal kind.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type ActorDefinition = ReadonlyArray<string> | { readonly [key: string]: PrincipalKind }
 
 /** The actor backlink keys an event definition declares. */
@@ -108,7 +126,12 @@ export type ActorKeysOf<Def> = Def extends { readonly actor: infer A }
 		: keyof A & string
 	: never
 
-/** The literal `define` takes: domains, each a record of events by tag. */
+/**
+ * The literal `define` takes: domains, each a record of events by tag.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type DomainsDefinition = { readonly [domain: string]: { readonly [tag: string]: EventDefinition } }
 
 /** Every tag of every domain. */
@@ -180,7 +203,12 @@ type WriteRelationOf<Def> = Def extends {
 	? { readonly relation: R; readonly at: K }
 	: never
 
-/** The domains flattened to the registry type: one mapped type, not an intersection per `.add`. */
+/**
+ * The domains flattened to the registry type: one mapped type, not an intersection per `.add`.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type EventsOf<D extends DomainsDefinition> = {
 	[Tag in keyof AllEvents<D> & string]: AllEvents<D>[Tag] extends infer Def extends EventDefinition
 		? {
@@ -234,6 +262,9 @@ export interface RevisePayloadDefinition<
  * methods. Each returns a new registry; the one it is called on is unchanged.
  * They take `define`'s shapes: a payload as plain fields, a backlink as
  * `{ key: target }`, `Registry.optional(…)` making it optional.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface DefinedRegistry<Events extends RegistryEvents> {
 	readonly events: Events
@@ -317,11 +348,19 @@ export interface DefinedRegistry<Events extends RegistryEvents> {
 /**
  * An optional backlink: `backlinks: { mentor: optional("CourierOnboarded") }`.
  * A list of tags makes it an optional union.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const optional: <const T extends string>(target: T | ReadonlyArray<T>) => OptionalBacklink<T> =
 	optionalBacklink
 
-/** One problem `Registry.define` found: the tag it is about, and what is wrong, in words. */
+/**
+ * One problem `Registry.define` found: the tag it is about, and what is wrong, in words.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface RegistryProblem {
 	readonly tag: string
 	readonly message: string
@@ -331,6 +370,9 @@ export interface RegistryProblem {
  * `Registry.define` refused the definition: every problem it found, in the
  * order checked, each naming its tag. The checks the type makes are repeated
  * when it runs, so a definition cast past the type is refused here.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class RegistryInvalid extends Data.TaggedError("RegistryInvalid")<{
 	readonly problems: ReadonlyArray<RegistryProblem>
@@ -490,6 +532,9 @@ const copyBacklink = (link: BacklinkDefinition): BacklinkDefinition =>
  * evolution (`revisePayload`, `addBacklink`, `deprecate`) and path agreements
  * (`agree`) are methods on it ({@link DefinedRegistry}), each returning a new
  * registry.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const define = <const D extends DomainsDefinition>(domains: D & Checked<D>): DefinedRegistry<EventsOf<D>> => {
 	const all = new Map<string, EventDefinition & { readonly domain: string }>()

@@ -169,7 +169,12 @@ export type MaterializedContext<
 
 // --- A model's commands ---
 
-/** A built command of any registry, input, reply, services, name, tags or errors. */
+/**
+ * A built command of any registry, input, reply, services, name, tags or errors.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type AnyCommandDefinition = CommandDefinition<any, any, any, any, any, string, string, string>
 
 /** Commands by name, as a model holds them (`Model.make` builds them from its list). */

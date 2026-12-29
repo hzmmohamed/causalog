@@ -20,6 +20,9 @@
  * (`docs/architecture/threat-model.md` §5), and {@link secretFields} payload
  * fields that look like secrets but are not digests
  * (`docs/architecture/authentication.md` §3.2).
+ *
+ * @since 0.1.0
+ * @public
  */
 import { cyclesOf, type DomainLink, type DomainMap } from "./DomainMap.js"
 import { authoringOf } from "./EventRegistry.js"
@@ -27,7 +30,12 @@ import { holdsDigest, membersOf } from "./access/Secret.js"
 import type { AnyRegistry } from "./EventRegistry.js"
 import type { FoldSpec, ReducerSpec } from "./Reducer.js"
 
-/** The baseline line of a link. */
+/**
+ * The baseline line of a link.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const baselineLine = (link: DomainLink): string =>
 	`${link.fromDomain} -> ${link.toDomain}: ${link.tag}.${link.key} -> ${link.target}`
 
@@ -36,11 +44,21 @@ const HEADER = [
 	"# Regenerate with DomainLint.baselineOf(map); a new line here is a new coupling.",
 ]
 
-/** The baseline file for a map: a header and every cross-domain link, sorted. */
+/**
+ * The baseline file for a map: a header and every cross-domain link, sorted.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const baselineOf = (map: DomainMap): string =>
 	[...HEADER, ...[...new Set(map.links.map(baselineLine))].sort()].join("\n") + "\n"
 
-/** The entries of a baseline file (its non-blank, non-comment lines, trimmed). */
+/**
+ * The entries of a baseline file (its non-blank, non-comment lines, trimmed).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const parseBaseline = (baseline: string): ReadonlyArray<string> =>
 	baseline
 		.split("\n")
@@ -60,13 +78,21 @@ export const parseBaseline = (baseline: string): ReadonlyArray<string> =>
  *   point at `tag`.
  *
  * Rules hold whatever the baseline says.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type DomainRule =
 	| { readonly deny: readonly [from: string, to: string] }
 	| { readonly surface: Readonly<Record<string, ReadonlyArray<string>>> }
 	| { readonly everyEventLinks: { readonly domains: ReadonlyArray<string>; readonly tag: string } }
 
-/** A cross-domain link the baseline does not list. */
+/**
+ * A cross-domain link the baseline does not list.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface NewLink {
 	readonly _tag: "NewLink"
 	readonly link: DomainLink
@@ -75,14 +101,24 @@ export interface NewLink {
 	readonly message: string
 }
 
-/** A baseline line no link of the map matches any more: delete it. */
+/**
+ * A baseline line no link of the map matches any more: delete it.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface StaleBaselineEntry {
 	readonly _tag: "StaleBaselineEntry"
 	readonly line: string
 	readonly message: string
 }
 
-/** Domains in a cycle that the baselined links alone do not form. */
+/**
+ * Domains in a cycle that the baselined links alone do not form.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface NewCycle {
 	readonly _tag: "NewCycle"
 	readonly domains: ReadonlyArray<string>
@@ -91,7 +127,12 @@ export interface NewCycle {
 	readonly message: string
 }
 
-/** A link a `deny` or `surface` rule forbids. */
+/**
+ * A link a `deny` or `surface` rule forbids.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface RuleBroken {
 	readonly _tag: "RuleBroken"
 	readonly rule: DomainRule
@@ -100,7 +141,12 @@ export interface RuleBroken {
 	readonly message: string
 }
 
-/** A tag an `everyEventLinks` rule covers that has no backlink to the rule's tag. */
+/**
+ * A tag an `everyEventLinks` rule covers that has no backlink to the rule's tag.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface MissingLink {
 	readonly _tag: "MissingLink"
 	readonly rule: DomainRule
@@ -109,6 +155,10 @@ export interface MissingLink {
 	readonly message: string
 }
 
+/**
+ * @since 0.1.0
+ * @public
+ */
 export type DomainFinding = NewLink | StaleBaselineEntry | NewCycle | RuleBroken | MissingLink
 
 const describe = (link: DomainLink) =>
@@ -122,6 +172,9 @@ const matches = (pattern: string, domain: string) => pattern === "*" || pattern 
  * The findings of a map against a baseline (its text, or its lines) and
  * optional rules, in a stable order: new links, stale entries, new cycles,
  * then rule findings. Empty when the map is as reviewed.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const checkDomainMap = (
 	map: DomainMap,
@@ -215,7 +268,12 @@ export const checkDomainMap = (
 	return findings
 }
 
-/** The findings as one message, one paragraph each. */
+/**
+ * The findings as one message, one paragraph each.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const formatFindings = (findings: ReadonlyArray<DomainFinding>): string =>
 	findings.map((f) => f.message).join("\n\n")
 
@@ -230,6 +288,9 @@ export const formatFindings = (findings: ReadonlyArray<DomainFinding>): string =
  * clock runs fast wins every `latest` it touches, and one that runs slow every
  * `first` (`docs/architecture/threat-model.md` §5, "Skew and
  * last-writer-wins").
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface ClockAuthority {
 	readonly _tag: "ClockAuthority"
@@ -242,7 +303,12 @@ export interface ClockAuthority {
 	readonly message: string
 }
 
-/** A fold as {@link clockAuthority} takes it: its spec, or anything carrying one (a reducer). */
+/**
+ * A fold as {@link clockAuthority} takes it: its spec, or anything carrying one (a reducer).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type FoldLike = FoldSpec | { readonly spec: FoldSpec }
 
 /**
@@ -254,6 +320,9 @@ export type FoldLike = FoldSpec | { readonly spec: FoldSpec }
  * time orders.
  *
  *     DomainLint.clockAuthority(registry, { courierOf: q.fold })
+ *
+ * @since 0.1.0
+ * @public
  */
 export const clockAuthority = (
 	registry: AnyRegistry,
@@ -317,6 +386,9 @@ const SECRET_NAMES: ReadonlySet<string> = new Set(["token", "password", "secret"
  * can be redeemed by any of them, for ever (`docs/architecture/authentication.md`
  * §3.2). `Registry.define` refuses a field typed `Redacted`; this finds the
  * one typed as a plain value.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface SecretField {
 	readonly _tag: "SecretField"
@@ -335,6 +407,9 @@ export interface SecretField {
  * not a secret).
  *
  *     DomainLint.secretFields(registry, { allow: ["CountryAdded.code"] })
+ *
+ * @since 0.1.0
+ * @public
  */
 export const secretFields = (
 	registry: AnyRegistry,

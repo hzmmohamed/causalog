@@ -519,6 +519,9 @@ const typedBy = <Id, S extends { readonly registry: AnyRegistry }, Typed>(
  * `yield* EventStore.for(registry)` gives it typed by `registry`, so
  * `store.getById(id, "BookAdded")` and `store.append(chain)` infer from the
  * store (DR-03).
+ *
+ * @since 0.1.0
+ * @public
  */
 export class EventStore extends Context.Service<EventStore, EventStoreShape>()("causalog/EventStore") {
 	/** The store, typed by the registry it was opened with ({@link EventStoreShape}). */

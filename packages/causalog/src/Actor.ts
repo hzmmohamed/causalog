@@ -48,6 +48,9 @@
  * ```
  *
  * @module
+ *
+ * @since 0.1.0
+ * @public
  */
 import { Context, DateTime, Deferred, Duration, Effect, Layer, Option, Schema as S } from "effect"
 
@@ -80,6 +83,9 @@ const key = "causalog/Actor"
 /**
  * The actor's slot in an Effect's environment: what `Commands.run` requires,
  * and what {@link provide} and {@link layer} remove.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type Actor = {
 	readonly "causalog/Actor": "causalog/Actor"
@@ -91,22 +97,42 @@ interface Common<App> extends Subject<App> {
 	readonly [TypeId]: typeof TypeId
 }
 
-/** An actor that authenticated through a transport; `app` is the application's type. */
+/**
+ * An actor that authenticated through a transport; `app` is the application's type.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface Person<App> extends Common<App> {
 	readonly kind: "PERSON"
 }
 
-/** A person acting under an emergency grant: recorded as such, distinguished by policies. */
+/**
+ * A person acting under an emergency grant: recorded as such, distinguished by policies.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface BreakGlass<App> extends Common<App> {
 	readonly kind: "BREAK_GLASS"
 }
 
-/** Nobody proved anything: no principal, strength `NONE`, no `app`. */
+/**
+ * Nobody proved anything: no principal, strength `NONE`, no `app`.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface Anonymous extends Common<undefined> {
 	readonly kind: "ANONYMOUS"
 }
 
-/** In-process code acting as itself: a job, a projector, a migration. Built only by {@link system}. */
+/**
+ * In-process code acting as itself: a job, a projector, a migration. Built only by {@link system}.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface System extends Common<undefined> {
 	readonly kind: "SYSTEM"
 	/** The name the policy accepts it by (authorization §5.5, "declared system actor"). */
@@ -116,18 +142,29 @@ export interface System extends Common<undefined> {
 /**
  * The library's actor value. Narrow on `kind` to read `app`: only a person
  * (or a break-glass person) carries the application's type.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type Value<App = unknown> = Person<App> | BreakGlass<App> | Anonymous | System
 
 const TypeId: unique symbol = Symbol.for("causalog/Actor/Value") as never
 const systemActors = new WeakSet<object>()
 
-/** Whether `u` is an actor value built by this module. */
+/**
+ * Whether `u` is an actor value built by this module.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const isActor = (u: unknown): u is Value => typeof u === "object" && u !== null && TypeId in u
 
 /**
  * Whether `actor` is a system actor built by {@link system} in this process.
  * An object shaped like one, or a decoded value, is not.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const isSystem = (actor: Value): actor is System => systemActors.has(actor)
 
@@ -140,12 +177,20 @@ const Any: Context.Service<Actor, Value<unknown>> = Context.Service<Actor, Value
  * What an instance of an actor class is, as a type: a view of the slot
  * ({@link Actor}), named by the class's name and its application's type, so
  * two actor classes are two requirements while providing either removes both.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface Instance<Name extends string, App> extends Actor {
 	readonly "causalog/Actor/Class": { readonly name: Name; readonly app: App }
 }
 
-/** Any actor class, whatever its name and application's type. */
+/**
+ * Any actor class, whatever its name and application's type.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type AnyClass = {
 	readonly key: typeof key
 	readonly actorName: string
@@ -172,6 +217,9 @@ export type AnyClass = {
  * the slot itself ({@link Actor}), whatever the class. Only `app` and `actor`
  * require the class, so only a read through them is what `Model.make`'s
  * `actor` check sees: read the actor with `Courier.actor`, not `yield* Courier`.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface Class<Self, Name extends string, App extends S.Top>
 	extends Context.Service<Actor, Value<App["Type"]>> {
@@ -200,6 +248,9 @@ const appOf = <App>(actor: Value<App>): Option.Option<App> =>
  *
  * const name = Effect.map(Courier.app, Option.match({ onNone: () => "unknown", onSome: (app) => app.name }))
  * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export const Service =
 	<Self>() =>
@@ -219,16 +270,31 @@ export const Service =
 		return ActorClass as never
 	}
 
-/** Provides `actor` to `self`: in process, in a test, or in a host's middleware. */
+/**
+ * Provides `actor` to `self`: in process, in a test, or in a host's middleware.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const provide =
 	(actor: Value<any>) =>
 	<A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, E, Exclude<R, Actor>> =>
 		Effect.provideService(self, Any, actor)
 
-/** `actor` as a layer: for a host or a test that builds its environment from layers. */
+/**
+ * `actor` as a layer: for a host or a test that builds its environment from layers.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const layer = (actor: Value<any>): Layer.Layer<Actor> => Layer.succeed(Any, actor)
 
-/** Runs `self` as the system actor `name` (see {@link system}). */
+/**
+ * Runs `self` as the system actor `name` (see {@link system}).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const asSystem =
 	(name: string) =>
 	<A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, E, Exclude<R, Actor>> =>
@@ -249,7 +315,12 @@ const once = <A>(effect: Effect.Effect<A>): Effect.Effect<A> => {
 	})
 }
 
-/** What {@link make} takes. */
+/**
+ * What {@link make} takes.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface MakeOptions<App> {
 	/** `PERSON` (the default) or `BREAK_GLASS`. */
 	readonly kind?: "PERSON" | "BREAK_GLASS"
@@ -276,6 +347,9 @@ export interface MakeOptions<App> {
 /**
  * Builds a person actor, or a break-glass one when `kind` is `BREAK_GLASS`;
  * the host's request context calls it once per request.
+ *
+ * @since 0.1.0
+ * @public
  */
 export function make<App>(options: MakeOptions<App> & { readonly kind: "BREAK_GLASS" }): BreakGlass<App>
 export function make<App>(options: MakeOptions<App> & { readonly kind?: "PERSON" | undefined }): Person<App>
@@ -293,7 +367,12 @@ export function make<App>(options: MakeOptions<App>): Person<App> | BreakGlass<A
 	}
 }
 
-/** The anonymous actor: no principal, strength `NONE`. Provided explicitly, never by default. */
+/**
+ * The anonymous actor: no principal, strength `NONE`. Provided explicitly, never by default.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const anonymous: Anonymous = {
 	[TypeId]: TypeId,
 	kind: "ANONYMOUS",
@@ -310,6 +389,9 @@ export const anonymous: Anonymous = {
  * imports this module can call it; no transport and no decoder produces one
  * ({@link isSystem} is false for anything else). It has no credential, so its
  * strength is `NONE`; policies accept it by kind and name.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const system = (name: string): System => {
 	const actor: System = {
@@ -327,7 +409,12 @@ export const system = (name: string): System => {
 	return actor
 }
 
-/** What {@link test} takes: {@link MakeOptions}, every field optional. */
+/**
+ * What {@link test} takes: {@link MakeOptions}, every field optional.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface TestOptions<App> extends Partial<Omit<MakeOptions<App>, "app">> {
 	/** The application's own value; `undefined` unless given. */
 	readonly app?: App
@@ -338,6 +425,9 @@ export interface TestOptions<App> extends Partial<Omit<MakeOptions<App>, "app">>
  * sign-in (`SINGLE`) whose `authentication.at` is `Option.some` of the epoch
  * (1970-01-01T00:00:00Z), with any field of `options` overriding those. With
  * `kind: "BREAK_GLASS"`, a break-glass person.
+ *
+ * @since 0.1.0
+ * @public
  */
 export function test<App = undefined>(options: TestOptions<App> & { readonly kind: "BREAK_GLASS" }): BreakGlass<App>
 export function test<App = undefined>(options?: TestOptions<App> & { readonly kind?: "PERSON" | undefined }): Person<App>
@@ -400,6 +490,9 @@ const decode =
  *   `app`, a schema or an actor class (its `appSchema`) (a person or break-glass actor, or the anonymous one; no system
  *   member, so decoding a system actor fails);
  * - `decode(app)`: decodes such an actor; its `identity` is `None`.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const Host = { key, Any, schema, decode } as const
 
@@ -407,7 +500,12 @@ export const Host = { key, Any, schema, decode } as const
 
 const order: Record<Strength, number> = { NONE: 0, BEARER: 1, SINGLE: 2, MULTI: 3, HARDWARE: 4 }
 
-/** Whether `actor` authenticated with `strength` or stronger. */
+/**
+ * Whether `actor` authenticated with `strength` or stronger.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const atLeast = (actor: Subject<unknown>, strength: Strength): boolean =>
 	order[actor.authentication.strength] >= order[strength]
 
@@ -416,6 +514,9 @@ export const atLeast = (actor: Subject<unknown>, strength: Strength): boolean =>
  * a step-up condition such as "a passkey within five minutes". An actor that
  * never authenticated (anonymous, system) has no authentication time, so it is
  * never within any duration.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const within = (actor: Subject<unknown>, duration: Duration.Input): Effect.Effect<boolean> =>
 	Option.match(actor.authentication.at, {

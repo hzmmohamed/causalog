@@ -22,6 +22,9 @@
  * refusal is an answer, not an error; `run` is what application code calls.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @public
  */
 import { Effect, Result, Schema } from "effect"
 
@@ -41,13 +44,33 @@ import type { AnyCommandDefinition } from "./CommandRegistry.js"
 import type * as Actor from "./Actor.js"
 import type { EventStore } from "./EventStore.js"
 
-/** What a command would append: its draft events, the requirements that held, the position it read at, its reply. */
+/**
+ * What a command would append: its draft events, the requirements that held, the position it read at, its reply.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type CommandPlan = Plan
-/** One event of a {@link CommandPlan}. */
+/**
+ * One event of a {@link CommandPlan}.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type PlannedEvent = Event
-/** A backlink of a planned event: an event id, or `{ ref }` to an earlier event of the plan. */
+/**
+ * A backlink of a planned event: an event id, or `{ ref }` to an earlier event of the plan.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type PlannedBacklink = Backlink
-/** Options of `runPlan` (`onAppend`: runs just before the append starts). */
+/**
+ * Options of `runPlan` (`onAppend`: runs just before the append starts).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type RunPlanOptions = PlanRunOptions
 
 /**
@@ -58,6 +81,9 @@ export type RunPlanOptions = PlanRunOptions
  * matches was stored after the plan's position (or that position is not
  * this store's). Nothing was appended. A moved store never un-moves: plan
  * again.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class PlanChanged extends Schema.TaggedError<PlanChanged>()("PlanChanged", {
 	command: Schema.String,
@@ -73,22 +99,45 @@ export class PlanChanged extends Schema.TaggedError<PlanChanged>()("PlanChanged"
 /**
  * The input `run` takes for the command `D`: its decoded input, each id typed
  * by its tag (`Commands.InputOf<typeof LoanBook>`).
+ *
+ * @since 0.1.0
+ * @public
  */
 export type InputOf<D extends AnyCommandDefinition> = Schema.Schema.Type<D["inputSchema"]>
 
-/** What `run` succeeds with for the command `D`: its chain's ids, position and reply. */
+/**
+ * What `run` succeeds with for the command `D`: its chain's ids, position and reply.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type SuccessOf<D> =
 	D extends CommandDefinition<infer Reg, any, infer Named, infer Reply, any, any, any, any>
 		? CommandSuccess<Reg, Named, Reply>
 		: never
 
-/** The names the command `D`'s requirements refuse it with (its refusals' tags). */
+/**
+ * The names the command `D`'s requirements refuse it with (its refusals' tags).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type RefusalsOf<D> = D extends CommandDefinition<any, any, any, any, any, any, any, infer Errors> ? Errors : never
 
-/** How running the command `D` fails short of its infrastructure: its refusals, `AppendConflicted`, `InputInvalid`. */
+/**
+ * How running the command `D` fails short of its infrastructure: its refusals, `AppendConflicted`, `InputInvalid`.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type FailureOf<D> = CommandDomainError<RefusalsOf<D>>
 
-/** The services the command `D`'s `handle` reads, which the caller provides besides the store. */
+/**
+ * The services the command `D`'s `handle` reads, which the caller provides besides the store.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type ServicesOf<D> = D extends CommandDefinition<any, any, any, any, infer R, any, any, any> ? R : never
 
 /**
@@ -96,6 +145,9 @@ export type ServicesOf<D> = D extends CommandDefinition<any, any, any, any, infe
  * succeeds with what it appended, fails with its refusal or an
  * infrastructure error. It needs the store, the `Actor` and the services the
  * command's `handle` reads.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const run = <D extends AnyCommandDefinition>(
 	command: D,
@@ -117,6 +169,9 @@ export const run = <D extends AnyCommandDefinition>(
  * requirements, handler), so a plan never checks less than a run. Fails as
  * `run` fails; succeeds with the draft events ({@link CommandPlan}). For a
  * proposal a person confirms before it runs (`@causalog/api`'s `Api.confirm`).
+ *
+ * @since 0.1.0
+ * @public
  */
 export const plan = <D extends AnyCommandDefinition>(
 	command: D,
@@ -137,6 +192,9 @@ export const plan = <D extends AnyCommandDefinition>(
  * `plan.at`. Fails with `PlanChanged` (`"events"`: it drafts other events;
  * `"moved"`: an event the plan's pinned reads match was stored since), or as
  * `run` fails. Never retried on a conflict.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const runPlan = <D extends AnyCommandDefinition>(
 	command: D,

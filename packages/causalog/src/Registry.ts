@@ -5,6 +5,9 @@
  * `Registry.fingerprint(registry)`,
  * `Registry.describe(registry)`, `Registry.incompatibilities(previous, next)`,
  * `Registry.actorBacklinks(registry)`, `Registry.lint(registry)`.
+ *
+ * @since 0.1.0
+ * @public
  */
 import { hashCanonical, RESERVED_PAYLOAD_MEMBERS } from "./EventHash.js"
 import type { EventId } from "./GraphNode.js"
@@ -26,6 +29,9 @@ import {
  * Any registry: the bound of every function that takes one (`Memory.layer(registry: Registry.Any)`). What
  * `Registry.define` returns is a {@link DefinedRegistry} of its events, and satisfies it; so does a plain
  * `{ events }` object, such as a domain's slice of a model's registry.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type Any = AnyRegistry
 
@@ -33,19 +39,42 @@ export type Any = AnyRegistry
  * The id of an event of tag `Tag` of registry `R`: `Registry.IdOf<typeof library, "BookAdded">` is
  * `EventId<"BookAdded">`, and a tag `R` does not have does not compile. For a type-only position; a value's
  * schema is the kit's `Id("BookAdded")`.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type IdOf<R extends Any, Tag extends keyof R["events"] & string> = EventId<Tag>
 
-/** Who may author a tag: `"device"` or `"hub"` (the default). */
+/**
+ * Who may author a tag: `"device"` or `"hub"` (the default).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type Authoring = AuthoringClass
 
-/** How `define` takes a tag's authoring: `"device"`, `"hub"`, or `{ device: { relation, at } }`. */
+/**
+ * How `define` takes a tag's authoring: `"device"`, `"hub"`, or `{ device: { relation, at } }`.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type AuthoringOption<Key extends string = string> = AuthoringDeclaration<Key>
 
-/** A `"device"` tag's write relation: the relation's name and the backlink key of its anchor. */
+/**
+ * A `"device"` tag's write relation: the relation's name and the backlink key of its anchor.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type WriteRelation = DeclaredWriteRelation
 
-/** The kinds of principal an actor backlink is filled from: `account` (the default), `person`, `device`, `service`. */
+/**
+ * The kinds of principal an actor backlink is filled from: `account` (the default), `person`, `device`, `service`.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type PrincipalKind = Principal
 
 /**
@@ -69,7 +98,12 @@ const describeBacklink = (definition: unknown): BacklinkDescription =>
 				required: !isOptionalBacklink(definition),
 			}
 
-/** One backlink of a tag, as a registry describes it. */
+/**
+ * One backlink of a tag, as a registry describes it.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface BacklinkDescription {
 	/** The tags it may point at, sorted. */
 	readonly targets: ReadonlyArray<string>
@@ -83,7 +117,12 @@ export interface BacklinkDescription {
 	readonly requiredFrom?: number
 }
 
-/** One tag of a registry, as it describes it. */
+/**
+ * One tag of a registry, as it describes it.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface TagDescription {
 	/** Its latest revision, from `.revisePayload` or a `"from-now"` backlink (0 for a tag never revised). */
 	readonly revision: number
@@ -99,7 +138,12 @@ export interface TagDescription {
 	readonly authoring?: "device"
 }
 
-/** What a registry accepts and writes, by tag: plain data, what {@link fingerprint} hashes. */
+/**
+ * What a registry accepts and writes, by tag: plain data, what {@link fingerprint} hashes.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type RegistryDescription = Readonly<Record<string, TagDescription>>
 
 /**
@@ -121,6 +165,9 @@ export type RegistryDescription = Readonly<Record<string, TagDescription>>
  * (checked on append, never stored) and backlink migrations (functions).
  * Plain JSON data, so a deploy can keep the previous one and compare
  * ({@link incompatibilities}).
+ *
+ * @since 0.1.0
+ * @public
  */
 export const describe = (registry: Any): RegistryDescription =>
 	Object.fromEntries(
@@ -140,7 +187,12 @@ export const describe = (registry: Any): RegistryDescription =>
 		])
 	)
 
-/** One actor backlink of a registry: a backlink the command pipeline fills from the running actor. */
+/**
+ * One actor backlink of a registry: a backlink the command pipeline fills from the running actor.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface ActorBacklink {
 	readonly tag: string
 	/** The backlink key (named for the role: `openedBy`, `invitedBy`). */
@@ -158,6 +210,9 @@ export interface ActorBacklink {
  * §3.4): what a policy derives "the actor's own acts" from, instead of a
  * list kept by hand, and what the hub checks against the authenticated caller
  * (`AuthorMismatched`).
+ *
+ * @since 0.1.0
+ * @public
  */
 export const actorBacklinks = (registry: Any): ReadonlyArray<ActorBacklink> =>
 	Object.keys(registry.events)
@@ -180,6 +235,9 @@ export const actorBacklinks = (registry: Any): ReadonlyArray<ActorBacklink> =>
  * person opened the case"); an observation ("this reading was taken") reaches
  * its actor by path, and who recorded it is custody, outside the hash
  * (`docs/architecture/authentication.md` §3.4).
+ *
+ * @since 0.1.0
+ * @public
  */
 export type RegistryWarning =
 	| {
@@ -258,6 +316,9 @@ const unboundedFields = (
  * `"device"` with `"occurrence"` identity (each recording its own event: a
  * reading, not an act). A warning is not a refusal: `define` accepts the
  * registry, and a test or a deploy gate decides what to do with it.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const lint = (registry: Any): ReadonlyArray<RegistryWarning> => {
 	const targeted = new Set(
@@ -308,6 +369,9 @@ export const lint = (registry: Any): ReadonlyArray<RegistryWarning> => {
  * tag, so `canonicalStringify`'s sorted keys make registration order
  * irrelevant; the value is `hashCanonical` of `{ fingerprint: 1, tags }` (a
  * multibase sha2-256 string), where `1` is the version of this description.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const fingerprint = (registry: Any): string => fingerprintOf(describe(registry))
 
@@ -315,6 +379,9 @@ export const fingerprint = (registry: Any): string => fingerprintOf(describe(reg
  * The {@link fingerprint} of the registry a description is of: what a hub
  * compares a device's recorded fingerprint with when it holds only the
  * description of a published build (a deploy's record), not the registry.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const fingerprintOf = (description: RegistryDescription): string =>
 	hashCanonical({ fingerprint: 1, tags: description })
@@ -324,6 +391,9 @@ export const fingerprintOf = (description: RegistryDescription): string =>
  * and a message in words. {@link Incompatibility}, {@link RegistryWarning},
  * `Model.ModelProblem`, `Model.ModelWarning`, `DomainLint.DomainFinding` and
  * `Deployment.Finding` each extend it, so a report can print any of them alike.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface Finding {
 	readonly _tag: string
@@ -333,6 +403,9 @@ export interface Finding {
 /**
  * Why a registry cannot follow another: what the previous one wrote that the
  * next one cannot read (`docs/architecture/evolution.md` §2).
+ *
+ * @since 0.1.0
+ * @public
  */
 export type Incompatibility =
 	| { readonly _tag: "TagRemoved"; readonly tag: string; readonly message: string }
@@ -403,6 +476,9 @@ const descriptionOf = (registry: Any | RegistryDescription): RegistryDescription
  * optional, and deprecating, are compatible. The check reads descriptions only;
  * reading a history written under `previous` with `next` is the evolution law's
  * (`@causalog/testing`).
+ *
+ * @since 0.1.0
+ * @public
  */
 export const incompatibilities = (
 	previous: Any | RegistryDescription,

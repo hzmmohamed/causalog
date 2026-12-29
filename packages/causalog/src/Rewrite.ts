@@ -52,6 +52,9 @@
  * A store is passed as the context its layer builds (`Layer.build(Memory.layer(registry))`).
  *
  * @module
+ *
+ * @since 0.1.0
+ * @public
  */
 import { hmac } from "@noble/hashes/hmac.js"
 import { sha256 } from "@noble/hashes/sha2.js"
@@ -91,6 +94,9 @@ import type { FetchEventResponse } from "./SyncPorts.js"
  * A transform failed on an event: it threw, it asked for a derived salt or
  * nonce and the plan was given no `rewriteKey`, or its new payload does not
  * encode with the tag's schema or has no canonical form.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class RewriteTransformInvalid extends Schema.TaggedError<RewriteTransformInvalid>()("RewriteTransformInvalid", {
 	transform: Schema.String,
@@ -102,7 +108,12 @@ export class RewriteTransformInvalid extends Schema.TaggedError<RewriteTransform
 	}
 }
 
-/** `apply`'s target already holds events: a rewrite is applied to an empty copy. */
+/**
+ * `apply`'s target already holds events: a rewrite is applied to an empty copy.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export class RewriteTargetNotEmpty extends Schema.TaggedError<RewriteTargetNotEmpty>()("RewriteTargetNotEmpty", {
 	events: Schema.Number,
 }) {
@@ -115,6 +126,9 @@ export class RewriteTargetNotEmpty extends Schema.TaggedError<RewriteTargetNotEm
  * The rewritten store is not the plan's history: an event of the plan it does
  * not hold (`missing`), one it holds that the plan does not (`unexpected`), or
  * one whose content does not hash to its id (`hash`).
+ *
+ * @since 0.1.0
+ * @public
  */
 export class RewriteEventsMismatched extends Schema.TaggedError<RewriteEventsMismatched>()("RewriteEventsMismatched", {
 	id: Schema.String,
@@ -131,6 +145,9 @@ export class RewriteEventsMismatched extends Schema.TaggedError<RewriteEventsMis
  * over the rewritten store differs from the answer over the original mapped
  * through the id map. `params` are the original's; each answer is its
  * comparison form ({@link comparable}) as JSON.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class RewriteAnswerChanged extends Schema.TaggedError<RewriteAnswerChanged>()("RewriteAnswerChanged", {
 	query: Schema.String,
@@ -147,7 +164,12 @@ export class RewriteAnswerChanged extends Schema.TaggedError<RewriteAnswerChange
 // Transforms
 // ============================================================================
 
-/** What a transform's `map` may use besides the event: derived salts and nonces (`docs/spec/event-id.md` §4.1). */
+/**
+ * What a transform's `map` may use besides the event: derived salts and nonces (`docs/spec/event-id.md` §4.1).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface TransformContext {
 	/**
 	 * The 16-byte salt of a personal field at `fieldPath` (a JSON Pointer into
@@ -165,13 +187,21 @@ export interface TransformContext {
  * payload and revision are kept as they are. `backlinks` replace the stored
  * backlinks whole and name the parents' **old** ids (the plan renames them);
  * absent, the stored backlinks are kept.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface Change<Payload> {
 	readonly payload?: Payload
 	readonly backlinks?: Readonly<Record<string, string>>
 }
 
-/** A named transform of the events of some tags ({@link transform}). */
+/**
+ * A named transform of the events of some tags ({@link transform}).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface Transform<Reg extends AnyRegistry = AnyRegistry, Tag extends string = string> {
 	readonly _tag: "RewriteTransform"
 	/** Recorded with the rewrite (the store's layout record) and in its errors. */
@@ -190,6 +220,9 @@ export interface Transform<Reg extends AnyRegistry = AnyRegistry, Tag extends st
  * `registry` (parents by their old ids), and returns its new content, or
  * `undefined` to leave it as it is. Events of other tags are rewritten only
  * when a parent's id changed.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const transform = <Reg extends AnyRegistry, const Tag extends keyof Reg["events"] & string>(
 	name: string,
@@ -204,7 +237,12 @@ export const transform = <Reg extends AnyRegistry, const Tag extends keyof Reg["
 // Plans
 // ============================================================================
 
-/** A rewrite's new history and its id map ({@link plan}). */
+/**
+ * A rewrite's new history and its id map ({@link plan}).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface RewritePlan {
 	/** The transform's name. */
 	readonly transform: string
@@ -216,7 +254,12 @@ export interface RewritePlan {
 	readonly changed: number
 }
 
-/** Options of {@link plan}. */
+/**
+ * Options of {@link plan}.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface PlanOptions {
 	/** The secret the transform's derived salts and nonces come from (`docs/spec/event-id.md` §4.1). */
 	readonly rewriteKey?: Uint8Array
@@ -240,6 +283,9 @@ const sameBacklinks = (a: Readonly<Record<string, string>>, b: Readonly<Record<s
  *
  * Events of tags the store's registry does not declare are not read, so not
  * planned.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const plan = <Reg extends AnyRegistry, Tag extends string>(
 	original: Context.Context<EventStoreReader>,
@@ -334,6 +380,9 @@ export const plan = <Reg extends AnyRegistry, Tag extends string>(
  * through its `insertReplicatedEvent`: each event is re-hashed and its
  * parents checked as for any event received from a peer. Returns how many it
  * wrote.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const apply = (
 	rewrite: RewritePlan,
@@ -352,7 +401,12 @@ export const apply = (
 // Swapping in, and following a rewrite made elsewhere
 // ============================================================================
 
-/** Options of {@link swap}. */
+/**
+ * Options of {@link swap}.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface SwapOptions {
 	/** The rewrite's id; a new UUIDv7 when absent. A device applying the hub's rewrite passes the hub's. */
 	readonly id?: string
@@ -372,6 +426,9 @@ export interface SwapOptions {
  * `swap` checks each new event as `insertReplicatedEvent` does, not the
  * query law. A store that serves the verified copy instead swaps the plan
  * into the copy, which then records the aliases and the rewrite only.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const swap = (
 	store: Context.Context<AliasTable>,
@@ -390,7 +447,12 @@ export const swap = (
 		})
 	}).pipe(Effect.withSpan("Rewrite.swap", { attributes: { "rewrite.transform": rewrite.transform } }))
 
-/** A rewrite made elsewhere (the hub's), as {@link follow} takes it: its transform's name and id map. */
+/**
+ * A rewrite made elsewhere (the hub's), as {@link follow} takes it: its transform's name and id map.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface ForeignRewrite {
 	readonly transform: string
 	/** `old → new` for every id the rewrite changed where it was made. */
@@ -410,6 +472,9 @@ export interface ForeignRewrite {
  *
  * The plan's `aliases` are the map's entries for the events the store holds
  * and the store's own; `changed` counts the events the map named.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const follow = <E>(
 	store: Context.Context<EventStoreReader>,
@@ -475,14 +540,24 @@ export const follow = <E>(
 // Verification
 // ============================================================================
 
-/** One query of the law and the parameters it runs with, in the original's ids ({@link check}). */
+/**
+ * One query of the law and the parameters it runs with, in the original's ids ({@link check}).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface QueryCheck {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the registry varies per query
 	readonly query: Query<string, never, unknown, any>
 	readonly params: ReadonlyArray<unknown>
 }
 
-/** A query and the parameters the law runs it with, in the original's ids. */
+/**
+ * A query and the parameters the law runs it with, in the original's ids.
+ *
+ * @since 0.1.0
+ * @public
+ */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the registry varies per query
 export const check = <Q extends Query<string, never, unknown, any>>(
 	query: Q,
@@ -490,13 +565,23 @@ export const check = <Q extends Query<string, never, unknown, any>>(
 	params: ReadonlyArray<Q extends Query<string, infer P, unknown, any> ? P : never>
 ): QueryCheck => ({ query, params })
 
-/** Options of {@link verify}. */
+/**
+ * Options of {@link verify}.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface VerifyOptions {
 	/** The queries the law is checked for, each with the parameters the caller supplies. */
 	readonly queries: ReadonlyArray<QueryCheck>
 }
 
-/** What {@link verify} checked. */
+/**
+ * What {@link verify} checked.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface VerifyReport {
 	/** Events of the rewritten store, each re-hashed. */
 	readonly events: number
@@ -530,6 +615,9 @@ const isStoredEvent = (value: Record<string, unknown>): boolean =>
  * A stored event in an answer keeps its id, tag, payload, backlinks,
  * `occurredAt` and its ancestors as a sorted set, and drops `stored` (where a
  * store holds it, which differs between two stores).
+ *
+ * @since 0.1.0
+ * @public
  */
 export const comparable = (value: unknown, rename: (id: string) => string = (id) => id): unknown => {
 	const go = (v: unknown): unknown => {
@@ -571,6 +659,9 @@ export const comparable = (value: unknown, rename: (id: string) => string = (id)
  * The law holds for queries that do not read what the transform changed. A
  * query whose answer depends on ids themselves (their order, as a fold over
  * events with equal `occurredAt` does) is such a reader.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const verify = (
 	original: Context.Context<EventStoreReader>,

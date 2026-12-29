@@ -91,6 +91,9 @@ export interface StoredEventSingle<Reg extends AnyRegistry, Tag extends keyof Re
  * A stored event, discriminated by `tag`: when `Tag` is a union this is the
  * union of each tag's {@link StoredEventSingle}, so `Match.discriminators("tag")`
  * and `Extract<…, { tag: "A" }>` narrow it.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type StoredEvent<
 	Reg extends AnyRegistry,
