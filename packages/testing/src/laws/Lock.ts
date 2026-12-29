@@ -89,6 +89,19 @@ export type Comparison = Deployment.Lock.Comparison
 /**
  * One rule's entry (`Deployment.Lock.entryOf`).
  *
+ * **Example** (The entry one rule is locked as)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Lock } from "@causalog/testing/internal"
+ * import { OneOpenLoanPerBook } from "./library.js"
+ *
+ * const program = Effect.gen(function* () {
+ *   const entry = yield* Lock.entryOf(OneOpenLoanPerBook, "needsCoordination")
+ *   console.log(entry.name, entry.footprint)
+ * })
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -96,6 +109,19 @@ export const entryOf: typeof Deployment.Lock.entryOf = Deployment.Lock.entryOf
 
 /**
  * The model's lock as it stands, with each rule's classification from `merge` (`Deployment.Lock.of`).
+ *
+ * **Example** (Taking the guide model's lock)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Lock } from "@causalog/testing/internal"
+ * import { Library } from "./library.js"
+ *
+ * const program = Effect.gen(function* () {
+ *   const lock = yield* Lock.of(Library)
+ *   console.log(lock.rules.map((rule) => rule.name))
+ * })
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -105,6 +131,19 @@ export const of: (model: Model.Model, merge?: Replicas.MergeReport) => Effect.Ef
 /**
  * The lock as the file's text (`Deployment.Lock.render`).
  *
+ * **Example** (The text of a lock file)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Lock } from "@causalog/testing/internal"
+ * import { Library } from "./library.js"
+ *
+ * const program = Effect.gen(function* () {
+ *   const text = Lock.render(yield* Lock.of(Library))
+ *   console.log(text) // what Library.lock.json holds
+ * })
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -112,6 +151,19 @@ export const render: (lock: LockFile) => string = Deployment.Lock.render
 
 /**
  * The lock's hash (`Deployment.Lock.hash`).
+ *
+ * **Example** (The hash a deploy gate takes)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Lock } from "@causalog/testing/internal"
+ * import { Library } from "./library.js"
+ *
+ * const program = Effect.gen(function* () {
+ *   const hash = yield* Lock.hash(yield* Lock.of(Library))
+ *   console.log(hash) // "sha256:..."
+ * })
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -121,6 +173,17 @@ export const hash: (lock: LockFile) => Effect.Effect<string> = Deployment.Lock.h
 /**
  * Decodes a lock file's text; throws on JSON or schema errors (`Deployment.Lock.parse`).
  *
+ * **Example** (Reading a lock file)
+ *
+ * ```ts
+ * import { readFileSync } from "node:fs"
+ * import { Lock } from "@causalog/testing/internal"
+ *
+ * const locked = Lock.parse(readFileSync("Library.lock.json", "utf8"))
+ *
+ * console.log(locked.model, locked.rules.length)
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -128,6 +191,19 @@ export const parse: (text: string) => LockFile = Deployment.Lock.parse
 
 /**
  * Compares the locked rules with the rules now (`Deployment.Lock.compare`).
+ *
+ * **Example** (Finding what a change weakened)
+ *
+ * ```ts
+ * import { Lock } from "@causalog/testing/internal"
+ *
+ * declare const locked: Lock.LockFile
+ * declare const current: Lock.LockFile
+ *
+ * const { failures, stale } = Lock.compare(locked, current)
+ * for (const finding of failures) console.log(finding.rule, finding.detail)
+ * console.log(`${stale.length} stale entries`)
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -170,6 +246,18 @@ export interface Options {
 /**
  * Why `UPDATE_VERIFY_LOCK` is refused in `env`, or `undefined` when it may rewrite the lock.
  *
+ * **Example** (Asking whether the lock may be rewritten)
+ *
+ * ```ts
+ * import { Lock } from "@causalog/testing/internal"
+ *
+ * const refusal = Lock.updateRefusal(process.env)
+ *
+ * if (refusal !== undefined) {
+ *   console.log(refusal) // "UPDATE_VERIFY_LOCK is refused when CI is set"
+ * }
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -206,6 +294,19 @@ const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" 
  * `UPDATE_VERIFY_LOCK` set and neither `CI` nor `ALCHEMY_PHASE`, rewrites it.
  * `merge` is the run's classification under merge. A missing file, an
  * unreadable one, a refused update or a failing comparison is a failing line.
+ *
+ * **Example** (Checking the guide's model against its lock)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Lock } from "@causalog/testing/internal"
+ * import { Library } from "./library.js"
+ *
+ * const program = Effect.gen(function* () {
+ *   const outcome = yield* Lock.check(Library, undefined, { path: "Library.lock.json" })
+ *   for (const line of outcome.lines) console.log(line)
+ * })
+ * ```
  *
  * @since 0.1.0
  * @experimental

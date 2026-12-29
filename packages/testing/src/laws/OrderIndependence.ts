@@ -212,6 +212,20 @@ const project = (
  * two complete orders yielded are in one class, and every class is reached.
  * With every pair dependent this is `Orders.all`.
  *
+ * **Example** (One order per class of equivalent orders)
+ *
+ * ```ts
+ * import { OrderIndependence } from "@causalog/testing/internal"
+ *
+ * const dag = { events: [{ parents: {} }, { parents: {} }, { parents: {} }] }
+ * // Only events 0 and 1 touch the same book, so only their order matters.
+ * const dependent = (a: number, b: number) => a + b === 1
+ *
+ * for (const order of OrderIndependence.traceRepresentatives(dag, dependent)) {
+ *   console.log(order) // two orders, out of six
+ * }
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -263,6 +277,19 @@ export function* traceRepresentatives(
  * smallest event that nothing still before it is `related` to. Two orders
  * are in one class exactly when their normal forms are equal. `related` must
  * hold for an ancestor and its descendant.
+ *
+ * **Example** (Telling whether two orders are equivalent)
+ *
+ * ```ts
+ * import { OrderIndependence } from "@causalog/testing/internal"
+ *
+ * // Events 0 and 1 are related; event 2 moves freely past both.
+ * const related = (a: number, b: number) => a + b === 1
+ * const left = OrderIndependence.normalForm([2, 0, 1], related)
+ * const right = OrderIndependence.normalForm([0, 1, 2], related)
+ *
+ * console.log(left.join() === right.join()) // true
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -333,6 +360,20 @@ const defaultShowAnswer = (answer: unknown): string => {
  * Runs `fold` over the arrival orders of `subject` (and their batchings, with
  * a `batchOrder`) and compares the answers. `Dependent` carries the one swap a
  * difference reduces to; `Independent` what was covered.
+ *
+ * **Example** (Checking one fold on one history)
+ *
+ * ```ts
+ * import type { Fold } from "causalog"
+ * import { OrderIndependence } from "@causalog/testing/internal"
+ *
+ * // Keeps the last day seen, so it depends on arrival order.
+ * const lastDay: Fold<string, string> = { _tag: "Fold", kind: "reduce", run: (days) => days[days.length - 1] ?? "" }
+ * const subject = { dag: { events: [{ parents: {} }, { parents: {} }] }, events: ["2026-12-14", "2026-12-15"] }
+ *
+ * const outcome = OrderIndependence.check(lastDay, subject)
+ * console.log(outcome._tag) // "Dependent"
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -448,6 +489,20 @@ export const check = <Ev, A>(fold: Fold<A, Ev>, subject: Subject<Ev>, options: C
 /**
  * One line: what a check covered and what the reductions saved (orders run versus orders possible).
  *
+ * **Example** (Printing what a check covered)
+ *
+ * ```ts
+ * import type { Fold } from "causalog"
+ * import { OrderIndependence } from "@causalog/testing/internal"
+ *
+ * // Keeps the last day seen, so it depends on arrival order.
+ * const lastDay: Fold<string, string> = { _tag: "Fold", kind: "reduce", run: (days) => days[days.length - 1] ?? "" }
+ * const subject = { dag: { events: [{ parents: {} }, { parents: {} }] }, events: ["2026-12-14", "2026-12-15"] }
+ *
+ * const { stats } = OrderIndependence.check(lastDay, subject)
+ * console.log(OrderIndependence.describeStats(stats))
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -465,6 +520,22 @@ export const describeStats = (stats: Stats): string => {
 
 /**
  * The report of a `Dependent` outcome: the two events, the answer either side of the swap, and what was covered.
+ *
+ * **Example** (Reporting the swap that changes an answer)
+ *
+ * ```ts
+ * import type { Fold } from "causalog"
+ * import { OrderIndependence } from "@causalog/testing/internal"
+ *
+ * // Keeps the last day seen, so it depends on arrival order.
+ * const lastDay: Fold<string, string> = { _tag: "Fold", kind: "reduce", run: (days) => days[days.length - 1] ?? "" }
+ * const subject = { dag: { events: [{ parents: {} }, { parents: {} }] }, events: ["2026-12-14", "2026-12-15"] }
+ *
+ * const outcome = OrderIndependence.check(lastDay, subject)
+ * if (outcome._tag === "Dependent") {
+ *   console.log(OrderIndependence.describeDependence("LastDay", outcome, { show: (day) => day }))
+ * }
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -593,6 +664,20 @@ const showEvent = (event: QueryEvent, index: number): string =>
 /**
  * Sums of the reductions over every check: orders run versus orders possible.
  *
+ * **Example** (Totalling the checks of a law)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { OrderIndependence } from "@causalog/testing/internal"
+ * import { EverLoaned, library, LoanReturned } from "./library.js"
+ *
+ * const program = Effect.gen(function* () {
+ *   const ever = yield* OrderIndependence.orderIndependent(EverLoaned, { registry: library })
+ *   const returned = yield* OrderIndependence.orderIndependent(LoanReturned, { registry: library })
+ *   console.log(OrderIndependence.summarise([...ever.checks, ...returned.checks]))
+ * })
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -611,6 +696,24 @@ export const summarise = (checks: ReadonlyArray<Stats>): string => {
  * {@link FoldOrderDependent} (the two events, the answer either side of the
  * swap) on the first difference. `exists`, `count`, `list` and reducer folds
  * are order-independent by construction and are not run.
+ *
+ * **Example** (Checking a query of the guide's model)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { OrderIndependence } from "@causalog/testing/internal"
+ * import { Id, library, LoansOfBook } from "./library.js"
+ *
+ * const program = Effect.gen(function* () {
+ *   const report = yield* OrderIndependence.orderIndependent(LoansOfBook, {
+ *     registry: library,
+ *     histories: 10,
+ *     // Check the query at each generated book (and nothing else).
+ *     params: ({ plan, ids }) => ids.flatMap((id, i) => (plan.events[i].tag === "BookAdded" ? [{ book: Id("BookAdded").make(id) }] : []))
+ *   })
+ *   console.log(report.text)
+ * })
+ * ```
  *
  * @since 0.1.0
  * @experimental

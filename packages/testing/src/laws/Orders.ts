@@ -79,6 +79,18 @@ const childLists = (parents: ReadonlyArray<ReadonlyArray<number>>): ReadonlyArra
 /**
  * Is `order` a linear extension of `dag`?
  *
+ * **Example** (Checking an arrival order)
+ *
+ * ```ts
+ * import { Orders } from "@causalog/testing/internal"
+ *
+ * // A book, a member, and the loan that names both.
+ * const dag: Orders.Dag = { events: [{ parents: {} }, { parents: {} }, { parents: { book: 0, member: 1 } }] }
+ *
+ * console.log(Orders.isLinearExtension(dag, [1, 0, 2])) // true
+ * console.log(Orders.isLinearExtension(dag, [0, 2, 1])) // false: the loan before its member
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -145,6 +157,18 @@ export interface AllOptions {
  * ready event is tried in turn, so every order yielded is legal and none is
  * yielded twice. Use {@link count} to know whether the cap cut it short.
  *
+ * **Example** (Every arrival order of a loan)
+ *
+ * ```ts
+ * import { Orders } from "@causalog/testing/internal"
+ *
+ * const dag: Orders.Dag = { events: [{ parents: {} }, { parents: {} }, { parents: { book: 0, member: 1 } }] }
+ *
+ * for (const order of Orders.all(dag, { limit: 10 })) {
+ *   console.log(order.join(" ")) // "0 1 2", then "1 0 2"
+ * }
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -198,6 +222,19 @@ export interface CountOptions {
  * events) to count. Counts by dynamic programming over down-sets: the orders
  * after a placed set are the sum, over each ready event, of the orders after
  * placing it.
+ *
+ * **Example** (Counting before enumerating)
+ *
+ * ```ts
+ * import { Orders } from "@causalog/testing/internal"
+ *
+ * const dag: Orders.Dag = { events: [{ parents: {} }, { parents: {} }, { parents: { book: 0, member: 1 } }] }
+ *
+ * const orders = Orders.count(dag)
+ * if (orders !== undefined && orders <= 1_000n) {
+ *   console.log([...Orders.all(dag)].length)
+ * }
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -260,6 +297,18 @@ const random = (seed: number): (() => number) => {
  * (out of scope). Draws at most `4 n` walks, so fewer than `n` come back when
  * the DAG has fewer orders (or they are hard to hit): report `k`, the length,
  * not `n`.
+ *
+ * **Example** (Seeded sample orders)
+ *
+ * ```ts
+ * import { Orders } from "@causalog/testing/internal"
+ *
+ * const dag: Orders.Dag = { events: [{ parents: {} }, { parents: {} }, { parents: { book: 0, member: 1 } }] }
+ *
+ * // The same seed gives the same orders, so a failure can be replayed.
+ * const orders = Orders.sample(dag, 50, 42)
+ * console.log(`sampled ${orders.length} orders`)
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -338,6 +387,19 @@ const partOrdinals = (parents: ReadonlyArray<ReadonlyArray<number>>): ReadonlyAr
  * one replica's events entirely before the other's (as far as causality
  * allows). An event without a `time` counts as time 0.
  *
+ * **Example** (The orders most likely to break a law)
+ *
+ * ```ts
+ * import { Orders } from "@causalog/testing/internal"
+ *
+ * const dag: Orders.Dag = { events: [{ parents: {}, time: 2 }, { parents: {}, time: 1 }, { parents: { loan: 0 }, time: 3 }] }
+ *
+ * const { oldestFirst, newestFirst, replicaFirst } = Orders.adversarial(dag, {
+ *   replicaOf: (index) => (index === 1 ? 1 : 0)
+ * })
+ * console.log(oldestFirst, newestFirst, replicaFirst)
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -379,6 +441,17 @@ export type Batching = ReadonlyArray<ReadonlyArray<number>>
  * them for n events), lazily, counting the cut positions up as a binary
  * number: from one batch of everything to one event per batch, stopping after
  * `limit` (default 100 000). An empty order has one batching: no batches.
+ *
+ * **Example** (Delivering an order in batches)
+ *
+ * ```ts
+ * import { Orders } from "@causalog/testing/internal"
+ *
+ * // Each batching is what a replica might receive, one batch per sync.
+ * for (const batches of Orders.batchings([0, 1, 2])) {
+ *   console.log(batches.map((batch) => `[${batch.join(",")}]`).join(" "))
+ * }
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -446,6 +519,20 @@ export interface Swap {
  * false all the way to `orderB`. Throws when the orders are not permutations
  * of the same events, or `differs` holds on `orderA`.
  *
+ * **Example** (Reducing a difference to one swap)
+ *
+ * ```ts
+ * import { Orders } from "@causalog/testing/internal"
+ *
+ * // "Member 1 is registered before book 0" stands for an answer that changed.
+ * const swap = Orders.singleSwap(
+ *   [0, 1, 2],
+ *   [1, 0, 2],
+ *   (order) => order.indexOf(1) < order.indexOf(0)
+ * )
+ * console.log(swap?.pair, swap?.position)
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -486,6 +573,19 @@ export const singleSwap = (orderA: Order, orderB: Order, differs: (order: Order)
  * Every downward-closed subset of `dag` (a set holding each member's parents),
  * as sorted plan indices, lazily, from the empty set, stopping after `limit`
  * (default 100 000). These are the states a replica may be in.
+ *
+ * **Example** (What a replica may hold)
+ *
+ * ```ts
+ * import { Orders } from "@causalog/testing/internal"
+ *
+ * const dag: Orders.Dag = { events: [{ parents: {} }, { parents: {} }, { parents: { book: 0, member: 1 } }] }
+ *
+ * // Never the loan without its book and its member.
+ * for (const held of Orders.downSets(dag)) {
+ *   console.log(held)
+ * }
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -558,6 +658,17 @@ export type Coverage =
 /**
  * One line for a test report.
  *
+ * **Example** (Reporting the coverage of a run)
+ *
+ * ```ts
+ * import { Orders } from "@causalog/testing/internal"
+ *
+ * const dag: Orders.Dag = { events: [{ parents: {} }, { parents: {} }, { parents: { book: 0, member: 1 } }] }
+ *
+ * const { coverage } = Orders.choose(dag)
+ * console.log(Orders.describe(coverage)) // "exhaustive: all 2 orders of 3 events (bound 8)"
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -593,6 +704,19 @@ export interface ChooseOptions {
  * The orders a law runs over `dag`, by 3.4's default bounds, with what they
  * cover: all of them up to `exhaustiveUpTo` events, else `samples` seeded
  * ones (plus the three adversarial orders, which the sample may already hold).
+ *
+ * **Example** (Running a law over the chosen orders)
+ *
+ * ```ts
+ * import { Orders } from "@causalog/testing/internal"
+ *
+ * const dag: Orders.Dag = { events: [{ parents: {} }, { parents: {} }, { parents: { book: 0, member: 1 } }] }
+ * declare const holds: (order: Orders.Order) => boolean
+ *
+ * const { orders, coverage } = Orders.choose(dag, { exhaustiveUpTo: 6, samples: 100, seed: 1 })
+ * const broken = orders.filter((order) => !holds(order))
+ * console.log(`${broken.length} failures; ${Orders.describe(coverage)}`)
+ * ```
  *
  * @since 0.1.0
  * @experimental
