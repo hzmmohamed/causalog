@@ -141,7 +141,7 @@ const tagsOf = (m: Member): ReadonlyArray<Tag> => {
 }
 
 describe("examples and tags on @causalog/testing (#621)", () => {
-	it.fails(
+	it(
 		"#621: every function of @causalog/testing has an example",
 		() => {
 			const callable = members().filter((m) => m.callable)
@@ -163,7 +163,7 @@ describe("examples and tags on @causalog/testing (#621)", () => {
 		180_000
 	)
 
-	it.fails(
+	it(
 		"#621: every TypeScript block in the comments of the testing modules compiles",
 		() => {
 			const files = new Set(members().map((m) => fromRoot(m.file)))
