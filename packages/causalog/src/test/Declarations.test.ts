@@ -119,16 +119,18 @@ export const store = Memory.layer(library)
 `
 
 const wrongEmits = `${registry}import { Model } from "causalog"
+import { DraftEventChain } from "causalog/store"
 
 const { Command } = Model.kit(library)
 
+const foreign = DraftEventChain.make(library).add("m", { tag: "MemberRegistered", payload: { name: "Ada" }, backlinks: {} })
+
 export const Register = Command.make("Register", {
-	description: "Declares a book, and adds a member.",
+	description: "Declares a book.",
 	offline: true,
 	input: { name: S.String },
 	emits: ["BookAdded"],
-	handle: (input, chain) =>
-		chain.add("member", { tag: "MemberRegistered", payload: { name: input.name }, backlinks: {} }),
+	handle: () => foreign,
 })
 `
 
