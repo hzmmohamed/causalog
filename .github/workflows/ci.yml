@@ -143,7 +143,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       # The projection packages' Postgres suites run after @causalog/postgres's, never beside them: beside them, the
-      # store laws (StoreLaws, VerifyStores) slow from 69 s to 102 s a file and pass VerifyStores' 60 s timeout (#540).
+      # store laws (StoreLaws, VerifyStores) slow from 69 s to 102 s a file and pass VerifyStores' timeout (#540; 180 s since #636, was 60 s).
       # Until T45b these suites ran inside @causalog/postgres's own run, so the two never overlapped.
       - name: tests, but the projection packages' Postgres suites
         run: pnpm -r --no-sort --filter '!@causalog/projection-postgres' --filter '!@causalog/projection-hosting' test
