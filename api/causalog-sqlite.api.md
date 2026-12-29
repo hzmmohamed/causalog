@@ -17,6 +17,10 @@ Source: `src/index.ts` · 2 exports, 6 members
 | `Sqlite.layerTest` | const | `src/Layers.ts` |
 | `SqliteStoreOptions` | interface | `src/Options.ts` |
 
+## `./types/*`
+
+Each module's declarations, types only, so a user's own declarations can name them · internal (not public API, not budgeted)
+
 ## Error catalogue
 
 Exported classes whose name ends in `Error` or that extend a `TaggedError` constructor.

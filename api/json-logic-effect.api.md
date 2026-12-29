@@ -49,6 +49,10 @@ Source: `src/JsonLogic.ts` · 9 exports, 9 members
 | `toSqlite` | function | `src/jsonlogic-to-sql.ts` |
 | `validate` | function | `src/operators.ts` |
 
+## `./types/*`
+
+Each module's declarations, types only, so a user's own declarations can name them · internal (not public API, not budgeted)
+
 ## Error catalogue
 
 Exported classes whose name ends in `Error` or that extend a `TaggedError` constructor.

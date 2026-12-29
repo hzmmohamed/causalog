@@ -837,6 +837,10 @@ Source: `src/sync-ports.ts` · 78 exports, 78 members
 | `hubSequenceOf` | const | `src/SyncPorts.ts` |
 | `verdictReasons` | const | `src/SyncPorts.ts` |
 
+## `./types/*`
+
+Each module's declarations, types only, so a user's own declarations can name them · internal (not public API, not budgeted)
+
 ## Error catalogue
 
 Exported classes whose name ends in `Error` or that extend a `TaggedError` constructor.

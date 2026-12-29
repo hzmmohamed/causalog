@@ -389,6 +389,10 @@ Source: `src/testing.ts` · 16 exports, 16 members
 | `withScratchSchema` | const | `src/testing.ts` |
 | `withStore` | const | `src/testing.ts` |
 
+## `./types/*`
+
+Each module's declarations, types only, so a user's own declarations can name them · internal (not public API, not budgeted)
+
 ## Error catalogue
 
 Exported classes whose name ends in `Error` or that extend a `TaggedError` constructor.

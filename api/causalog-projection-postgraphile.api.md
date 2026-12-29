@@ -37,6 +37,10 @@ Source: `src/index.ts` · 1 exports, 26 members
 | `SmartTags.tableComment` | const | `../projection-postgres/src/postgraphile/SmartTags.ts` |
 | `SmartTags.view` | const | `../projection-postgres/src/postgraphile/SmartTags.ts` |
 
+## `./types/*`
+
+Each module's declarations, types only, so a user's own declarations can name them · internal (not public API, not budgeted)
+
 ## Error catalogue
 
 Exported classes whose name ends in `Error` or that extend a `TaggedError` constructor.

@@ -26,6 +26,10 @@ Source: `src/index.ts` · 2 exports, 15 members
 | `Atoms.local` | const | `src/Atoms.ts` |
 | `Client` | type | `src/Source.ts` |
 
+## `./types/*`
+
+Each module's declarations, types only, so a user's own declarations can name them · internal (not public API, not budgeted)
+
 ## Error catalogue
 
 Exported classes whose name ends in `Error` or that extend a `TaggedError` constructor.

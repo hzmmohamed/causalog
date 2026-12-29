@@ -304,6 +304,10 @@ Source: `src/hub.ts` · 7 exports, 79 members
 | `SyncServer.layer` | const | `src/hub/SyncServer.ts` |
 | `SyncServer.make` | const | `src/hub/SyncServer.ts` |
 
+## `./types/*`
+
+Each module's declarations, types only, so a user's own declarations can name them · internal (not public API, not budgeted)
+
 ## Error catalogue
 
 Exported classes whose name ends in `Error` or that extend a `TaggedError` constructor.
