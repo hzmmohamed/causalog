@@ -366,13 +366,13 @@ const errorMessage = (error: { readonly _tag: string }): string =>
  * import { Filter, library } from "./library.js"
  *
  * declare const token: string
- * const loans = ReplicationStream.make("loans", (_: {}) => Filter.tag("BookLoaned"))
+ * const loans = ReplicationStream.constant("loans", [Filter.tag("BookLoaned")])
  *
  * export const device = Sync.layerDevice(library, {
  *   origin: "front-desk-tablet",
  *   hub: Sync.http("https://library.example.com/rpc", { bearer: token }),
  *   push: { selectors: [], holdBack: "1 hour" },
- *   pull: [loans({})],
+ *   pull: [loans],
  *   state: Sync.layerStateInMemory,
  * }).pipe(Layer.provide(FetchHttpClient.layer)) // Layer<Sync.Device, never, Store.Device>
  * ```

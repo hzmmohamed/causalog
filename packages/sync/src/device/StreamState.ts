@@ -134,12 +134,9 @@ export type StreamState = typeof StreamStateSchema.Type
  * **Example** (The record of a selection never probed)
  *
  * ```ts
- * import { Effect } from "effect"
- * import { Model } from "causalog"
  * import { ReplicationStream, StreamState } from "@causalog/sync/device"
- * import { library } from "./library.js"
+ * import { Filter } from "./library.js"
  *
- * const { Filter } = Model.kit(library)
  * const books = ReplicationStream.constant("books", [Filter.tag("BookAdded")])
  *
  * export const record = StreamState.emptyStreamState(books.key) // { key, runs: [] }
@@ -184,17 +181,15 @@ export interface SelectionState {
  *
  * ```ts
  * import { Effect } from "effect"
- * import { Model } from "causalog"
  * import { ReplicationStream, StreamState } from "@causalog/sync/device"
- * import { library } from "./library.js"
+ * import { Filter } from "./library.js"
  *
- * const { Filter } = Model.kit(library)
  * const books = ReplicationStream.constant("books", [Filter.tag("BookAdded")])
  *
  * export const cold = Effect.gen(function* () {
  *   const state = yield* (yield* StreamState.StreamStateStore).get(books)
  *   return StreamState.isCold(state) // true until a run converges one of its seeds
- * }).pipe(Effect.provide(StreamState.layerMemory))
+ * }) // StreamStateStore: Sync.layerDevice's `state` provides it
  * ```
  *
  * @since 0.1.0
@@ -209,17 +204,15 @@ export const isCold = (state: SelectionState): boolean => HashMap.isEmpty(state.
  *
  * ```ts
  * import { Effect } from "effect"
- * import { Model } from "causalog"
  * import { ReplicationStream, StreamState } from "@causalog/sync/device"
- * import { library } from "./library.js"
+ * import { Filter } from "./library.js"
  *
- * const { Filter } = Model.kit(library)
  * const books = ReplicationStream.constant("books", [Filter.tag("BookAdded")])
  *
  * export const missing = Effect.gen(function* () {
  *   const state = yield* (yield* StreamState.StreamStateStore).get(books)
  *   return StreamState.unconfirmedSeeds(state) // the seed keys that never converged
- * }).pipe(Effect.provide(StreamState.layerMemory))
+ * }) // StreamStateStore: Sync.layerDevice's `state` provides it
  * ```
  *
  * @since 0.1.0
@@ -238,17 +231,15 @@ export const unconfirmedSeeds = (state: SelectionState): ReadonlyArray<string> =
  *
  * ```ts
  * import { Effect } from "effect"
- * import { Model } from "causalog"
  * import { ReplicationStream, StreamState } from "@causalog/sync/device"
- * import { library } from "./library.js"
+ * import { Filter } from "./library.js"
  *
- * const { Filter } = Model.kit(library)
  * const books = ReplicationStream.constant("books", [Filter.tag("BookAdded")])
  *
  * export const asOf = Effect.gen(function* () {
  *   const state = yield* (yield* StreamState.StreamStateStore).get(books)
  *   return StreamState.oldestSeedConvergedAt(state) // Option<DateTime.Utc>, none while cold
- * }).pipe(Effect.provide(StreamState.layerMemory))
+ * }) // StreamStateStore: Sync.layerDevice's `state` provides it
  * ```
  *
  * @since 0.1.0
@@ -272,17 +263,15 @@ export const oldestSeedConvergedAt = (state: SelectionState): Option.Option<Date
  *
  * ```ts
  * import { Effect } from "effect"
- * import { Model } from "causalog"
  * import { ReplicationStream, StreamState } from "@causalog/sync/device"
- * import { library } from "./library.js"
+ * import { Filter } from "./library.js"
  *
- * const { Filter } = Model.kit(library)
  * const books = ReplicationStream.constant("books", [Filter.tag("BookAdded")])
  *
  * export const converged = Effect.gen(function* () {
  *   const state = yield* (yield* StreamState.StreamStateStore).get(books)
  *   return StreamState.convergedAt(state) // Option<DateTime.Utc>, none while a seed is unconfirmed
- * }).pipe(Effect.provide(StreamState.layerMemory))
+ * }) // StreamStateStore: Sync.layerDevice's `state` provides it
  * ```
  *
  * @since 0.1.0
@@ -302,17 +291,15 @@ export const convergedAt = (state: SelectionState): Option.Option<DateTime.Utc> 
  *
  * ```ts
  * import { DateTime, Effect } from "effect"
- * import { Model } from "causalog"
  * import { ReplicationStream, StreamState } from "@causalog/sync/device"
- * import { library } from "./library.js"
+ * import { Filter } from "./library.js"
  *
- * const { Filter } = Model.kit(library)
  * const books = ReplicationStream.constant("books", [Filter.tag("BookAdded")])
  *
  * export const fresh = Effect.gen(function* () {
  *   const state = yield* (yield* StreamState.StreamStateStore).get(books)
  *   return StreamState.isFresh(state, yield* DateTime.now, "5 minutes") // false until it converges
- * }).pipe(Effect.provide(StreamState.layerMemory))
+ * }) // StreamStateStore: Sync.layerDevice's `state` provides it
  * ```
  *
  * @since 0.1.0
@@ -334,17 +321,15 @@ export const isFresh = (state: SelectionState, now: DateTime.Utc, ttl: Duration.
  *
  * ```ts
  * import { Effect } from "effect"
- * import { Model } from "causalog"
  * import { ReplicationStream, StreamState } from "@causalog/sync/device"
- * import { library } from "./library.js"
+ * import { Filter } from "./library.js"
  *
- * const { Filter } = Model.kit(library)
  * const books = ReplicationStream.constant("books", [Filter.tag("BookAdded")])
  *
  * export const counts = Effect.gen(function* () {
  *   const state = yield* (yield* StreamState.StreamStateStore).get(books)
  *   return StreamState.recordedCounts(state) // undefined while cold, else a count per seed key
- * }).pipe(Effect.provide(StreamState.layerMemory))
+ * }) // StreamStateStore: Sync.layerDevice's `state` provides it
  * ```
  *
  * @since 0.1.0

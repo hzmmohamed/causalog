@@ -223,7 +223,7 @@ export const layerProtocol = Layer.succeed(SyncProtocolMiddleware, (effect, { he
  *   SyncRpcMiddleware.layerProtocolClient(),
  *   SyncRpcMiddleware.layerBearerClient(token)
  * )
- * // every RPC but Handshake carries `x-causalog-protocol: 10`
+ * // every RPC but Handshake carries `x-causalog-protocol`, set to PROTOCOL_VERSION
  * ```
  *
  * @since 0.1.0

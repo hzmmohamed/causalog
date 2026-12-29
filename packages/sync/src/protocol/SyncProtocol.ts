@@ -132,10 +132,10 @@ export const SYNC_PROTOCOL_HEADER = "x-causalog-protocol"
  * ```ts
  * import { SyncProtocol } from "@causalog/sync"
  *
- * export const tooOld = SyncProtocol.checkProtocolVersion(9)
- * // ProtocolTooOld { minimum: 10 }
- * export const tooNew = SyncProtocol.checkProtocolVersion(11)
- * // ProtocolTooNew { maximum: 10 }
+ * export const tooOld = SyncProtocol.checkProtocolVersion(SyncProtocol.MINIMUM_PROTOCOL_VERSION - 1)
+ * // ProtocolTooOld { minimum: MINIMUM_PROTOCOL_VERSION }
+ * export const tooNew = SyncProtocol.checkProtocolVersion(SyncProtocol.PROTOCOL_VERSION + 1)
+ * // ProtocolTooNew { maximum: PROTOCOL_VERSION }
  * export const accepted = SyncProtocol.checkProtocolVersion(SyncProtocol.PROTOCOL_VERSION)
  * // undefined
  * ```
@@ -163,7 +163,7 @@ export const checkProtocolVersion = (
  * declare const headers: Readonly<Record<string, string | undefined>>
  *
  * export const version = SyncProtocol.parseProtocolHeader(headers[SyncProtocol.SYNC_PROTOCOL_HEADER])
- * // 10 for "10", undefined for a missing header or "v10"
+ * // the number for a decimal value such as "12", undefined for a missing header or "v12"
  * export const refused = SyncProtocol.checkProtocolVersion(version)
  * ```
  *
@@ -187,7 +187,7 @@ export const parseProtocolHeader = (value: string | undefined): number | undefin
  * import { library } from "./library.js"
  *
  * export const request = SyncProtocol.handshakeRequest(library, "phone-1")
- * // { protocolVersion: 10, registry: { fingerprint, revisions }, idFormat, origin: "phone-1" }
+ * // { protocolVersion: PROTOCOL_VERSION, registry: { fingerprint, revisions }, idFormat, origin: "phone-1" }
  * ```
  *
  * @since 0.1.0
