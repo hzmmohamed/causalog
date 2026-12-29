@@ -131,6 +131,20 @@ export type StreamState = typeof StreamStateSchema.Type
 /**
  * The record of a selection nothing is known about yet: no probe, no runs.
  *
+ * **Example** (The record of a selection never probed)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Model } from "causalog"
+ * import { ReplicationStream, StreamState } from "@causalog/sync/device"
+ * import { library } from "./library.js"
+ *
+ * const { Filter } = Model.kit(library)
+ * const books = ReplicationStream.constant("books", [Filter.tag("BookAdded")])
+ *
+ * export const record = StreamState.emptyStreamState(books.key) // { key, runs: [] }
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -166,6 +180,23 @@ export interface SelectionState {
  * The one state in which an unreachable remote has to be fatal: there is no
  * closure to fall back on. Anything short of it is a device that can work.
  *
+ * **Example** (Whether anything of a selection is local)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Model } from "causalog"
+ * import { ReplicationStream, StreamState } from "@causalog/sync/device"
+ * import { library } from "./library.js"
+ *
+ * const { Filter } = Model.kit(library)
+ * const books = ReplicationStream.constant("books", [Filter.tag("BookAdded")])
+ *
+ * export const cold = Effect.gen(function* () {
+ *   const state = yield* (yield* StreamState.StreamStateStore).get(books)
+ *   return StreamState.isCold(state) // true until a run converges one of its seeds
+ * }).pipe(Effect.provide(StreamState.layerMemory))
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -173,6 +204,23 @@ export const isCold = (state: SelectionState): boolean => HashMap.isEmpty(state.
 
 /**
  * The seeds that have never converged — what a `stale` selection may be missing.
+ *
+ * **Example** (The seeds a stale selection may be missing)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Model } from "causalog"
+ * import { ReplicationStream, StreamState } from "@causalog/sync/device"
+ * import { library } from "./library.js"
+ *
+ * const { Filter } = Model.kit(library)
+ * const books = ReplicationStream.constant("books", [Filter.tag("BookAdded")])
+ *
+ * export const missing = Effect.gen(function* () {
+ *   const state = yield* (yield* StreamState.StreamStateStore).get(books)
+ *   return StreamState.unconfirmedSeeds(state) // the seed keys that never converged
+ * }).pipe(Effect.provide(StreamState.layerMemory))
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -185,6 +233,23 @@ export const unconfirmedSeeds = (state: SelectionState): ReadonlyArray<string> =
  *
  * The honest "as of" for a selection served stale: nothing it holds is known to be
  * newer than this.
+ *
+ * **Example** (What a stale selection is as of)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Model } from "causalog"
+ * import { ReplicationStream, StreamState } from "@causalog/sync/device"
+ * import { library } from "./library.js"
+ *
+ * const { Filter } = Model.kit(library)
+ * const books = ReplicationStream.constant("books", [Filter.tag("BookAdded")])
+ *
+ * export const asOf = Effect.gen(function* () {
+ *   const state = yield* (yield* StreamState.StreamStateStore).get(books)
+ *   return StreamState.oldestSeedConvergedAt(state) // Option<DateTime.Utc>, none while cold
+ * }).pipe(Effect.provide(StreamState.layerMemory))
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -203,6 +268,23 @@ export const oldestSeedConvergedAt = (state: SelectionState): Option.Option<Date
  * When the WHOLE selection last agreed with the remote — only defined once every
  * seed has converged, since a selection with an unconfirmed seed never has.
  *
+ * **Example** (When the whole selection last agreed with the hub)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Model } from "causalog"
+ * import { ReplicationStream, StreamState } from "@causalog/sync/device"
+ * import { library } from "./library.js"
+ *
+ * const { Filter } = Model.kit(library)
+ * const books = ReplicationStream.constant("books", [Filter.tag("BookAdded")])
+ *
+ * export const converged = Effect.gen(function* () {
+ *   const state = yield* (yield* StreamState.StreamStateStore).get(books)
+ *   return StreamState.convergedAt(state) // Option<DateTime.Utc>, none while a seed is unconfirmed
+ * }).pipe(Effect.provide(StreamState.layerMemory))
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -215,6 +297,23 @@ export const convergedAt = (state: SelectionState): Option.Option<DateTime.Utc> 
  *
  * Correctness never depends on this — a stale answer costs one probe, and an
  * unconfirmed seed reports "not fresh", which is the right fallback.
+ *
+ * **Example** (Skipping the probe of a selection that converged recently)
+ *
+ * ```ts
+ * import { DateTime, Effect } from "effect"
+ * import { Model } from "causalog"
+ * import { ReplicationStream, StreamState } from "@causalog/sync/device"
+ * import { library } from "./library.js"
+ *
+ * const { Filter } = Model.kit(library)
+ * const books = ReplicationStream.constant("books", [Filter.tag("BookAdded")])
+ *
+ * export const fresh = Effect.gen(function* () {
+ *   const state = yield* (yield* StreamState.StreamStateStore).get(books)
+ *   return StreamState.isFresh(state, yield* DateTime.now, "5 minutes") // false until it converges
+ * }).pipe(Effect.provide(StreamState.layerMemory))
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -230,6 +329,23 @@ export const isFresh = (state: SelectionState, now: DateTime.Utc, ttl: Duration.
  * The counts to probe against. `undefined` when no seed is known, which the
  * probe reads as stale; a seed absent from a partial record reads as grown,
  * so a selection with an unconfirmed seed always runs.
+ *
+ * **Example** (The counts the probe compares the hub's against)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Model } from "causalog"
+ * import { ReplicationStream, StreamState } from "@causalog/sync/device"
+ * import { library } from "./library.js"
+ *
+ * const { Filter } = Model.kit(library)
+ * const books = ReplicationStream.constant("books", [Filter.tag("BookAdded")])
+ *
+ * export const counts = Effect.gen(function* () {
+ *   const state = yield* (yield* StreamState.StreamStateStore).get(books)
+ *   return StreamState.recordedCounts(state) // undefined while cold, else a count per seed key
+ * }).pipe(Effect.provide(StreamState.layerMemory))
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -545,6 +661,21 @@ export const layerMemory: Layer.Layer<StreamStateStore> = Layer.effect(StreamSta
  * the `Replicator`: `@causalog/kv`'s `streamStateBacking(backing)` adapts a
  * key-value store's backing to it, so the state lives beside the events it
  * describes.
+ *
+ * **Example** (Keeping the state across restarts)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { StreamState } from "@causalog/sync/device"
+ * import type { StreamStateKV } from "causalog/sync-ports"
+ *
+ * // The device's key-value backing, e.g. `streamStateBacking(backing)` of `@causalog/kv`.
+ * declare const kv: StreamStateKV
+ *
+ * export const selections = Effect.gen(function* () {
+ *   return yield* (yield* StreamState.StreamStateStore).all // every selection record kept
+ * }).pipe(Effect.provide(StreamState.layerKv(kv)))
+ * ```
  *
  * @since 0.1.0
  * @experimental

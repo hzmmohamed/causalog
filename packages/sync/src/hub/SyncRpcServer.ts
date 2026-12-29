@@ -78,6 +78,23 @@ export const SyncHubInstance = Context.Reference<string | undefined>("causalog/S
  * was refused; refused for good, every event `refused`; not processed now
  * (a retryable error), no verdicts.
  *
+ * **Example** (The results a device is answered with)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { SyncRpcServer, SyncServer } from "@causalog/sync/hub"
+ * import type { EventChain } from "@causalog/sync"
+ *
+ * declare const chains: ReadonlyArray<EventChain>
+ *
+ * export const results = Effect.gen(function* () {
+ *   const server = yield* SyncServer.SyncServer
+ *   const outcomes = yield* server.processBatch({ chains: [...chains], origin: "ana-phone" })
+ *   return outcomes.map(SyncRpcServer.chainResult)
+ * })
+ * // Effect<ReadonlyArray<ChainResult>, never, SyncServer>
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */

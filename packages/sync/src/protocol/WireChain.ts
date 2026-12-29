@@ -115,6 +115,18 @@ export type ValidationResult =
 /**
  * The ids of the chain's own events.
  *
+ * **Example** (The chain's own events)
+ *
+ * ```ts
+ * import { WireChain, type EventChain } from "@causalog/sync"
+ *
+ * declare const chain: EventChain
+ *
+ * export const ids = WireChain.internalIds(chain)
+ * // Set<string> of the chain's event ids
+ * export const isInternal = (eventId: string) => ids.has(eventId)
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -122,6 +134,17 @@ export const internalIds = (chain: EventChain): Set<string> => new Set(chain.eve
 
 /**
  * The backlinks to events outside the chain, which the hub must check against its store.
+ *
+ * **Example** (What the hub must already hold)
+ *
+ * ```ts
+ * import { WireChain, type EventChain } from "@causalog/sync"
+ *
+ * declare const chain: EventChain
+ *
+ * export const targets = WireChain.externalBacklinks(chain).map((link) => link.targetId)
+ * // the ids of events outside the chain its events link to
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -141,6 +164,18 @@ export const externalBacklinks = (chain: EventChain): ExternalBacklink[] => {
  * Checks that every backlink to an event of the chain points to an earlier one
  * (so the chain has no cycle). Backlinks out of the chain are the store's to
  * check.
+ *
+ * **Example** (Checking a chain's order)
+ *
+ * ```ts
+ * import { WireChain, type EventChain } from "@causalog/sync"
+ *
+ * declare const chain: EventChain
+ *
+ * const result = WireChain.validateInternal(chain)
+ * export const problem = result._tag === "Invalid" ? result.reason : undefined
+ * // undefined when every internal backlink points to an earlier event
+ * ```
  *
  * @since 0.1.0
  * @experimental

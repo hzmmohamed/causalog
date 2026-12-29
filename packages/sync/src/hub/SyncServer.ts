@@ -611,6 +611,16 @@ type ServedNode = EncodedEventNode
  * and serves every event to every caller. Either way it declares its
  * backup-safe watermark by `options.backupSafe`.
  *
+ * **Example** (A trusted SyncServer for tests)
+ *
+ * ```ts
+ * import { Layer } from "effect"
+ * import { BackupSafe, SyncServer } from "@causalog/sync/hub"
+ *
+ * export const server = Layer.effect(SyncServer.SyncServer, SyncServer.make({ backupSafe: BackupSafe.atHead }))
+ * // Layer<SyncServer, never, HubStore>
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -1902,6 +1912,24 @@ export type HubStore = EventStore | Sequenced | SyncInbox | DeviceLedger | Alias
 /**
  * The {@link SyncServer} of a hub judging its devices by `options` (what
  * `Sync.layerHub` builds the hub from).
+ *
+ * **Example** (The SyncServer of a judging hub, and a read from it)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { BackupSafe, Receive, SyncServer } from "@causalog/sync/hub"
+ * import type { Actor } from "causalog"
+ * import type { Admission } from "@causalog/sync/hub"
+ *
+ * declare const admit: Admission.Admission<Actor.Value>
+ *
+ * export const server = SyncServer.layer({ admit, receive: Receive.everything, backupSafe: BackupSafe.atHead })
+ * export const rewrites = Effect.gen(function* () {
+ *   const hub = yield* SyncServer.SyncServer
+ *   return yield* hub.aliasVersion
+ * })
+ * // Effect<number, StorageFailure, SyncServer>: how many history rewrites the hub holds
+ * ```
  *
  * @since 0.1.0
  * @experimental

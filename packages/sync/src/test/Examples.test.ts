@@ -114,7 +114,7 @@ const hasTag = (comment: ReadonlyArray<string>, tag: RegExp): boolean =>
 	comment.some((line) => new RegExp(`^\\s*(/\\*\\*|\\*)\\s*${tag.source}\\s*(\\*/)?\\s*$`).test(line))
 
 describe("the examples and tags of @causalog/sync", () => {
-	it.fails(
+	it(
 		"#620: every function of @causalog/sync has an example",
 		() => {
 			const callable = members().filter((m) => m.callable)
@@ -138,7 +138,7 @@ describe("the examples and tags of @causalog/sync", () => {
 		TIMEOUT
 	)
 
-	it.fails(
+	it(
 		"#620: every TypeScript block in the comments of the sync modules compiles",
 		() => {
 			const files = new Set(members().map((m) => fromRoot(m.file)))

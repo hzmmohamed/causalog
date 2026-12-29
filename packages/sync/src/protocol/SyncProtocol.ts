@@ -127,6 +127,19 @@ export const SYNC_PROTOCOL_HEADER = "x-causalog-protocol"
  * [`MINIMUM_PROTOCOL_VERSION`, `PROTOCOL_VERSION`]. A missing or non-integer
  * version is older than every version (`ProtocolTooOld`).
  *
+ * **Example** (Checking a device's version)
+ *
+ * ```ts
+ * import { SyncProtocol } from "@causalog/sync"
+ *
+ * export const tooOld = SyncProtocol.checkProtocolVersion(9)
+ * // ProtocolTooOld { minimum: 10 }
+ * export const tooNew = SyncProtocol.checkProtocolVersion(11)
+ * // ProtocolTooNew { maximum: 10 }
+ * export const accepted = SyncProtocol.checkProtocolVersion(SyncProtocol.PROTOCOL_VERSION)
+ * // undefined
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -142,6 +155,18 @@ export const checkProtocolVersion = (
 /**
  * Reads the version header's value: a decimal integer, or `undefined`.
  *
+ * **Example** (Reading the version header)
+ *
+ * ```ts
+ * import { SyncProtocol } from "@causalog/sync"
+ *
+ * declare const headers: Readonly<Record<string, string | undefined>>
+ *
+ * export const version = SyncProtocol.parseProtocolHeader(headers[SyncProtocol.SYNC_PROTOCOL_HEADER])
+ * // 10 for "10", undefined for a missing header or "v10"
+ * export const refused = SyncProtocol.checkProtocolVersion(version)
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -154,6 +179,16 @@ export const parseProtocolHeader = (value: string | undefined): number | undefin
 
 /**
  * A device's handshake for `registry` at this code's protocol and id format versions.
+ *
+ * **Example** (The handshake a device sends)
+ *
+ * ```ts
+ * import { SyncProtocol } from "@causalog/sync"
+ * import { library } from "./library.js"
+ *
+ * export const request = SyncProtocol.handshakeRequest(library, "phone-1")
+ * // { protocolVersion: 10, registry: { fingerprint, revisions }, idFormat, origin: "phone-1" }
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -228,6 +263,18 @@ const utf8Length = (text: string): number =>
 /**
  * A chain's size on the wire: the UTF-8 bytes of its JSON encoding.
  *
+ * **Example** (Measuring a chain before sending it)
+ *
+ * ```ts
+ * import { SyncProtocol, type EventChain } from "@causalog/sync"
+ *
+ * declare const chain: EventChain
+ *
+ * export const bytes = SyncProtocol.encodedChainBytes(chain)
+ * // the UTF-8 bytes of its JSON encoding
+ * export const fitsOneBatch = bytes + 2 <= SyncProtocol.SYNC_MAX_BATCH_BYTES
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -236,6 +283,18 @@ export const encodedChainBytes = (chain: typeof WireChainSchema.Type): number =>
 
 /**
  * A batch's size on the wire: its chains, plus the array's commas and brackets.
+ *
+ * **Example** (Measuring a batch)
+ *
+ * ```ts
+ * import { SyncProtocol, type EventChain } from "@causalog/sync"
+ *
+ * declare const chains: ReadonlyArray<EventChain>
+ *
+ * export const bytes = SyncProtocol.encodedBatchBytes(chains)
+ * // its chains' bytes, plus a comma or bracket each and the closing bracket
+ * export const tooLarge = bytes > SyncProtocol.SYNC_MAX_BATCH_BYTES
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -260,6 +319,22 @@ export interface SizedChain<C> {
  * bytes plus one separator, plus the brackets). A chain that alone exceeds the
  * cap goes to `oversized` instead: no batch can carry it. `index` is the
  * chain's position in the input, so results can be put back in order.
+ *
+ * **Example** (Splitting chains into batches)
+ *
+ * ```ts
+ * import { SyncProtocol, type EventChain } from "@causalog/sync"
+ *
+ * declare const chains: ReadonlyArray<EventChain>
+ *
+ * export const { batches, oversized } = SyncProtocol.splitByBytes(
+ *   chains,
+ *   SyncProtocol.SYNC_MAX_BATCH_BYTES,
+ *   SyncProtocol.encodedChainBytes
+ * )
+ * // batches: each one SubmitBatch; oversized: chains no batch can carry
+ * export const order = batches.flat().map((sized) => sized.index)
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -422,6 +497,16 @@ export const FETCH_BY_FILTER_MAX_LIMIT = 100
  * `NaN` is the cap. The RPC decoder and the hub both apply it, so a caller
  * that reaches the hub without the decoder (in process) is held to it too.
  *
+ * **Example** (The page size the hub serves)
+ *
+ * ```ts
+ * import { SyncProtocol } from "@causalog/sync"
+ *
+ * export const capped = SyncProtocol.clampFetchLimit(250) // 100
+ * export const floored = SyncProtocol.clampFetchLimit(12.7) // 12
+ * export const atLeastOne = SyncProtocol.clampFetchLimit(0) // 1
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -494,6 +579,19 @@ export const IsProcessedResponseSchema = S.Struct({
  * Whether the device should send a chain again after this error: the hub's
  * storage out of reach or busy, a dependency still in flight, or a chain the
  * device could not send. Every other error is final.
+ *
+ * **Example** (Deciding whether to send a chain again)
+ *
+ * ```ts
+ * import { ChainTooLarge, HubUnreachable, SyncProtocol } from "@causalog/sync"
+ *
+ * export const retry = SyncProtocol.isRetryable(new HubUnreachable({ message: "offline" }))
+ * // true: the device sends the chain again later
+ * export const park = SyncProtocol.isRetryable(
+ *   new ChainTooLarge({ chainId: "a3f1c2d4-0000-4000-8000-000000000001", bytes: 9_000_000, maxBytes: 4_194_304 })
+ * )
+ * // false: final
+ * ```
  *
  * @since 0.1.0
  * @experimental

@@ -94,6 +94,21 @@ export interface SyncAuthenticationOptions {
  * is `SyncAuthDenied`; a provider that could not be reached is
  * `AuthenticationUnavailable`.
  *
+ * **Example** (The hub's authentication)
+ *
+ * ```ts
+ * import { Authentication } from "causalog"
+ * import { SyncRpcMiddleware } from "@causalog/sync"
+ * import { Layer } from "effect"
+ *
+ * declare const provider: Authentication.Provider<unknown>
+ *
+ * export const AuthLive = SyncRpcMiddleware.layerAuthentication().pipe(
+ *   Layer.provide(Authentication.layer(provider))
+ * )
+ * // Layer<SyncAuthMiddleware>: each call runs as the caller's Actor
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -125,6 +140,17 @@ export const layerAuthentication = (
  * The device half of {@link SyncAuthMiddleware}: sends `headers` (the host's
  * credentials) with every RPC.
  *
+ * **Example** (Sending a device's credentials)
+ *
+ * ```ts
+ * import { SyncRpcMiddleware } from "@causalog/sync"
+ *
+ * declare const apiKey: string
+ *
+ * export const CredentialsLive = SyncRpcMiddleware.layerCredentialsClient({ "x-api-key": apiKey })
+ * // every RPC the device sends carries `x-api-key`
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -135,6 +161,18 @@ export const layerCredentialsClient = (headers: Readonly<Record<string, string>>
 
 /**
  * {@link layerCredentialsClient} sending `token` as `authorization: Bearer <token>`.
+ *
+ * **Example** (Sending a bearer token)
+ *
+ * ```ts
+ * import { SyncRpcMiddleware } from "@causalog/sync"
+ * import { Redacted } from "effect"
+ *
+ * declare const token: Redacted.Redacted<string>
+ *
+ * export const BearerLive = SyncRpcMiddleware.layerBearerClient(token)
+ * // every RPC carries `authorization: Bearer <token>`
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -172,6 +210,21 @@ export const layerProtocol = Layer.succeed(SyncProtocolMiddleware, (effect, { he
 /**
  * The device half of {@link SyncProtocolMiddleware}: sends `version` (this
  * code's `PROTOCOL_VERSION` by default) in the header of every RPC that needs it.
+ *
+ * **Example** (The device's middlewares)
+ *
+ * ```ts
+ * import { SyncRpcMiddleware } from "@causalog/sync"
+ * import { Layer, Redacted } from "effect"
+ *
+ * declare const token: Redacted.Redacted<string>
+ *
+ * export const DeviceMiddlewares = Layer.mergeAll(
+ *   SyncRpcMiddleware.layerProtocolClient(),
+ *   SyncRpcMiddleware.layerBearerClient(token)
+ * )
+ * // every RPC but Handshake carries `x-causalog-protocol: 10`
+ * ```
  *
  * @since 0.1.0
  * @experimental

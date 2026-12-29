@@ -226,6 +226,16 @@ const CONTACT_RESOLUTION_MS = 10_000
  * failure, and a cycle whose every chain the hub asked to retry without
  * saying when.
  *
+ * **Example** (The waits after consecutive failures)
+ *
+ * ```ts
+ * import { Duration } from "effect"
+ * import { PushWorker } from "@causalog/sync/device"
+ *
+ * export const waits = [1, 2, 3, 6].map((failures) => Duration.toSeconds(PushWorker.backoffFor(failures)))
+ * // [2, 4, 8, 30]
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -377,6 +387,20 @@ const outcomesOf = (chain: EventChain, reply: ChainReply | undefined): ChainOutc
  * two cannot disagree about what "sent" means: which events get marked, and
  * which verdicts count against them.
  *
+ * **Example** (One push cycle)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { PushWorker } from "@causalog/sync/device"
+ *
+ * // The scheduler's next batch, sent to the hub, its verdicts recorded on the device's store.
+ * export const once = Effect.gen(function* () {
+ *   const cycle = yield* PushWorker.pushOnce({ batchSize: 50, maxEventsPerBatch: 200 })
+ *   if (cycle._tag === "Sent") yield* Effect.logInfo(`${cycle.acked} acknowledged from the ${cycle.tier} rung`)
+ *   return cycle._tag // "Idle", "Sent", "Retry", "Unreachable" or "StorageFailed"
+ * }) // Effect<…, never, SyncQueue | Hub | PushScheduler>
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -504,6 +528,21 @@ export interface HandshakeResult {
  * it lacks. A hub that declares no watermark (protocol version 3) records
  * nothing.
  *
+ * **Example** (Opening a session)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { SyncProtocol } from "@causalog/sync"
+ * import { PushWorker } from "@causalog/sync/device"
+ * import { library } from "./library.js"
+ *
+ * export const open = Effect.gen(function* () {
+ *   const opened = yield* PushWorker.handshake(SyncProtocol.handshakeRequest(library, "front-desk-tablet"))
+ *   // reoffered > 0: the hub was restored from a backup and is offered those events again
+ *   return { hub: opened.response.hubInstance, reoffered: opened.reoffered }
+ * }) // Effect<…, HubCallError | StorageFailure, Hub>
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -557,6 +596,21 @@ export interface DrainResult {
  *
  * The deadline is checked BEFORE each cycle, so a drain overruns it by at most
  * one submit: size the budget to what fits in the margin.
+ *
+ * **Example** (Pushing everything pending, after a handshake)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { SyncProtocol } from "@causalog/sync"
+ * import { PushWorker } from "@causalog/sync/device"
+ * import { library } from "./library.js"
+ *
+ * // The handshake first, so chains are split by the budgets this hub announces.
+ * export const pushAll = PushWorker.drainPending({
+ *   ...PushWorker.defaultConfig,
+ *   handshake: SyncProtocol.handshakeRequest(library, "front-desk-tablet"),
+ * }).pipe(Effect.map((drained) => `${drained.acked} acknowledged in ${drained.cycles} cycles: ${drained.stoppedBy}`))
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -630,6 +684,24 @@ export const drainPending = (
  * `None` from the scheduler means nothing anywhere is eligible right now — not
  * that nothing is pending. With background backlog sync off, a device can idle
  * with work in hand until the deadline window opens.
+ *
+ * **Example** (A worker and the sync screen that follows it)
+ *
+ * ```ts
+ * import { Effect, Layer, Stream, SubscriptionRef } from "effect"
+ * import { SyncProtocol } from "@causalog/sync"
+ * import { PushScheduler, PushWorker } from "@causalog/sync/device"
+ * import { library } from "./library.js"
+ *
+ * export const worker = PushWorker.layer({
+ *   ...PushWorker.defaultConfig,
+ *   handshake: SyncProtocol.handshakeRequest(library, "front-desk-tablet"),
+ * }).pipe(Layer.provide(PushScheduler.layer("front-desk-tablet"))) // Layer<PushWorker, never, SyncQueue | Hub>
+ *
+ * export const screen = Effect.flatMap(PushWorker.PushWorker, (pushes) =>
+ *   Stream.runForEach(SubscriptionRef.changes(pushes.health), (h) => Effect.logInfo(h.failureKind ?? "in sync"))
+ * )
+ * ```
  *
  * @since 0.1.0
  * @experimental

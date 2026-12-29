@@ -135,6 +135,20 @@ export interface HubOptions {
  * with its own middlewares provided: its bearer token and its protocol
  * version, so the hub's layer carries neither.
  *
+ * **Example** (A hub in the same process, for a test)
+ *
+ * ```ts
+ * import { RpcTest } from "effect/rpc"
+ * import { SyncRpc } from "@causalog/sync"
+ * import { Sync } from "@causalog/sync/device"
+ *
+ * declare const token: string
+ *
+ * // The device's client talks to the hub's RPC handlers in memory, with no network.
+ * export const hub = Sync.rpc(RpcTest.makeClient(SyncRpc.EventSyncRpcs), { bearer: token })
+ * // pass it as `hub` to Sync.layerDevice; provide the hub's handlers to run it
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -154,6 +168,19 @@ export const rpc = <E, R>(
 /**
  * The hub served at `url` over HTTP (NDJSON), through the `HttpClient` in
  * context (`FetchHttpClient.layer` in a browser or on Node).
+ *
+ * **Example** (A hub over HTTP)
+ *
+ * ```ts
+ * import { Redacted } from "effect"
+ * import { Sync } from "@causalog/sync/device"
+ *
+ * declare const token: Redacted.Redacted<string>
+ *
+ * // Batches of at most 1 MB of chains, each call carrying the device's token.
+ * export const hub = Sync.http("https://library.example.com/rpc", { bearer: token, maxBytes: 1_000_000 })
+ * // HubConnection<never, HttpClient>: provide FetchHttpClient.layer
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -183,6 +210,19 @@ export const layerStateInMemory: Layer.Layer<StreamStateStore> = layerMemory
  * Where the device keeps the state of its selections, in a key-value
  * backing (`streamStateBacking(backing)` of `@causalog/kv`), beside the
  * events it describes: a restart while offline still serves what converged.
+ *
+ * **Example** (Selections' state that survives a restart)
+ *
+ * ```ts
+ * import { Sync } from "@causalog/sync/device"
+ * import type { StreamStateKV } from "causalog/sync-ports"
+ *
+ * // `streamStateBacking(backing)` of @causalog/kv, over the device's own key-value store.
+ * declare const backing: StreamStateKV
+ *
+ * export const state = Sync.layerStateInBacking(backing) // Layer<StreamStateStore>
+ * // pass it as `state` to Sync.layerDevice
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -316,6 +356,26 @@ const errorMessage = (error: { readonly _tag: string }): string =>
 /**
  * The device: its hub, its push scheduler, a replicator for its selections
  * with their state in `options.state`, over the device store in context.
+ *
+ * **Example** (A front-desk tablet of the library)
+ *
+ * ```ts
+ * import { Layer } from "effect"
+ * import { FetchHttpClient } from "effect/http"
+ * import { ReplicationStream, Sync } from "@causalog/sync/device"
+ * import { Filter, library } from "./library.js"
+ *
+ * declare const token: string
+ * const loans = ReplicationStream.make("loans", (_: {}) => Filter.tag("BookLoaned"))
+ *
+ * export const device = Sync.layerDevice(library, {
+ *   origin: "front-desk-tablet",
+ *   hub: Sync.http("https://library.example.com/rpc", { bearer: token }),
+ *   push: { selectors: [], holdBack: "1 hour" },
+ *   pull: [loans({})],
+ *   state: Sync.layerStateInMemory,
+ * }).pipe(Layer.provide(FetchHttpClient.layer)) // Layer<Sync.Device, never, Store.Device>
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -479,6 +539,19 @@ export const layerDevice = <E = never, R = never>(
  * interrupted there, which may be mid-call or mid-page, and the next drain
  * resumes it from its last stored page, losing and duplicating nothing. A
  * window of 0 does nothing.
+ *
+ * **Example** (A background task with 25 seconds to run)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Sync } from "@causalog/sync/device"
+ *
+ * export const backgroundSync = Effect.gen(function* () {
+ *   const report = yield* Sync.drain({ within: "25 seconds" })
+ *   yield* Effect.logInfo(`${report.pushed.acked} pushed, ${report.pulled.runs.length} selections pulled`)
+ *   return report.pulled.stoppedBy // "DONE", "UNREACHABLE", "STORAGE_FAILED", "DEADLINE" or "NOT_RUN"
+ * }) // Effect<PullStop, Sync.DrainError, Sync.Device>
+ * ```
  *
  * @since 0.1.0
  * @experimental

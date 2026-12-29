@@ -3,12 +3,16 @@
  * (`docs/architecture/target-api.md` §6).
  *
  * ```ts
- * const hub = Sync.layerHub({
- *   admit: Admission.make(registry, {
- *     relations: { assignedCourier: (actor, assignment, asOf) => … },
- *     standing: (actor, asOf) => …,
+ * import { Effect } from "effect"
+ * import { Admission, BackupSafe, Receive, Sync } from "@causalog/sync/hub"
+ * import { library } from "./library.js"
+ *
+ * export const hub = Sync.layerHub({
+ *   admit: Admission.make(library, {
+ *     // What the actor could read as of the position it last acknowledged.
+ *     standing: (_actor, _asOf) => Effect.succeed(Admission.standing((node) => node.tag === "BookAdded")),
  *   }),
- *   receive: Receive.where((actor, node) => …), // or `Receive.everything`
+ *   receive: Receive.where((_actor, node) => node.tag !== "MemberRegistered"), // or `Receive.everything`
  *   backupSafe: BackupSafe.behind({ events: 10_000 }), // or `BackupSafe.atHead` for a store with no backups
  * })
  * ```
@@ -31,7 +35,9 @@
  * watermark:
  *
  * ```ts
- * const hub = Sync.layerHubTrusted({ backupSafe: BackupSafe.behind({ events: 10_000 }) })
+ * import { BackupSafe, Sync } from "@causalog/sync/hub"
+ *
+ * export const hub = Sync.layerHubTrusted({ backupSafe: BackupSafe.behind({ events: 10_000 }) })
  * ```
  *
  * @module
@@ -50,6 +56,22 @@ import type { HubOptions, HubStore, TrustedHubOptions } from "./SyncServer.js"
  * The hub: the sync RPC handlers and the `SyncServer` behind them, judging
  * its devices by `options` (see the module's comment).
  *
+ * **Example** (A hub judging the library's devices)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Admission, BackupSafe, Receive, Sync } from "@causalog/sync/hub"
+ * import { library } from "./library.js"
+ *
+ * export const hub = Sync.layerHub({
+ *   admit: Admission.make(library, { standing: () => Effect.succeed(Admission.everything) }),
+ *   // Devices receive the catalogue and the loans, never the member register.
+ *   receive: Receive.where((_actor, node) => node.tag !== "MemberRegistered"),
+ *   backupSafe: BackupSafe.behind({ events: 10_000 }),
+ * })
+ * // Layer<… | SyncServer, never, HubStore | …>: serve it with the sync RPCs
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -63,6 +85,20 @@ export const layerHub = <App = unknown>(options: HubOptions<App>) =>
  * hub declares its head without saying so), and checks claimed times
  * against its clock as {@link layerHub} does (`clockAhead`, 5 minutes unless
  * given; `false` for none).
+ *
+ * **Example** (A trusted hub over a memory store, for tests)
+ *
+ * ```ts
+ * import { Layer } from "effect"
+ * import { Memory } from "causalog/memory"
+ * import { BackupSafe, Sync } from "@causalog/sync/hub"
+ * import { library } from "./library.js"
+ *
+ * // Every caller is trusted, and no claimed time is held for the hub's clock.
+ * export const hub = Sync.layerHubTrusted({ backupSafe: BackupSafe.atHead, clockAhead: false }).pipe(
+ *   Layer.provideMerge(Memory.layer(library))
+ * )
+ * ```
  *
  * @since 0.1.0
  * @experimental

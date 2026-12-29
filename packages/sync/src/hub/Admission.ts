@@ -5,12 +5,29 @@
  * supplies until the policy derives them (0.4).
  *
  * ```ts
- * const hub = Sync.layerHub({
- *   admit: Admission.make(registry, {
- *     relations: { assignedCourier: (actor, assignment, asOf) => … },
- *     standing: (actor, asOf) => …,   // what the actor could read at `asOf`
+ * import { Effect, Schema as S } from "effect"
+ * import { Registry } from "causalog"
+ * import { Admission, BackupSafe, Receive, Sync } from "@causalog/sync/hub"
+ *
+ * const couriers = Registry.define({
+ *   Fleet: {
+ *     Assigned: { payload: { courier: S.String }, oneFactPer: "occurrence" },
+ *     Scanned: {
+ *       payload: { barcode: S.String },
+ *       backlinks: { assignment: "Assigned" },
+ *       oneFactPer: "occurrence",
+ *       authoring: { device: { relation: "assignedCourier", at: "assignment" } },
+ *     },
+ *   },
+ * })
+ * declare const isAssigned: Admission.Relation<unknown>
+ *
+ * export const hub = Sync.layerHub({
+ *   admit: Admission.make(couriers, {
+ *     relations: { assignedCourier: (actor, assignment, asOf) => isAssigned(actor, assignment, asOf) },
+ *     standing: (_actor, _asOf) => Effect.succeed(Admission.everything), // what the actor could read at `asOf`
  *   }),
- *   receive: Receive.where((actor, node) => …),
+ *   receive: Receive.where((_actor, node) => node.tag !== "Assigned"),
  *   backupSafe: BackupSafe.behind({ events: 10_000 }),
  * })
  * ```
@@ -84,6 +101,16 @@ export interface Standing {
 
 /**
  * A {@link Standing} from a predicate over the event.
+ *
+ * **Example** (A standing that reads the catalogue only)
+ *
+ * ```ts
+ * import { Admission } from "@causalog/sync/hub"
+ *
+ * // Every book, and nothing of the loans or the members.
+ * export const catalogueOnly = Admission.standing((node) => node.tag === "BookAdded")
+ * // Standing
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -168,6 +195,20 @@ export interface Refusal {
  * The verdict as the device is answered: a quarantined event with an
  * {@link Verdict} `answer` is answered as that refusal.
  *
+ * **Example** (What the device hears of a held event)
+ *
+ * ```ts
+ * import { Admission } from "@causalog/sync/hub"
+ *
+ * const held: Admission.Verdict = {
+ *   _tag: "Quarantined",
+ *   reason: "its book is outside the member's standing",
+ *   answer: { _tag: "Refused", reason: "its book is not held" },
+ * }
+ * export const told = Admission.answered(held)
+ * // { _tag: "Refused", reason: "its book is not held" }
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -185,6 +226,16 @@ export const admitted: Verdict = { _tag: "Admitted" }
 /**
  * The verdict that holds the event in the hub's quarantine, for `reason`.
  *
+ * **Example** (A check that holds every return for review)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Admission } from "@causalog/sync/hub"
+ *
+ * export const reviewReturns: Admission.Check<unknown> = (event) =>
+ *   Effect.succeed(event.tag === "BookReturned" ? Admission.quarantined("returns are reviewed") : undefined)
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -192,6 +243,16 @@ export const quarantined = (reason: string): Verdict => ({ _tag: "Quarantined", 
 
 /**
  * The verdict that refuses the event, for `reason`.
+ *
+ * **Example** (A check that refuses registrations from devices)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Admission } from "@causalog/sync/hub"
+ *
+ * export const atTheDesk: Admission.Check<unknown> = (event) =>
+ *   Effect.succeed(event.tag === "MemberRegistered" ? Admission.refused("members register at the desk") : undefined)
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -260,6 +321,22 @@ export type Check<Actor> = (
  * every event the checks admit, and may hold it (a verdict) or not
  * (`undefined`). So no event skips a check by following a parent that the
  * clock alone holds.
+ *
+ * **Example** (The verdicts of a pushed chain's events)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Admission } from "@causalog/sync/hub"
+ *
+ * declare const events: ReadonlyArray<Admission.SubmittedEvent>
+ * declare const context: Admission.CheckContext<unknown>
+ *
+ * const atTheDesk: Admission.Check<unknown> = (event) =>
+ *   Effect.succeed(event.tag === "MemberRegistered" ? Admission.refused("members register at the desk") : undefined)
+ *
+ * export const verdicts = Admission.judge([atTheDesk], events, context)
+ * // Effect<ReadonlyArray<Verdict>, StorageFailure>: one per event, in order
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -335,6 +412,17 @@ export const CLOCK_AHEAD = "ClockAhead"
 /**
  * Whether `verdict` holds its event for {@link CLOCK_AHEAD}.
  *
+ * **Example** (Whether the hub's clock releases a held event)
+ *
+ * ```ts
+ * import { Admission } from "@causalog/sync/hub"
+ *
+ * declare const verdict: Admission.Verdict
+ *
+ * export const releasedByClock = Admission.isClockAhead(verdict)
+ * // true for Admission.quarantined(Admission.CLOCK_AHEAD)
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -343,6 +431,19 @@ export const isClockAhead = (verdict: Verdict): boolean =>
 
 /**
  * The reason an event is quarantined with when it backlinks a quarantined event.
+ *
+ * **Example** (Whether an event is held only for its parent)
+ *
+ * ```ts
+ * import { Admission } from "@causalog/sync/hub"
+ *
+ * declare const verdict: Admission.Verdict
+ * declare const loanId: string
+ *
+ * export const heldWithItsLoan =
+ *   verdict._tag === "Quarantined" && verdict.reason === Admission.parentQuarantined(loanId)
+ * // "parent <loanId> is quarantined" is the reason a return of a held loan gets
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -406,6 +507,18 @@ export interface OverBudget {
  * The first chain-shaped budget a chain is over (`chainEvents`, then
  * `chainDepth`), if any. An event's depth is the length of the longest path
  * of in-chain backlinks from it (0 for an event with no parent in the chain).
+ *
+ * **Example** (Whether a chain is too deep for a tighter budget)
+ *
+ * ```ts
+ * import { Admission } from "@causalog/sync/hub"
+ * import type { EventChain } from "@causalog/sync"
+ *
+ * declare const chain: EventChain
+ *
+ * export const over = Admission.chainOverBudget(chain, { ...Admission.defaultBudgets, chainDepth: 16 })
+ * // OverBudget | undefined, e.g. { budget: "chainDepth", limit: 16, count: 20, chainId }
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -535,6 +648,24 @@ export type MakeOptions<Actor, Events> = RelationsOption<Events, Actor> & {
  * (`standing: (actor: Actor.Value<App>, asOf) => …`), or given after the
  * registry's type (`make<typeof registry, Actor.Value<App>>(registry, …)`);
  * `make<Actor.Value<App>>(…)` does not compile.
+ *
+ * **Example** (Admission for the library's devices)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Admission } from "@causalog/sync/hub"
+ * import { library } from "./library.js"
+ *
+ * export const admit = Admission.make(library, {
+ *   // What the actor could read as of the position it last acknowledged: here, everything.
+ *   standing: () => Effect.succeed(Admission.everything),
+ *   checks: [
+ *     (event) => Effect.succeed(event.tag === "BookReturned" ? Admission.quarantined("returns are reviewed") : undefined),
+ *   ],
+ *   budgets: { chainEvents: 500 },
+ * })
+ * // Admission<Actor.Value>: the hub's `admit`
+ * ```
  *
  * @since 0.1.0
  * @experimental

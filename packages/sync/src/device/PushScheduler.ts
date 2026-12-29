@@ -103,6 +103,22 @@ export const allWindow: PushWindow = { _tag: "All" }
 /**
  * The window of chains with an event that occurred within `age` of now.
  *
+ * **Example** (Recent loans first)
+ *
+ * ```ts
+ * import { Duration } from "effect"
+ * import { PushScheduler } from "@causalog/sync/device"
+ * import { Filter } from "./library.js"
+ *
+ * // Loans of the last day go first; older ones wait for the residual.
+ * export const recentLoans: PushScheduler.PushSelector = {
+ *   name: "recent-loans",
+ *   filter: Filter.tag("BookLoaned"),
+ *   priority: 1,
+ *   window: PushScheduler.since(Duration.hours(24)),
+ * }
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -114,6 +130,22 @@ export const since = (age: Duration.Duration): PushWindow => ({
 /**
  * The window of chains whose earliest event occurred more than `age` ago.
  *
+ * **Example** (Old returns before anything else)
+ *
+ * ```ts
+ * import { Duration } from "effect"
+ * import { PushScheduler } from "@causalog/sync/device"
+ * import { Filter } from "./library.js"
+ *
+ * // Returns held back for two days outrank every other selector.
+ * export const overdueReturns: PushScheduler.PushSelector = {
+ *   name: "overdue-returns",
+ *   filter: Filter.tag("BookReturned"),
+ *   priority: 10,
+ *   window: PushScheduler.olderThan(Duration.days(2)),
+ * }
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -124,6 +156,21 @@ export const olderThan = (age: Duration.Duration): PushWindow => ({
 
 /**
  * The window of chains with an event that occurred from `from` to `to`.
+ *
+ * **Example** (The loans of one opening day)
+ *
+ * ```ts
+ * import { DateTime } from "effect"
+ * import { PushScheduler } from "@causalog/sync/device"
+ * import { Filter } from "./library.js"
+ *
+ * // Pinned when it is made: the same span on every arbitration.
+ * export const openingDay: PushScheduler.PushRequest = {
+ *   name: "opening-day",
+ *   filter: Filter.tag("BookLoaned"),
+ *   window: PushScheduler.between(DateTime.makeUnsafe("2026-12-28T09:00:00Z"), DateTime.makeUnsafe("2026-12-28T17:00:00Z")),
+ * }
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -322,6 +369,21 @@ const byPriority = (selectors: ReadonlyArray<PushSelector>): ReadonlyArray<PushS
 /**
  * Builds the push scheduler for the device `origin`, over its store's sync queue.
  *
+ * **Example** (Asking for the next batch)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { PushScheduler } from "@causalog/sync/device"
+ * import { Filter } from "./library.js"
+ *
+ * export const next = Effect.gen(function* () {
+ *   const scheduler = yield* PushScheduler.make("front-desk-tablet", {
+ *     selectors: [{ name: "loans", filter: Filter.tag("BookLoaned"), priority: 1 }],
+ *   })
+ *   return yield* scheduler.nextBatch(50) // Option<PushBatch>: tier "SELECTOR", source "loans", while loans are pending
+ * }) // Effect<Option<PushBatch>, StorageFailure, SyncQueue>
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -419,6 +481,20 @@ export const make = (
 
 /**
  * {@link make} as a layer.
+ *
+ * **Example** (Loans first, and a floor for the rest)
+ *
+ * ```ts
+ * import { Duration } from "effect"
+ * import { PushScheduler } from "@causalog/sync/device"
+ * import { Filter } from "./library.js"
+ *
+ * // The residual takes only what is older than an hour; newer work leaves through the selector.
+ * export const scheduler = PushScheduler.layer("front-desk-tablet", {
+ *   selectors: [{ name: "loans", filter: Filter.tag("BookLoaned"), priority: 1 }],
+ *   deadline: Duration.hours(1),
+ * }) // Layer<PushScheduler, never, SyncQueue>
+ * ```
  *
  * @since 0.1.0
  * @experimental

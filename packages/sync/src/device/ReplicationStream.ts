@@ -75,6 +75,20 @@ const canonicalizeSeed = (seed: StreamSeed): StreamSeed => ({
  * independently by the liveness probe, so adding one seed to a selection must not
  * invalidate the recorded counts of the others.
  *
+ * **Example** (The key of each seed)
+ *
+ * ```ts
+ * import { Model } from "causalog"
+ * import { ReplicationStream } from "@causalog/sync/device"
+ * import { library } from "./library.js"
+ *
+ * const { Filter } = Model.kit(library)
+ * const loans = ReplicationStream.constant("loans", [Filter.tag("BookLoaned"), Filter.tag("BookReturned")])
+ *
+ * // One key per seed: the probe counts each seed on its own.
+ * export const seedKeys = loans.seeds.map(ReplicationStream.deriveSeedKey) // two strings
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -84,6 +98,21 @@ export const deriveSeedKey = (seed: StreamSeed): string => hashCanonical(canonic
  * Derive the content address of a selection. Seeds are a *set*, so they are sorted
  * by their own canonical form before hashing — `[a, b]` and `[b, a]` name the
  * same selection and must produce the same key.
+ *
+ * **Example** (A selection's key ignores the order of its seeds)
+ *
+ * ```ts
+ * import { Model } from "causalog"
+ * import { ReplicationStream } from "@causalog/sync/device"
+ * import { library } from "./library.js"
+ *
+ * const { Filter } = Model.kit(library)
+ * const { seeds } = ReplicationStream.constant("catalog", [Filter.tag("BookAdded"), Filter.tag("BookLoaned")])
+ *
+ * export const same =
+ *   ReplicationStream.deriveStreamKey("catalog", seeds) ===
+ *   ReplicationStream.deriveStreamKey("catalog", [...seeds].reverse()) // true
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -180,6 +209,21 @@ export class SelectionNotCarried extends S.TaggedError<SelectionNotCarried>()("S
  * never widened: one by `ids`, one with a role path, one with an `occurredAt`
  * window.
  *
+ * **Example** (One leaf as the wire carries it)
+ *
+ * ```ts
+ * import { Model } from "causalog"
+ * import { ReplicationStream } from "@causalog/sync/device"
+ * import { library } from "./library.js"
+ *
+ * const { Filter } = Model.kit(library)
+ * const leaf = Filter.tag("BookAdded").where({ isbn: "978-0300078152" })
+ *
+ * // A leaf of a selection's filter (not an `or`), in the shape the wire carries.
+ * export const seed = leaf._tag === "LineageEventFilter" ? ReplicationStream.seedOf(leaf) : undefined
+ * // { eventTag: "BookAdded", payloadPredicate: …, tracesTo: {} }
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -231,11 +275,22 @@ const descriptorOf = (
  * nothing and commits to nothing. A filter the wire cannot carry throws
  * {@link SelectionNotCarried} there.
  *
- * @example
+ * **Example** (A member's loans, a selection with a parameter)
+ *
  * ```ts
- * const memberLoans = ReplicationStream.make("memberLoans", (p: { member: typeof MemberId.Type }) =>
+ * import { Model } from "causalog"
+ * import { ReplicationStream } from "@causalog/sync/device"
+ * import { Id, library } from "./library.js"
+ *
+ * const { Filter } = Model.kit(library)
+ * const MemberId = Id("MemberRegistered")
+ *
+ * export const memberLoans = ReplicationStream.make("memberLoans", (p: { readonly member: typeof MemberId.Type }) =>
  *   Filter.tag("BookLoaned").tracesTo(p.member, { anyRole: "MemberRegistered" })
  * )
+ *
+ * declare const mary: typeof MemberId.Type
+ * export const marysLoans = memberLoans({ member: mary }) // a ReplicationStreamDescriptor
  * ```
  *
  * @since 0.1.0
@@ -255,9 +310,18 @@ export const make =
  * expressible as an ordinary descriptor so the push scheduler needs no special
  * case for it.
  *
- * @example
+ * **Example** (The residual push stream, and a fixed selection)
+ *
  * ```ts
+ * import { Model } from "causalog"
+ * import { ReplicationStream } from "@causalog/sync/device"
+ * import { library } from "./library.js"
+ *
+ * const { Filter } = Model.kit(library)
+ * // No filter: every pending event.
  * export const allPending = ReplicationStream.constant("allPending", [])
+ *
+ * export const catalog = ReplicationStream.constant("catalog", [Filter.tag("BookAdded"), Filter.tag("MemberRegistered")])
  * ```
  *
  * @since 0.1.0
@@ -273,6 +337,20 @@ export const constant = <Reg extends Registry.Any = Registry.Any>(
  *
  * The residual stream is the one selection whose closure step is a no-op, because
  * nothing was excluded for the closure to repair.
+ *
+ * **Example** (Telling the residual stream apart)
+ *
+ * ```ts
+ * import { Model } from "causalog"
+ * import { ReplicationStream } from "@causalog/sync/device"
+ * import { library } from "./library.js"
+ *
+ * const { Filter } = Model.kit(library)
+ * export const everything = ReplicationStream.isUnfiltered(ReplicationStream.constant("allPending", [])) // true
+ * export const catalog = ReplicationStream.isUnfiltered(
+ *   ReplicationStream.constant("catalog", [Filter.tag("BookAdded")])
+ * ) // false
+ * ```
  *
  * @since 0.1.0
  * @experimental

@@ -126,6 +126,20 @@ const agrees = (plan: Rewrite.RewritePlan, hub: WireRewrite, held: ReadonlySet<s
 /**
  * Catches the device's store up with the hub's history rewrites (see the module's comment).
  *
+ * **Example** (Catching up with the hub's rewrites)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Rewrites } from "@causalog/sync/device"
+ *
+ * declare const transforms: ReadonlyArray<Rewrites.RegisteredTransform>
+ *
+ * export const caughtUp = Effect.gen(function* () {
+ *   const result = yield* Rewrites.follow({ transforms, origin: "courier-phone-17" })
+ *   return { version: result.hubVersion, applied: result.applied.length } // nothing applied when already caught up
+ * })
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */

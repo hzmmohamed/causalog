@@ -115,6 +115,19 @@ export const RECENTLY_SEEN_DAYS = 30
  * check reads as `recorded` (rule 1), as
  * `recorded: (since) => Sync.recentRegistries({ since })`.
  *
+ * **Example** (The registries the hub's devices ran last week)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Sync } from "@causalog/sync/hub"
+ *
+ * export const lastWeek = Effect.gen(function* () {
+ *   const seen = yield* Sync.recentRegistries({ days: 7 })
+ *   return seen.map(({ origin, fingerprint }) => `${origin}: ${fingerprint}`)
+ * })
+ * // Effect<ReadonlyArray<string>, StorageFailure, DeviceLedger>
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */

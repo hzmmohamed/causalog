@@ -54,6 +54,20 @@ type ChainOutcome =
  *   the chains not sent get a retryable verdict (not evidence against them)
  *   and the answered ones keep theirs, so their acks are not lost.
  *
+ * **Example** (Sending chains within a byte cap)
+ *
+ * ```ts
+ * import { HubClient, SyncProtocol, type BatchTooLarge, type EventChain } from "@causalog/sync"
+ * import type { ChainResult } from "causalog/sync-ports"
+ * import type { Effect } from "effect"
+ *
+ * declare const chains: ReadonlyArray<EventChain>
+ * declare const send: (batch: ReadonlyArray<EventChain>) => Effect.Effect<ReadonlyArray<ChainResult>, BatchTooLarge>
+ *
+ * export const replies = HubClient.submitWithinBytes({ chains, maxBytes: SyncProtocol.SYNC_MAX_BATCH_BYTES, send })
+ * // Effect<ReadonlyArray<ChainReply>, HubUnreachable>: one reply per chain, in order
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -194,6 +208,23 @@ export interface RpcHubOptions {
  * ({@link submitWithinBytes}), halving a batch the hub refuses as too large; an
  * answer that does not decode counts as no answer.
  *
+ * **Example** (A hub over HTTP)
+ *
+ * ```ts
+ * import { HubClient, SyncRpc } from "@causalog/sync"
+ * import { Effect } from "effect"
+ * import { RpcClient, RpcSerialization } from "effect/rpc"
+ *
+ * export const hub = Effect.gen(function* () {
+ *   const client = yield* RpcClient.make(SyncRpc.EventSyncRpcs)
+ *   return HubClient.rpc(client, { origin: "phone-1" })
+ * }).pipe(
+ *   Effect.provide(RpcClient.layerProtocolHttp({ url: "https://hub.example.com/sync" })),
+ *   Effect.provide(RpcSerialization.layerNdjson)
+ * )
+ * // Effect<HubService, never, HttpClient | the middlewares | Scope>
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -238,6 +269,18 @@ export const rpc = (
 
 /**
  * {@link rpc} as a layer.
+ *
+ * **Example** (Providing the hub to a device)
+ *
+ * ```ts
+ * import { HubClient, SyncRpc } from "@causalog/sync"
+ * import type { RpcClient, RpcClientError } from "effect/rpc"
+ *
+ * declare const client: RpcClient.FromGroup<typeof SyncRpc.EventSyncRpcs, RpcClientError.RpcClientError>
+ *
+ * export const HubLive = HubClient.layerRpc(client, { origin: "phone-1" })
+ * // Layer<Hub>: the device's push and pull go through `client`
+ * ```
  *
  * @since 0.1.0
  * @experimental
