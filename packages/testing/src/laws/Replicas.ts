@@ -419,7 +419,7 @@ const insert = (wire: FetchEventResponse) =>
  * Builds `k` replicas of `registry`'s event registry, each with `setup` run at
  * logical time 0 (see the module comment). The stores live as long as the scope.
  *
- * **Example** (Two desks lending one book apart)
+ * **Example** (A book added at one desk reaches the other)
  *
  * ```ts
  * import { Actor } from "causalog"
@@ -430,11 +430,12 @@ const insert = (wire: FetchEventResponse) =>
  * const seeded = setup.pipe(Actor.provide(Actor.system("library/test")))
  *
  * const program = Effect.gen(function* () {
- *   const cluster = yield* Replicas.make(Library, { replicas: 2, setup: seeded })
- *   yield* cluster.run(0, "bookAdded", { title: "Emma", isbn: "978-0141439587" })
- *   yield* cluster.sync(0, 1)
- *   const comparison = yield* cluster.compare
- *   console.log(comparison.equal, comparison.sizes)
+ *   const desks = yield* Replicas.make(Library, { replicas: 2, setup: seeded })
+ *   // `run` names the command as the model does: `BookAdded`, not its event's id.
+ *   yield* desks.run(0, "BookAdded", { title: "Emma", isbn: "978-0141439587" })
+ *   yield* desks.sync(0, 1)
+ *   const { equal, sizes } = yield* desks.compare
+ *   console.log(equal, sizes) // true [3, 3]
  * }).pipe(Effect.scoped)
  * ```
  *

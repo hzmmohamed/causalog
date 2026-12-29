@@ -66,11 +66,11 @@ export interface LawQuery {
  *
  * ```ts
  * import { Rewrite as RewriteLaw } from "@causalog/testing/internal"
- * import { EverLoaned } from "./library.js"
+ * import { EverLoaned, Id } from "./library.js"
  *
  * // One run per book the history holds, with the ids of the original store.
  * const lent = RewriteLaw.query(EverLoaned, (events) =>
- *   events.filter((event) => event.tag === "BookAdded").map((event) => ({ book: event.id as never }))
+ *   events.filter((event) => event.tag === "BookAdded").map((event) => ({ book: Id("BookAdded").make(event.id) }))
  * )
  * ```
  *
@@ -200,12 +200,26 @@ export const check = (options: LawOptions, plan: History.HistoryPlan): Effect.Ef
  * import * as fc from "fast-check"
  * import { Rewrite } from "causalog"
  * import { Rewrite as RewriteLaw } from "@causalog/testing/internal"
- * import { EverLoaned, Filter, library, Query } from "./library.js"
+ * import { EverLoaned, Filter, Id, library, Query } from "./library.js"
  *
- * const rename = Rewrite.transform("MarkNames", { registry: library, tags: ["MemberRegistered"], map: (e) => ({ payload: { name: `${e.payload.name}!` } }) })
- * const names = Query.make("Names", { description: "Every name.", params: {}, sources: () => Filter.tag("MemberRegistered"), fold: (f) => f.list((e) => e.payload.name), bound: { events: 100 } })
- * // `EverLoaned` reads no name, so it must answer the same; `Names` must be caught.
- * const holds = [RewriteLaw.query(EverLoaned, (held) => held.filter((e) => e.tag === "BookAdded").map((e) => ({ book: e.id as never })))]
+ * const rename = Rewrite.transform("MarkNames", {
+ *   registry: library,
+ *   tags: ["MemberRegistered"],
+ *   map: (e) => ({ payload: { name: `${e.payload.name}!` } }),
+ * })
+ * const names = Query.make("Names", {
+ *   description: "Every name.",
+ *   params: {},
+ *   sources: () => Filter.tag("MemberRegistered"),
+ *   fold: (f) => f.list((e) => e.payload.name),
+ *   bound: { events: 100 },
+ * })
+ * // `EverLoaned` reads no name, so it must answer the same; `Names` must be caught. A yes-or-no answer is
+ * // chosen on purpose: the law compares a list's answer in order, and two events at the same `occurredAt`
+ * // are folded by id, which a rewrite changes.
+ * const books = (held: ReadonlyArray<RewriteLaw.HeldEvent>) =>
+ *   held.filter((e) => e.tag === "BookAdded").map((e) => ({ book: Id("BookAdded").make(e.id) }))
+ * const holds = [RewriteLaw.query(EverLoaned, books)]
  * fc.assert(RewriteLaw.property({ registry: library, transform: rename, holds, detects: RewriteLaw.query(names, () => [{}]) }))
  * ```
  *

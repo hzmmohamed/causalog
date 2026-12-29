@@ -589,10 +589,10 @@ export const failuresHere = (
  * **Example** (The answer a rule judges)
  *
  * ```ts
+ * import { Commands } from "causalog"
  * import { Effect } from "effect"
  * import { Rules } from "@causalog/testing/internal"
  * import { LoanBook, OneOpenLoanPerBook, setup } from "./library.js"
- * import { Commands } from "causalog"
  *
  * const program = Effect.gen(function* () {
  *   const { book, member } = yield* setup

@@ -92,8 +92,8 @@ export interface Ref {
  *
  * const story = Story.make(Library)
  *   .given(Library.commands.BookAdded, { title: "Emma", isbn: "978-0141439587" }, { as: "book" })
- *   .given(Library.commands.MemberRegistered, { name: "Mary" }, { as: "mary" })
- *   .when(Library.commands.LoanBook, { book: Story.ref("book"), member: Story.ref("mary"), day: "2026-12-14" })
+ *   .given(Library.commands.MemberRegistered, { name: "Mary" }, { as: "member" })
+ *   .when(Library.commands.LoanBook, { book: Story.ref("book"), member: Story.ref("member"), day: "2026-12-14" })
  *   .then({ loan: "BookLoaned" })
  * ```
  *

@@ -854,10 +854,9 @@ export const run = (model: ModelCommands, options: ExploreOptions = {}): Effect.
  * **Example** (Reading the store an explored sequence leaves)
  *
  * ```ts
- * import { Actor } from "causalog"
+ * import { Actor, EventStore } from "causalog"
  * import { Effect, Stream } from "effect"
  * import { Explore } from "@causalog/testing/internal"
- * import { EventStore } from "causalog"
  * import { Filter, Library, setup } from "./library.js"
  *
  * const asTest = Actor.provide(Actor.system("test"))
@@ -866,7 +865,9 @@ export const run = (model: ModelCommands, options: ExploreOptions = {}): Effect.
  * const program = Effect.gen(function* () {
  *   const explored = yield* Explore.run(Library, { setup: setupAs, depth: 2 })
  *   const last = explored.sequences.at(-1) ?? []
- *   const loans = Effect.flatMap(Effect.service(EventStore), (store) => store.queryEncoded(Filter.tag("BookLoaned")).pipe(Stream.runCollect))
+ *   const loans = Effect.flatMap(Effect.service(EventStore), (store) =>
+ *     store.queryEncoded(Filter.tag("BookLoaned")).pipe(Stream.runCollect)
+ *   )
  *   console.log(yield* Explore.replay(Library, last, loans, { setup: setupAs }))
  * }).pipe(asTest)
  * ```
