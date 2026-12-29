@@ -20,7 +20,7 @@ An error is one of two kinds:
 A command's own refusals are not in the catalogue: a requirement names its refusal with `refuse("BookAlreadyLoaned")`,
 and the command fails with that tag ([Commands](./commands#a-requirement)). They are `CommandRefused` below.
 
-The [error catalogue](https://github.com/hzmmohamed/causalog/blob/main/api/errors.md) is the full list, generated
+The [error catalogue](/reference/errors) is the full list, generated
 from the source: each tag's kind, whether it is retryable, its HTTP status, its MCP mapping, the sync verdict it
 gives, and its entry point. The tables below give the HTTP status; the catalogue's meaning column says more.
 
