@@ -72,15 +72,13 @@ describe("#501: DraftEventChain.make", () => {
  * through `getRequiredInputs()`, `getDefinedNodes()` and `hasUnsatisfiedInputs()`.
  */
 describe("#371: a chain's readers", () => {
-	it.fails("#371: a chain's slots and nodes are properties, required and defined", () => {
+	it("#371: a chain's slots and nodes are properties, required and defined", () => {
 		const book = DraftEventChain.make(registry).add("shipment", (ctx) => ({
 			tag: "ShipmentBooked",
 			payload: { reference: "R1" },
 			backlinks: { customer: ctx.input("customer", "CustomerSignedUp") },
 		}))
-		// @ts-expect-error #371: not built yet
 		expect(book.required).toEqual([{ name: "customer", tag: "CustomerSignedUp" }])
-		// @ts-expect-error #371: not built yet
 		expect(book.defined).toEqual([{ name: "shipment", tag: "ShipmentBooked" }])
 
 		const signUp = DraftEventChain.make(registry).add("customer", {
@@ -89,9 +87,7 @@ describe("#371: a chain's readers", () => {
 			backlinks: {},
 		})
 		const composed = signUp.compose(book, { customer: "customer" })
-		// @ts-expect-error #371: not built yet
 		expect(composed.required).toEqual([])
-		// @ts-expect-error #371: not built yet
 		const defined: ReadonlyArray<{ name: string; tag: string }> = composed.defined
 		expect([...defined].sort((a, b) => a.name.localeCompare(b.name))).toEqual([
 			{ name: "customer", tag: "CustomerSignedUp" },

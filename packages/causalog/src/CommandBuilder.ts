@@ -447,7 +447,10 @@ type ContextStream<EReg extends AnyRegistry> = Stream.Stream<StoredEvent<EReg>>
 const withoutActor = <A, E>(self: Effect.Effect<A, E>): Effect.Effect<A, E> =>
 	Effect.updateContext(self, (context: Context.Context<never>) => Context.omit(Actor.Host.Any)(context))
 
-/** A chain with every input slot filled: one a handler may return. */
+/**
+ * A chain with every input slot filled: one a handler may return, whatever
+ * tags its `add` accepts (`handle`'s chain takes only the command's `emits`).
+ */
 export type SatisfiedChain<EReg extends AnyRegistry> = DraftEventChain<
 	EReg,
 	DraftEventChain.Defined,

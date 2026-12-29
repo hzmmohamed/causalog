@@ -190,7 +190,7 @@ let compiled: Record<string, ReadonlyArray<Diagnostic>> | undefined
 const compilation = () => (compiled ??= compile("criteria-371-type-messages", snippets))
 
 describe("#371: type errors aimed at what the user wrote", () => {
-	it.fails(
+	it(
 		"#371: a chain's type errors name the problem as a property, as a command's do",
 		() => {
 			const diagnostics = compilation()
@@ -214,7 +214,7 @@ describe("#371: type errors aimed at what the user wrote", () => {
 		60_000
 	)
 
-	it.fails(
+	it(
 		"#371: a tag outside emits is refused at the tag the handler wrote, on the message's first line",
 		() => {
 			const diagnostics = compilation()

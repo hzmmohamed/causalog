@@ -39,7 +39,7 @@ export { Prunable, Sequenced } from "./StoreCapabilities.js"
 export type { Store } from "./StoreCapabilities.js"
 
 // Appending: the draft event chain (`DraftPayloadInvalid` and `ChainRefUnresolved` are the root's).
-export { DraftEventChain, type ChainBacklinks, type ChainTypeError } from "./DraftEventChain.js"
+export { DraftEventChain, type ChainBacklinks } from "./DraftEventChain.js"
 export type { ChainResolutionFailure } from "./ChainResolution.js"
 
 // Stored events.

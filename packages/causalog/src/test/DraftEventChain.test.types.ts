@@ -95,7 +95,7 @@ const zoneChain = DraftEventChain.make(registry)
 	}))
 
 // Check what inputs are needed
-console.log(zoneChain.getRequiredInputs())
+console.log(zoneChain.required)
 // => [{ name: "projectId", tag: "ProjectCreated" }, { name: "user", tag: "PersonHired" }]
 
 // This does NOT compile - zoneChain has unsatisfied inputs:

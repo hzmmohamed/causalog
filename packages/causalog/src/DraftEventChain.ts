@@ -375,11 +375,11 @@ type ExtractInputsFromBacklinks<Backlinks> = {
 // Compile-time naming checks
 // ============================================================================
 
-/**
- * Stands in for a parameter type when a call would break a naming rule; the
- * compiler then reports the message as the type the argument should have.
- */
-export type ChainTypeError<Msg extends string> = { readonly __error: Msg }
+// A call that would break a naming rule gets, for the parameter at fault, an
+// object type whose one property's name is the message and whose value is the
+// name at fault: the compiler then prints both where the argument is (the idiom
+// `EmitsWithin` and `Registry.define`'s checks use). Each is written out where
+// it is used, so a message never shows an alias of its own.
 
 type Simplify<T> = { [K in keyof T]: T[K] } & {}
 
@@ -394,10 +394,10 @@ type Simplify<T> = { [K in keyof T]: T[K] } & {}
 // or concats two differently-registry-typed chains. `any` is the only
 // position-filler that is assignable both ways regardless of variance.
 /* eslint-disable @typescript-eslint/no-explicit-any -- see comment above */
-type DefinedOf<C> = C extends DraftEventChain<any, infer D, any, any> ? D : never
-type RequiredOf<C> = C extends DraftEventChain<any, any, infer R, any> ? R : never
-type AppendedOf<C> = C extends DraftEventChain<any, any, any, infer A> ? A : never
-type RegistryOf<C> = C extends DraftEventChain<infer R, any, any, any> ? R : never
+type DefinedOf<C> = C extends DraftEventChain<any, infer D, any, any, any> ? D : never
+type RequiredOf<C> = C extends DraftEventChain<any, any, infer R, any, any> ? R : never
+type AppendedOf<C> = C extends DraftEventChain<any, any, any, infer A, any> ? A : never
+type RegistryOf<C> = C extends DraftEventChain<infer R, any, any, any, any> ? R : never
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 type IsDynamic<T extends readonly unknown[]> = number extends T["length"] ? true : false
@@ -406,7 +406,7 @@ type IsDynamic<T extends readonly unknown[]> = number extends T["length"] ? true
 type FreshName<Name extends string, Defined> = [keyof Defined] extends [never]
 	? unknown
 	: Name extends keyof Defined
-		? ChainTypeError<`Node name "${Name}" is already defined in this chain`>
+		? { readonly "node name already defined in this chain": Name }
 		: unknown
 
 type NamesWithTag<Defined, Tag> = {
@@ -419,7 +419,7 @@ type SlotConflicts<A, B> = {
 
 type DisjointNames<Defined, OtherDefined> = [keyof Defined & keyof OtherDefined] extends [never]
 	? unknown
-	: ChainTypeError<`Node name "${keyof Defined & keyof OtherDefined & string}" is defined in both chains`>
+	: { readonly "node name defined in both chains": keyof Defined & keyof OtherDefined & string }
 
 /**
  * The keys of a `compose` mapping or a `provide` input whose value is
@@ -436,18 +436,33 @@ type MappingCheck<Required, OtherRequired, Mapping> = [
 ] extends [never]
 	? [SlotConflicts<Required, Omit<OtherRequired, FilledKeys<Mapping>>>] extends [never]
 		? unknown
-		: ChainTypeError<`Input slot "${SlotConflicts<Required, Omit<OtherRequired, FilledKeys<Mapping>>> &
-				string}" is required with different event tags by the two chains`>
-	: ChainTypeError<`Input slot "${Exclude<keyof Mapping, keyof OtherRequired> &
-			string}" is not required by the composed chain`>
+		: {
+				readonly "input slot required with different event tags by the two chains": SlotConflicts<
+					Required,
+					Omit<OtherRequired, FilledKeys<Mapping>>
+				> &
+					string
+			}
+	: { readonly "input slot not required by the composed chain": Exclude<keyof Mapping, keyof OtherRequired> & string }
+
+/**
+ * What an event's `tag` may be: `Tag` when the chain accepts it, otherwise
+ * `Tag` and a refusal it lacks, so the error sits on the `tag` the caller
+ * wrote (a command's `handle` gets a chain of its `emits`). A union, not a
+ * conditional on `Emits`, so that a chain of fewer tags is still assignable to
+ * one of every tag (a handler written against `DraftEventChain<Reg>`).
+ */
+type WithinEmits<Tag extends string, Emits extends string> = Tag &
+	(Emits | { readonly "tag outside the command's emits (add it to emits)": Tag })
 
 /** An event added to a chain: its tag, payload, backlinks and optional time. */
 type EventDefinition<
 	EReg extends AnyRegistry,
 	Tag extends keyof EReg["events"] & string,
 	Backlinks,
+	Emits extends string = string,
 > = {
-	readonly tag: Tag
+	readonly tag: WithinEmits<Tag, Emits>
 	readonly payload: WritePayloadEncoded<EReg["events"][Tag]>
 	readonly backlinks: Backlinks
 	readonly occurredAt?: DateTime.Utc
@@ -459,9 +474,10 @@ type EventOrFn<
 	Defined extends DefinedNodes,
 	Tag extends keyof EReg["events"] & string,
 	Backlinks,
+	Emits extends string = string,
 > =
-	| EventDefinition<EReg, Tag, Backlinks>
-	| ((ctx: BuilderContext<EReg, Defined>) => EventDefinition<EReg, Tag, Backlinks>)
+	| EventDefinition<EReg, Tag, Backlinks, Emits>
+	| ((ctx: BuilderContext<EReg, Defined>) => EventDefinition<EReg, Tag, Backlinks, Emits>)
 
 // ============================================================================
 // DraftEventChain
@@ -471,6 +487,9 @@ type EventOrFn<
  * A draft event chain that tracks:
  * - Defined: nodes that will be created (outputs)
  * - Required: input slots that must be filled (inputs)
+ *
+ * - Emits: the tags `add` accepts (every tag, but in a command's `handle`,
+ *   whose chain takes only the tags its `emits` lists)
  *
  * A chain can only be appended when Required is empty ({}).
  * Chains can be composed to fill input requirements.
@@ -501,6 +520,7 @@ export class DraftEventChain<
 	Defined extends DefinedNodes = {},
 	Required extends RequiredInputs = {},
 	Appended extends string = never,
+	Emits extends string = string,
 > {
 	private constructor(
 		readonly registry: EReg,
@@ -531,7 +551,7 @@ export class DraftEventChain<
 	 *
 	 * @internal
 	 */
-	withActor(principals: ActorPrincipals): DraftEventChain<EReg, Defined, Required, Appended> {
+	withActor(principals: ActorPrincipals): DraftEventChain<EReg, Defined, Required, Appended, Emits> {
 		return new DraftEventChain(
 			this.registry,
 			this.nodes.map((node) => fillActor(this.registry, node, principals)),
@@ -562,30 +582,33 @@ export class DraftEventChain<
 		Backlinks extends ConstrainedBacklinks<EReg, Tag, Defined>,
 	>(
 		name: Name & FreshName<Name, Defined>,
-		eventOrFn: EventOrFn<EReg, Defined, Tag, Backlinks>
+		eventOrFn: EventOrFn<EReg, Defined, Tag, Backlinks, Emits>
 	): DraftEventChain<
 		EReg,
-		Defined & { [K in Name]: Tag },
+		// A tag outside `Emits` is refused at its `tag`, and kept out of the chain's tags so it is refused once.
+		Defined & { [K in Name]: Tag & Emits },
 		Required & ExtractInputsFromBacklinks<Backlinks>,
-		Appended
+		Appended,
+		Emits
 	>
 	add<
 		// Deprecated tags are excluded: they can no longer be emitted.
 		Tag extends EmittableTag<EReg> & keyof EReg["events"] & string,
 		Backlinks extends ConstrainedBacklinks<EReg, Tag, Defined>,
 	>(
-		eventOrFn: EventOrFn<EReg, Defined, Tag, Backlinks>
+		eventOrFn: EventOrFn<EReg, Defined, Tag, Backlinks, Emits>
 	): DraftEventChain<
 		EReg,
 		Defined,
 		Required & ExtractInputsFromBacklinks<Backlinks>,
-		Appended | Tag
+		Appended | (Tag & Emits),
+		Emits
 	>
 	add(
 		...args:
 			| readonly [name: string, eventOrFn: EventOrFn<EReg, Defined, string, object>]
 			| readonly [eventOrFn: EventOrFn<EReg, Defined, string, object>]
-	): DraftEventChain<EReg, DefinedNodes, RequiredInputs, string> {
+	): DraftEventChain<EReg, DefinedNodes, RequiredInputs, string, Emits> {
 		const [name, eventOrFn] = args.length === 2 ? args : [null, args[0]]
 		if (name !== null && this.definedNames.has(name)) {
 			throw new Error(`DraftEventChain: Node name "${name}" is already defined.`)
@@ -630,7 +653,8 @@ export class DraftEventChain<
 		EReg,
 		Simplify<Defined & OtherDefined>,
 		Simplify<Required & Omit<OtherRequired, FilledKeys<Mapping>>>,
-		Appended | OtherAppended
+		Appended | OtherAppended,
+		Emits
 	> {
 		// A slot mapped to `undefined` is not filled: it stays required (B23).
 		const mappingByName = mapping as Record<string, string | undefined>
@@ -733,7 +757,7 @@ export class DraftEventChain<
 		Inputs extends {
 			[K in keyof Required]?: DistributedEventId<Required[K] & string>
 		},
-	>(inputs: Inputs): DraftEventChain<EReg, Defined, Omit<Required, FilledKeys<Inputs>>, Appended> {
+	>(inputs: Inputs): DraftEventChain<EReg, Defined, Omit<Required, FilledKeys<Inputs>>, Appended, Emits> {
 		// Transform nodes: replace InputSlots with provided IDs. An input given as
 		// `undefined` provides nothing: its slot and backlink stay (B23).
 		const inputsByName = inputs as Record<string, BacklinkValue<string> | undefined>
@@ -771,9 +795,10 @@ export class DraftEventChain<
 	}
 
 	/**
-	 * Returns the names of all required input slots.
+	 * The chain's input slots, by name and tag: what `compose` or `provide`
+	 * must fill before the chain can be appended (empty when it is satisfied).
 	 */
-	getRequiredInputs(): ReadonlyArray<{ name: string; tag: string }> {
+	get required(): ReadonlyArray<{ name: string; tag: string }> {
 		return Array.from(this.requiredInputs.entries()).map(([name, tag]) => ({
 			name,
 			tag,
@@ -781,20 +806,13 @@ export class DraftEventChain<
 	}
 
 	/**
-	 * Returns the names of all defined nodes.
+	 * The chain's named nodes, by name and tag, in the order they were added.
 	 */
-	getDefinedNodes(): ReadonlyArray<{ name: string; tag: string }> {
+	get defined(): ReadonlyArray<{ name: string; tag: string }> {
 		return Array.from(this.definedNames.entries()).map(([name, tag]) => ({
 			name,
 			tag,
 		}))
-	}
-
-	/**
-	 * Checks if the chain has any unsatisfied input requirements.
-	 */
-	hasUnsatisfiedInputs(): boolean {
-		return this.requiredInputs.size > 0
 	}
 
 	/**
@@ -884,8 +902,9 @@ type ConcatNames = "keep" | "indexed"
 // RequiredInputs, string>` (confirmed: tsgo TS2345/TS2322 on every call site
 // passing an actual chain built from a concrete registry).
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- see comment above
-type AnyChain = DraftEventChain<any, any, any, any>
+type AnyChain = DraftEventChain<any, any, any, any, any>
 
+/** The names a fixed list of satisfied chains defines, or `never` when one is unfilled or two share a name. */
 type FoldDefined<Chains extends readonly unknown[], Acc = {}> = Chains extends readonly [
 	infer Head,
 	...infer Tail,
@@ -893,12 +912,25 @@ type FoldDefined<Chains extends readonly unknown[], Acc = {}> = Chains extends r
 	? keyof RequiredOf<Head> extends never
 		? keyof DefinedOf<Head> & keyof Acc extends never
 			? FoldDefined<Tail, Acc & DefinedOf<Head>>
-			: ChainTypeError<`Node name "${keyof DefinedOf<Head> &
-					keyof Acc &
-					string}" is defined by more than one chain; use { names: "indexed" }`>
-		: ChainTypeError<`Input slot "${keyof RequiredOf<Head> &
-				string}" is unfilled; concat takes satisfied chains (provide or compose first)`>
+			: never
+		: never
 	: Simplify<Acc>
+
+/** `unknown` when `FoldDefined` folds the list; otherwise the refusal of the first chain at fault. */
+type FoldCheck<Chains extends readonly unknown[], Acc = {}> = Chains extends readonly [infer Head, ...infer Tail]
+	? keyof RequiredOf<Head> extends never
+		? keyof DefinedOf<Head> & keyof Acc extends never
+			? FoldCheck<Tail, Acc & DefinedOf<Head>>
+			: {
+					readonly 'node name defined by more than one chain (use { names: "indexed" })': keyof DefinedOf<Head> &
+						keyof Acc &
+						string
+				}
+		: {
+				readonly "input slot unfilled: concat takes satisfied chains (provide or compose first)": keyof RequiredOf<Head> &
+					string
+			}
+	: unknown
 
 type IsUnion<T, All = T> = T extends unknown ? ([All] extends [T] ? false : true) : never
 
@@ -913,7 +945,10 @@ type SatisfiedCheck<Chains extends readonly unknown[]> = [
 	UnsatisfiedChain<Chains[number]>,
 ] extends [never]
 	? unknown
-	: ChainTypeError<"concat takes satisfied chains (provide or compose first)">
+	: { readonly "concat takes satisfied chains (provide or compose first)": UnfilledSlots<Chains[number]> }
+
+/** The input slots, by name, of every chain of a union that has any. */
+type UnfilledSlots<C> = C extends unknown ? keyof RequiredOf<C> & string : never
 
 /**
  * `concat`'s compile-time checks: one registry type, satisfied chains, and,
@@ -922,18 +957,20 @@ type SatisfiedCheck<Chains extends readonly unknown[]> = [
  * cannot list) may hold only chains without named events.
  */
 type ConcatCheck<Chains extends readonly unknown[], Names extends ConcatNames> = Chains extends readonly []
-	? ChainTypeError<"concat requires at least one chain">
+	? { readonly "concat requires at least one chain": Chains }
 	: true extends IsUnion<RegistryOf<Chains[number]>>
-		? ChainTypeError<"concat takes chains built on one registry">
+		? { readonly "concat takes chains built on one registry": RegistryOf<Chains[number]> }
 		: Names extends "indexed"
 		? SatisfiedCheck<Chains>
 		: IsDynamic<Chains> extends true
 			? [NamedChain<Chains[number]>] extends [never]
 				? SatisfiedCheck<Chains>
-				: ChainTypeError<'a list built at runtime keeps no names: use { names: "indexed" } for chains with named events'>
-			: FoldDefined<Chains> extends ChainTypeError<string>
-				? FoldDefined<Chains>
-				: unknown
+				: {
+						readonly 'a list built at runtime keeps no names (use { names: "indexed" })': ChainNames<
+							NamedChain<Chains[number]>
+						>
+					}
+			: FoldCheck<Chains>
 
 type ChainNames<C> = C extends unknown ? keyof DefinedOf<C> & string : never
 type TagOfName<C, Name> = C extends unknown
@@ -1062,7 +1099,7 @@ const concatChains = <
 	if (foreignIndex !== -1) {
 		throw new Error(`${label}: chain #${foreignIndex} is built on a different registry than chain #0`)
 	}
-	const unsatisfiedIndex = list.findIndex((chain) => chain.hasUnsatisfiedInputs())
+	const unsatisfiedIndex = list.findIndex((chain) => chain.required.length > 0)
 	if (unsatisfiedIndex !== -1) {
 		throw new Error(`${label}: chain #${unsatisfiedIndex} has unfilled input slots`)
 	}
@@ -1074,7 +1111,7 @@ const concatChains = <
 	if (options?.names !== "indexed") {
 		const owners = new Map<string, number>()
 		list.forEach((chain, index) => {
-			for (const { name } of chain.getDefinedNodes()) {
+			for (const { name } of chain.defined) {
 				const owner = owners.get(name)
 				if (owner !== undefined) {
 					throw new Error(
