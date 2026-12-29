@@ -6,7 +6,7 @@
  * repository's tsgo. The checks read `dist/`, which CI builds before it tests.
  */
 import { spawnSync } from "node:child_process"
-import { mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { basename, join } from "node:path"
 
 import { describe, expect, it } from "@effect/vitest"
@@ -143,13 +143,26 @@ describe("Declarations that keep their names (#584)", () => {
 	it.fails(
 		"#584: a library that emits declarations exports a kit, a model and a chain built from causalog",
 		() => {
+			// Outside the causalog package (under the repository's build/), reaching causalog as an installed package
+			// does: node_modules/causalog links the package, so it resolves through exports to dist. Inside its own
+			// package, TypeScript writes a relative specifier for a type no entry names.
 			for (const [name, text] of [
 				["declarations-model", model],
 				["declarations-chain", chain],
 			] as const) {
-				const run = compile(name, { "library.ts": text }, emit)
-				expect({ set: name, status: run.status, output: run.output }).toEqual({ set: name, status: 0, output: "" })
-				expect(notAPackage(importSpecifiers(join(run.dir, "out")), corePackages)).toEqual([])
+				const dir = join(pkg, "..", "..", "build", name)
+				rmSync(dir, { recursive: true, force: true })
+				mkdirSync(join(dir, "node_modules", "@types"), { recursive: true })
+				symlinkSync(pkg, join(dir, "node_modules", "causalog"), "dir")
+				symlinkSync(realpathSync(join(pkg, "node_modules", "effect")), join(dir, "node_modules", "effect"), "dir")
+				symlinkSync(realpathSync(join(pkg, "node_modules", "@types", "node")), join(dir, "node_modules", "@types", "node"), "dir")
+				writeFileSync(join(dir, "package.json"), JSON.stringify({ type: "module" }, null, "\t"))
+				writeFileSync(join(dir, "library.ts"), text)
+				writeFileSync(join(dir, "tsconfig.json"), JSON.stringify({ compilerOptions: emit, include: ["library.ts"] }, null, "\t"))
+				const run = spawnSync(tsgo, ["-p", join(dir, "tsconfig.json")], { cwd: dir, encoding: "utf8" })
+				const output = `${run.stdout}${run.stderr}`
+				expect({ set: name, status: run.status, output }).toEqual({ set: name, status: 0, output: "" })
+				expect(notAPackage(importSpecifiers(join(dir, "out")), corePackages)).toEqual([])
 			}
 		},
 		timeout
@@ -213,8 +226,11 @@ export const taken = take(id)
 				expect({ set: set.name, status: run.status, output: run.output }).toEqual({ set: set.name, status: 0, output: "" })
 			}
 
-			// EventId's JSDoc links what the root exports.
-			expect(readFileSync(join(pkg, "src", "GraphNode.ts"), "utf8")).not.toContain("DistributedEventId")
+			// EventId's JSDoc links what the root exports (GraphNode.ts itself still defines DistributedEventId).
+			const graphNode = readFileSync(join(pkg, "src", "GraphNode.ts"), "utf8")
+			const eventIdDoc = /\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*export type EventId\b/.exec(graphNode)?.[1]
+			expect(eventIdDoc).toBeDefined()
+			expect(eventIdDoc).not.toContain("DistributedEventId")
 		},
 		timeout
 	)
