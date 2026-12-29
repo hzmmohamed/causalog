@@ -221,6 +221,25 @@ export interface Transform<Reg extends AnyRegistry = AnyRegistry, Tag extends st
  * `undefined` to leave it as it is. Events of other tags are rewritten only
  * when a parent's id changed.
  *
+ * **Example** (Writing every ISBN without hyphens)
+ *
+ * ```ts
+ * import { Rewrite } from "causalog"
+ * import { library } from "./library.js"
+ *
+ * // Pure: the new payload of a `BookAdded`; its loans are rewritten too, since the book's id changes.
+ * const withoutHyphens = Rewrite.transform("IsbnWithoutHyphens", {
+ *   registry: library,
+ *   tags: ["BookAdded"],
+ *   map: (book) =>
+ *     book.payload.isbn.includes("-")
+ *       ? { payload: { ...book.payload, isbn: book.payload.isbn.replaceAll("-", "") } }
+ *       : undefined,
+ * })
+ *
+ * console.log(withoutHyphens.name, withoutHyphens.tags) // IsbnWithoutHyphens [ 'BookAdded' ]
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -283,6 +302,33 @@ const sameBacklinks = (a: Readonly<Record<string, string>>, b: Readonly<Record<s
  *
  * Events of tags the store's registry does not declare are not read, so not
  * planned.
+ *
+ * **Example** (Planning a rewrite of a store's books)
+ *
+ * ```ts
+ * import { Effect, Layer } from "effect"
+ * import { Actor, Rewrite } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { footprintSetup, library } from "./library.js"
+ *
+ * const withoutHyphens = Rewrite.transform("IsbnWithoutHyphens", {
+ *   registry: library,
+ *   tags: ["BookAdded"],
+ *   map: (book) => ({ payload: { ...book.payload, isbn: book.payload.isbn.replaceAll("-", "") } }),
+ * })
+ *
+ * const program = Effect.scoped(
+ *   Effect.gen(function* () {
+ *     const original = yield* Layer.build(Memory.layer(library))
+ *     // The guide's setup: a book, a member, and a loan of the book.
+ *     yield* footprintSetup.pipe(Actor.provide(Actor.test()), Effect.provide(original))
+ *     const plan = yield* Rewrite.plan(original, withoutHyphens)
+ *     console.log(plan.changed, plan.aliases.size) // 1 2: the book changed, and its loan's id with it
+ *   })
+ * )
+ *
+ * Effect.runPromise(program)
+ * ```
  *
  * @since 0.1.0
  * @public
@@ -381,6 +427,34 @@ export const plan = <Reg extends AnyRegistry, Tag extends string>(
  * parents checked as for any event received from a peer. Returns how many it
  * wrote.
  *
+ * **Example** (Applying a plan to an empty copy)
+ *
+ * ```ts
+ * import { Effect, Layer } from "effect"
+ * import { Actor, Rewrite } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { footprintSetup, library } from "./library.js"
+ *
+ * const withoutHyphens = Rewrite.transform("IsbnWithoutHyphens", {
+ *   registry: library,
+ *   tags: ["BookAdded"],
+ *   map: (book) => ({ payload: { ...book.payload, isbn: book.payload.isbn.replaceAll("-", "") } }),
+ * })
+ *
+ * const program = Effect.scoped(
+ *   Effect.gen(function* () {
+ *     const original = yield* Layer.build(Memory.layer(library))
+ *     // The guide's setup: a book, a member, and a loan of the book.
+ *     yield* footprintSetup.pipe(Actor.provide(Actor.test()), Effect.provide(original))
+ *     const plan = yield* Rewrite.plan(original, withoutHyphens)
+ *     const copy = yield* Layer.build(Memory.layer(library))
+ *     console.log(yield* Rewrite.apply(plan, copy)) // 3: the book, the member and the loan
+ *   })
+ * )
+ *
+ * Effect.runPromise(program)
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -427,6 +501,40 @@ export interface SwapOptions {
  * query law. A store that serves the verified copy instead swaps the plan
  * into the copy, which then records the aliases and the rewrite only.
  *
+ * **Example** (Swapping a verified rewrite into the store)
+ *
+ * ```ts
+ * import { Effect, Layer } from "effect"
+ * import { Actor, Commands, EventStore, Rewrite } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { LoanBook, library, setup } from "./library.js"
+ *
+ * const withoutHyphens = Rewrite.transform("IsbnWithoutHyphens", {
+ *   registry: library,
+ *   tags: ["BookAdded"],
+ *   map: (book) => ({ payload: { ...book.payload, isbn: book.payload.isbn.replaceAll("-", "") } }),
+ * })
+ *
+ * const program = Effect.scoped(
+ *   Effect.gen(function* () {
+ *     const original = yield* Layer.build(Memory.layer(library))
+ *     const { book, member } = yield* setup.pipe(Actor.provide(Actor.test()), Effect.provide(original))
+ *     yield* Commands.run(LoanBook, { book, member, day: "2026-12-14" }).pipe(Actor.provide(Actor.test()), Effect.provide(original))
+ *     const plan = yield* Rewrite.plan(original, withoutHyphens)
+ *     const copy = yield* Layer.build(Memory.layer(library))
+ *     yield* Rewrite.apply(plan, copy)
+ *     yield* Rewrite.verify(original, copy, plan, { queries: [] })
+ *     yield* Rewrite.swap(original, plan)
+ *     // The old id still answers: the new event, with `aliasOf` the id asked for.
+ *     const store = yield* Effect.provide(EventStore.for(library), original)
+ *     const now = yield* store.getById(book)
+ *     console.log(now.id === plan.aliases.get(book), now.aliasOf === book) // true true
+ *   })
+ * )
+ *
+ * Effect.runPromise(program)
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -472,6 +580,40 @@ export interface ForeignRewrite {
  *
  * The plan's `aliases` are the map's entries for the events the store holds
  * and the store's own; `changed` counts the events the map named.
+ *
+ * **Example** (Following the hub's rewrite on a device without the transform)
+ *
+ * ```ts
+ * import { Effect, Layer } from "effect"
+ * import { Actor, Rewrite } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { footprintSetup, library } from "./library.js"
+ *
+ * const withoutHyphens = Rewrite.transform("IsbnWithoutHyphens", {
+ *   registry: library,
+ *   tags: ["BookAdded"],
+ *   map: (book) => ({ payload: { ...book.payload, isbn: book.payload.isbn.replaceAll("-", "") } }),
+ * })
+ *
+ * const program = Effect.scoped(
+ *   Effect.gen(function* () {
+ *     const original = yield* Layer.build(Memory.layer(library))
+ *     // The guide's setup: a book, a member, and a loan of the book.
+ *     yield* footprintSetup.pipe(Actor.provide(Actor.test()), Effect.provide(original))
+ *     // A device holding the hub's history (`original`), without the transform.
+ *     const device = yield* Layer.build(Memory.layer(library))
+ *     const keep = Rewrite.transform("Copy", { registry: library, tags: [], map: () => undefined })
+ *     yield* Rewrite.apply(yield* Rewrite.plan(original, keep), device)
+ *     const hub = yield* Rewrite.plan(original, withoutHyphens)
+ *     // The hub's id map, and its events by id (over the wire, on a real device).
+ *     const fetch = (id: string) => Effect.sync(() => hub.events.find((event) => event.id === id)!)
+ *     const followed = yield* Rewrite.follow(device, { transform: hub.transform, aliases: hub.aliases }, fetch)
+ *     console.log([...followed.aliases].every(([old, id]) => hub.aliases.get(old) === id)) // true
+ *   })
+ * )
+ *
+ * Effect.runPromise(program)
+ * ```
  *
  * @since 0.1.0
  * @public
@@ -555,6 +697,37 @@ export interface QueryCheck {
 /**
  * A query and the parameters the law runs it with, in the original's ids.
  *
+ * **Example** (Checking a book's loans through the rewrite)
+ *
+ * ```ts
+ * import { Effect, Layer } from "effect"
+ * import { Actor, Commands, Rewrite } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { LoanBook, LoansOfBook, library, setup } from "./library.js"
+ *
+ * const withoutHyphens = Rewrite.transform("IsbnWithoutHyphens", {
+ *   registry: library,
+ *   tags: ["BookAdded"],
+ *   map: (book) => ({ payload: { ...book.payload, isbn: book.payload.isbn.replaceAll("-", "") } }),
+ * })
+ *
+ * const program = Effect.scoped(
+ *   Effect.gen(function* () {
+ *     const original = yield* Layer.build(Memory.layer(library))
+ *     const { book, member } = yield* setup.pipe(Actor.provide(Actor.test()), Effect.provide(original))
+ *     yield* Commands.run(LoanBook, { book, member, day: "2026-12-14" }).pipe(Actor.provide(Actor.test()), Effect.provide(original))
+ *     const plan = yield* Rewrite.plan(original, withoutHyphens)
+ *     const copy = yield* Layer.build(Memory.layer(library))
+ *     yield* Rewrite.apply(plan, copy)
+ *     // The parameters in the original's ids: `verify` renames them for the copy.
+ *     const report = yield* Rewrite.verify(original, copy, plan, { queries: [Rewrite.check(LoansOfBook, [{ book }])] })
+ *     console.log(report.queries) // [ { query: 'LoansOfBook', runs: 1 } ]
+ *   })
+ * )
+ *
+ * Effect.runPromise(program)
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -616,6 +789,21 @@ const isStoredEvent = (value: Record<string, unknown>): boolean =>
  * `occurredAt` and its ancestors as a sorted set, and drops `stored` (where a
  * store holds it, which differs between two stores).
  *
+ * **Example** (Comparing two answers through an id map)
+ *
+ * ```ts
+ * import { Rewrite } from "causalog"
+ *
+ * const aliases = new Map([["old-loan", "new-loan"]])
+ * const original = new Set(["old-loan", "other-loan"])
+ * const rewritten = new Set(["other-loan", "new-loan"])
+ *
+ * const same =
+ *   JSON.stringify(Rewrite.comparable(original, (id) => aliases.get(id) ?? id)) ===
+ *   JSON.stringify(Rewrite.comparable(rewritten))
+ * console.log(same) // true: a set compares as its sorted members
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -659,6 +847,36 @@ export const comparable = (value: unknown, rename: (id: string) => string = (id)
  * The law holds for queries that do not read what the transform changed. A
  * query whose answer depends on ids themselves (their order, as a fold over
  * events with equal `occurredAt` does) is such a reader.
+ *
+ * **Example** (Verifying a rewritten copy)
+ *
+ * ```ts
+ * import { Effect, Layer } from "effect"
+ * import { Actor, Commands, Rewrite } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { LoanBook, LoansOfBook, library, setup } from "./library.js"
+ *
+ * const withoutHyphens = Rewrite.transform("IsbnWithoutHyphens", {
+ *   registry: library,
+ *   tags: ["BookAdded"],
+ *   map: (book) => ({ payload: { ...book.payload, isbn: book.payload.isbn.replaceAll("-", "") } }),
+ * })
+ *
+ * const program = Effect.scoped(
+ *   Effect.gen(function* () {
+ *     const original = yield* Layer.build(Memory.layer(library))
+ *     const { book, member } = yield* setup.pipe(Actor.provide(Actor.test()), Effect.provide(original))
+ *     yield* Commands.run(LoanBook, { book, member, day: "2026-12-14" }).pipe(Actor.provide(Actor.test()), Effect.provide(original))
+ *     const plan = yield* Rewrite.plan(original, withoutHyphens)
+ *     const copy = yield* Layer.build(Memory.layer(library))
+ *     yield* Rewrite.apply(plan, copy)
+ *     const report = yield* Rewrite.verify(original, copy, plan, { queries: [Rewrite.check(LoansOfBook, [{ book }])] })
+ *     console.log(report.events, report.aliases) // 3 2
+ *   })
+ * )
+ *
+ * Effect.runPromise(program)
+ * ```
  *
  * @since 0.1.0
  * @public

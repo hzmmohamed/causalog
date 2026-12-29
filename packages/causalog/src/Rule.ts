@@ -192,6 +192,25 @@ export interface Kit<Reg extends AnyRegistry> {
 	/**
 	 * The answer satisfies `holds` in every reachable history, for every `forEach` event.
 	 *
+	 * **Example** (Stating that a book is lent once at a time)
+	 *
+	 * ```ts
+	 * import { Model } from "causalog"
+	 * import { commands, library, LoansOfBook, openLoans, queries, Rule } from "./library.js"
+	 *
+	 * // Checked once per book, with the book's id as the query's parameter.
+	 * const OneLoanAtATime = Rule.always("OneLoanAtATime", {
+	 *   over: LoansOfBook,
+	 *   forEach: "BookAdded",
+	 *   holds: (entries) => openLoans(entries).length <= 1,
+	 *   // Two offline desks could each lend the same copy: `LoanBook` runs online.
+	 *   underMerge: "needsCoordination",
+	 * })
+	 *
+	 * const Desk = Model.make("Desk", { events: library, commands, queries, rules: [OneLoanAtATime] })
+	 * console.log(Desk.rules.map((rule) => `${rule.kind} ${rule.name}`)) // [ 'always OneLoanAtATime' ]
+	 * ```
+	 *
 	 * @since 0.1.0
 	 * @public
 	 */
@@ -205,6 +224,20 @@ export interface Kit<Reg extends AnyRegistry> {
 	/**
 	 * `holds({ before, after })` of the answers at every downward-closed subset of a history and a larger one.
 	 *
+	 * **Example** (Stating that a lent book stays lent)
+	 *
+	 * ```ts
+	 * import { EverLoaned, Rule } from "./library.js"
+	 *
+	 * // What a replica holds is a past of a larger history: once lent there, lent in every larger one.
+	 * const LentStaysLent = Rule.stable("LentStaysLent", {
+	 *   over: EverLoaned,
+	 *   forEach: "BookAdded",
+	 *   holds: ({ before, after }) => !before || after,
+	 * })
+	 * console.log(LentStaysLent.kind) // stable
+	 * ```
+	 *
 	 * @since 0.1.0
 	 * @public
 	 */
@@ -217,6 +250,20 @@ export interface Kit<Reg extends AnyRegistry> {
 	) => Rule<"stable", Name, P, A, Reg>
 	/**
 	 * Some reachable history has a `forEach` event whose answer satisfies `holds`.
+	 *
+	 * **Example** (Stating that a book can be lent)
+	 *
+	 * ```ts
+	 * import { EverLoaned, Rule } from "./library.js"
+	 *
+	 * // Some sequence of commands lends a book: the check reports the shortest one.
+	 * const BookCanBeLent = Rule.sometimes("BookCanBeLent", {
+	 *   over: EverLoaned,
+	 *   forEach: "BookAdded",
+	 *   holds: (lent) => lent,
+	 * })
+	 * console.log(BookCanBeLent.kind) // sometimes
+	 * ```
 	 *
 	 * @since 0.1.0
 	 * @public

@@ -16,20 +16,27 @@
  * Layers take values (the Alchemy amendment): {@link layer} takes a provider
  * built from values the host passes; nothing here reads the environment.
  *
- * @example
+ * **Example** (Turning a request's headers into an actor)
+ *
  * ```ts
- * import { Actor, Authentication } from "causalog"
+ * import { Effect, Option } from "effect"
+ * import { Authentication, Unauthenticated } from "causalog"
  *
- * const provider = Authentication.oneOf(
- *   Authentication.test({ "token-mary": { subject: "mary" } }),
- *   oidc,                                              // any other provider, a value too
- * )
- * const AuthLive = Authentication.layer(provider)
+ * // Any provider is a value: the test one here, an OpenID Connect one in production.
+ * const provider = Authentication.test({ "token-mary": { subject: "mary" } })
  *
- * const actor = Effect.gen(function* () {
- *   const authenticated = yield* provider.authenticate(Authentication.Credential.bearer("token-mary"))
- *   return Authentication.toActor(authenticated)   // account "mary", method EXTERNAL, strength SINGLE
- * })
+ * const actorOf = (headers: Authentication.Headers) =>
+ *   Effect.gen(function* () {
+ *     const credential = yield* Option.match(Authentication.credentialOf(headers), {
+ *       onNone: () => Effect.fail(new Unauthenticated()),
+ *       onSome: Effect.succeed,
+ *     })
+ *     return Authentication.toActor(yield* Authentication.authenticate(credential))
+ *   })
+ *
+ * Effect.runPromise(
+ *   actorOf({ authorization: "Bearer token-mary" }).pipe(Effect.provide(Authentication.layer(provider)))
+ * ).then((actor) => console.log(actor.principals.account)) // mary
  * ```
  *
  * @module
@@ -162,6 +169,17 @@ const cookieNamed = (header: string, name: string): string | undefined => {
  * names), a session cookie (the cookie `cookie` names). `None` when there is
  * none; a malformed one is still returned, for the provider to refuse.
  *
+ * **Example** (Reading the credential a request presents)
+ *
+ * ```ts
+ * import { Authentication } from "causalog"
+ *
+ * const headers = { cookie: "theme=dark; session=s-42", "x-service-key": "desk-3:secret" }
+ *
+ * const credential = Authentication.credentialOf(headers, { cookie: "session", serviceKeyHeader: "X-Service-Key" })
+ * console.log(credential._tag === "Some" ? credential.value._tag : "none") // ServiceKey (a service key comes before a cookie)
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -278,6 +296,29 @@ export class Service extends Context.Service<Service, Provider>()("causalog/Auth
 /**
  * A provider from its `authenticate` function.
  *
+ * **Example** (Accepting one service key)
+ *
+ * ```ts
+ * import { DateTime, Effect, Redacted } from "effect"
+ * import { Authentication, Unauthenticated } from "causalog"
+ *
+ * const desks = Authentication.make((credential) =>
+ *   credential._tag === "ServiceKey" && Redacted.value(credential.secret) === "s3cret"
+ *     ? Effect.succeed({
+ *         subject: { issuer: "desks", id: credential.id },
+ *         method: "EXTERNAL",
+ *         strength: "SINGLE",
+ *         at: DateTime.makeUnsafe(0),
+ *         claims: {},
+ *       } as const)
+ *     : Effect.fail(new Unauthenticated())
+ * )
+ *
+ * Effect.runPromise(desks.authenticate(Authentication.Credential.serviceKey("desk-3", "s3cret"))).then(
+ *   (authenticated) => console.log(authenticated.subject.id) // desk-3
+ * )
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -289,6 +330,22 @@ export const make = <Claims = unknown, R = never>(
  * The {@link Service} with `provider`: a value, built by the host (nothing
  * read from the environment). What the provider's `authenticate` needs, the
  * layer needs.
+ *
+ * **Example** (Providing the host's provider)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Authentication } from "causalog"
+ *
+ * const AuthenticationLive = Authentication.layer(Authentication.test({ "token-mary": { subject: "mary" } }))
+ *
+ * const who = Authentication.authenticate(Authentication.Credential.bearer("token-mary")).pipe(
+ *   Effect.map((authenticated) => authenticated.subject.id),
+ *   Effect.provide(AuthenticationLive)
+ * )
+ *
+ * Effect.runPromise(who).then(console.log) // mary
+ * ```
  *
  * @since 0.1.0
  * @public
@@ -303,6 +360,24 @@ export const layer = <Claims, R = never>(provider: Provider<Claims, R>): Layer.L
 
 /**
  * Authenticates `credential` with the provider in the environment.
+ *
+ * **Example** (Telling a bad credential from an unreachable provider)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Authentication } from "causalog"
+ *
+ * const provider = Authentication.test({ "token-mary": { subject: "mary" }, "token-down": "unavailable" })
+ *
+ * const tagOf = (token: string) =>
+ *   Authentication.authenticate(Authentication.Credential.bearer(token)).pipe(
+ *     Effect.match({ onFailure: (error) => error._tag, onSuccess: (authenticated) => authenticated.subject.id }),
+ *     Effect.provide(Authentication.layer(provider))
+ *   )
+ *
+ * Effect.runPromise(Effect.all([tagOf("token-mary"), tagOf("token-down"), tagOf("forged")])).then(console.log)
+ * // [ 'mary', 'AuthenticationUnavailable', 'Unauthenticated' ]
+ * ```
  *
  * @since 0.1.0
  * @public
@@ -320,6 +395,21 @@ export const authenticate = (
  * {@link Unauthenticated} otherwise. With no providers, every credential is
  * refused. Its claims are the union of its providers' claims, and it needs
  * what each of them needs.
+ *
+ * **Example** (Trying service keys first, then people)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Authentication } from "causalog"
+ *
+ * const desks = Authentication.test({ "desk-3:s3cret": { subject: { issuer: "desks", id: "desk-3" } } })
+ * const people = Authentication.test({ "token-mary": { subject: "mary" } })
+ * const provider = Authentication.oneOf(desks, people)
+ *
+ * Effect.runPromise(provider.authenticate(Authentication.Credential.bearer("token-mary"))).then((authenticated) =>
+ *   console.log(authenticated.subject) // { issuer: 'test', id: 'mary' } (desks refused it, people accepted it)
+ * )
+ * ```
  *
  * @since 0.1.0
  * @public
@@ -402,8 +492,20 @@ const secretOf = (credential: AnyCredential): string => {
  * the table does not hold is {@link Unauthenticated}. Its claims are the
  * union of the table's.
  *
+ * **Example** (Authenticating against a table of test tokens)
+ *
  * ```ts
- * Authentication.test({ "token-mary": { subject: "mary", claims: { email: "mary@example.com" } }, "token-down": "unavailable" })
+ * import { Effect } from "effect"
+ * import { Authentication } from "causalog"
+ *
+ * const provider = Authentication.test({
+ *   "token-mary": { subject: "mary", claims: { email: "mary@example.com" } },
+ *   "token-down": "unavailable",
+ * })
+ *
+ * Effect.runPromise(provider.authenticate(Authentication.Credential.bearer("token-mary"))).then((authenticated) =>
+ *   console.log(authenticated.claims, authenticated.strength) // { email: 'mary@example.com' } SINGLE
+ * )
  * ```
  *
  * @since 0.1.0
@@ -454,6 +556,21 @@ export interface ToActorOptions<Claims, App> {
  * otherwise), its authentication context (method, strength, when, session,
  * key) and whom it acts for. The host's request context calls it once per
  * request.
+ *
+ * **Example** (Turning an accepted credential into an actor with the application's value)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Authentication } from "causalog"
+ *
+ * const provider = Authentication.test({ "token-mary": { subject: "mary", claims: { desk: "north" } } })
+ *
+ * const actor = provider.authenticate(Authentication.Credential.bearer("token-mary")).pipe(
+ *   Effect.map((authenticated) => Authentication.toActor(authenticated, { app: (a) => ({ desk: a.claims.desk }) }))
+ * )
+ *
+ * Effect.runPromise(actor).then((a) => console.log(a.kind, a.principals.account, a.app)) // PERSON mary { desk: 'north' }
+ * ```
  *
  * @since 0.1.0
  * @public

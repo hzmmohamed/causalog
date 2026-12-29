@@ -173,6 +173,28 @@ export type RunOptions = RunUpTo | RunAfter
  * against the query's `params` schema first: one that does not fit fails
  * with `InputInvalid`, naming the query and the parameter.
  *
+ * **Example** (Asking whether a book was ever lent)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Actor, Commands, Queries } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { BookAdded, EverLoaned, LoanBook, library, MemberRegistered } from "./library.js"
+ *
+ * const program = Effect.gen(function* () {
+ *   const book = (yield* Commands.run(BookAdded, { title: "Emma", isbn: "978-0141439587" })).ids.bookAdded
+ *   const member = (yield* Commands.run(MemberRegistered, { name: "Mary" })).ids.memberRegistered
+ *   const before = yield* Queries.run(EverLoaned, { book })
+ *   const loan = yield* Commands.run(LoanBook, { book, member, day: "2026-12-14" })
+ *   // Read-your-writes: the answer includes the loan just appended.
+ *   const after = yield* Queries.run(EverLoaned, { book }, { after: loan })
+ *   return [before.value, after.value]
+ * })
+ *
+ * Effect.runPromise(program.pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))).then(console.log)
+ * // [ false, true ]
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -320,6 +342,25 @@ export class ShadowRead extends Context.Service<ShadowRead, { readonly _tag: "Sh
  * sources are not its template filled in dies naming it (`Query.template`). Each run reads
  * twice, so it is never on by default: production trusts the engine.
  *
+ * **Example** (Checking a query's engine against the reference fold)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Actor, Commands, Queries } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { BookAdded, LoansOfBook, library } from "./library.js"
+ *
+ * const program = Effect.gen(function* () {
+ *   const book = (yield* Commands.run(BookAdded, { title: "Emma", isbn: "978-0141439587" })).ids.bookAdded
+ *   // Under the shadow layer, this run dies if its engine and the reference fold disagree.
+ *   const { value } = yield* Queries.run(LoansOfBook, { book }).pipe(Effect.provide(Queries.shadow()))
+ *   return value
+ * })
+ *
+ * Effect.runPromise(program.pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))).then(console.log)
+ * // []
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -415,6 +456,32 @@ export interface WatchOptions {
  * was emits nothing, and neither does an append they do not match. The
  * stream does not end on its own; interrupt it to stop watching. Parameters
  * that do not fit the query's schema fail the stream with `InputInvalid`.
+ *
+ * **Example** (Watching a book until it is lent)
+ *
+ * ```ts
+ * import { Effect, Stream } from "effect"
+ * import { Actor, Commands, Queries } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { BookAdded, EverLoaned, LoanBook, library, MemberRegistered } from "./library.js"
+ *
+ * const program = Effect.gen(function* () {
+ *   const book = (yield* Commands.run(BookAdded, { title: "Emma", isbn: "978-0141439587" })).ids.bookAdded
+ *   const member = (yield* Commands.run(MemberRegistered, { name: "Mary" })).ids.memberRegistered
+ *   const lend = Commands.run(LoanBook, { book, member, day: "2026-12-14" }).pipe(Effect.asVoid)
+ *   const answers = yield* Queries.watch(EverLoaned, { book }).pipe(
+ *     // Once the first answer is in, lend the book: the next answer sees the loan.
+ *     Stream.tap(({ value }) => (value ? Effect.void : lend)),
+ *     Stream.take(2),
+ *     Stream.runCollect
+ *   )
+ *   return answers.map(({ value }) => value)
+ * })
+ *
+ * // One store: the stream watches the store the commands append to.
+ * Effect.runPromise(program.pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))).then(console.log)
+ * // [ false, true ]
+ * ```
  *
  * @since 0.1.0
  * @public

@@ -166,6 +166,20 @@ export type RegistryDescription = Readonly<Record<string, TagDescription>>
  * Plain JSON data, so a deploy can keep the previous one and compare
  * ({@link incompatibilities}).
  *
+ * **Example** (Describing a return's backlinks)
+ *
+ * ```ts
+ * import { Registry } from "causalog"
+ * import { library } from "./library.js"
+ *
+ * console.log(Registry.describe(library)["BookReturned"])
+ * // {
+ * //   revision: 0,
+ * //   backlinks: { loan: { targets: [ 'BookLoaned' ], union: false, required: true } },
+ * //   deprecation: null
+ * // }
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -210,6 +224,29 @@ export interface ActorBacklink {
  * §3.4): what a policy derives "the actor's own acts" from, instead of a
  * list kept by hand, and what the hub checks against the authenticated caller
  * (`AuthorMismatched`).
+ *
+ * **Example** (Listing the backlinks filled from the actor)
+ *
+ * ```ts
+ * import { Schema as S } from "effect"
+ * import { Registry } from "causalog"
+ *
+ * const desk = Registry.define({
+ *   Desk: {
+ *     MemberRegistered: { payload: { name: S.String }, oneFactPer: ["name"] },
+ *     CardIssued: {
+ *       payload: {},
+ *       backlinks: { member: "MemberRegistered", issuedBy: "MemberRegistered" },
+ *       // `issuedBy` is filled from the running actor's account: the librarian who issued the card.
+ *       actor: ["issuedBy"],
+ *       oneFactPer: "content",
+ *     },
+ *   },
+ * })
+ *
+ * console.log(Registry.actorBacklinks(desk).map(({ tag, key, principal }) => `${tag}.${key}: ${principal}`))
+ * // [ 'CardIssued.issuedBy: account' ]
+ * ```
  *
  * @since 0.1.0
  * @public
@@ -317,6 +354,23 @@ const unboundedFields = (
  * reading, not an act). A warning is not a refusal: `define` accepts the
  * registry, and a test or a deploy gate decides what to do with it.
  *
+ * **Example** (Finding a device field with no maximum length)
+ *
+ * ```ts
+ * import { Schema as S } from "effect"
+ * import { Registry } from "causalog"
+ *
+ * const desk = Registry.define({
+ *   Desk: {
+ *     // A desk's device records each visit; its note has no maximum length.
+ *     VisitRecorded: { payload: { note: S.String }, oneFactPer: "occurrence", authoring: "device" },
+ *   },
+ * })
+ *
+ * console.log(Registry.lint(desk).map((warning) => `${warning._tag} ${warning.tag}`))
+ * // [ 'UnboundedField VisitRecorded' ]
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -370,6 +424,22 @@ export const lint = (registry: Any): ReadonlyArray<RegistryWarning> => {
  * irrelevant; the value is `hashCanonical` of `{ fingerprint: 1, tags }` (a
  * multibase sha2-256 string), where `1` is the version of this description.
  *
+ * **Example** (Seeing a revision change the fingerprint)
+ *
+ * ```ts
+ * import { Schema as S } from "effect"
+ * import { Registry } from "causalog"
+ * import { library } from "./library.js"
+ *
+ * const revised = library.revisePayload("BookAdded", {
+ *   payload: { title: S.String, isbn: S.String, pages: S.Number },
+ *   upcast: (old) => ({ ...old, pages: 0 }),
+ * })
+ *
+ * console.log(Registry.fingerprint(library) === Registry.fingerprint(library)) // true
+ * console.log(Registry.fingerprint(library) === Registry.fingerprint(revised)) // false
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -379,6 +449,18 @@ export const fingerprint = (registry: Any): string => fingerprintOf(describe(reg
  * The {@link fingerprint} of the registry a description is of: what a hub
  * compares a device's recorded fingerprint with when it holds only the
  * description of a published build (a deploy's record), not the registry.
+ *
+ * **Example** (Fingerprinting a deploy's kept description)
+ *
+ * ```ts
+ * import { Registry } from "causalog"
+ * import { library } from "./library.js"
+ *
+ * // What a deploy kept: the description, plain JSON.
+ * const kept = JSON.parse(JSON.stringify(Registry.describe(library))) as Registry.RegistryDescription
+ *
+ * console.log(Registry.fingerprintOf(kept) === Registry.fingerprint(library)) // true
+ * ```
  *
  * @since 0.1.0
  * @public
@@ -476,6 +558,23 @@ const descriptionOf = (registry: Any | RegistryDescription): RegistryDescription
  * optional, and deprecating, are compatible. The check reads descriptions only;
  * reading a history written under `previous` with `next` is the evolution law's
  * (`@causalog/testing`).
+ *
+ * **Example** (Checking that a new registry may follow the deployed one)
+ *
+ * ```ts
+ * import { Schema as S } from "effect"
+ * import { Registry } from "causalog"
+ * import { library } from "./library.js"
+ *
+ * const deployed = Registry.describe(library)
+ * const next = library.revisePayload("BookAdded", {
+ *   payload: { title: S.String, isbn: S.String, pages: S.Number },
+ *   upcast: (old) => ({ ...old, pages: 0 }),
+ * })
+ *
+ * console.log(Registry.incompatibilities(deployed, next)) // [] (a new revision may follow)
+ * console.log(Registry.incompatibilities(next, library).map((found) => found._tag)) // [ 'RevisionLowered' ]
+ * ```
  *
  * @since 0.1.0
  * @public

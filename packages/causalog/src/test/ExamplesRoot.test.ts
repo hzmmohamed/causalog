@@ -140,7 +140,7 @@ const tagsOf = (m: Member): ReadonlyArray<Tag> => {
 }
 
 describe("examples and tags on the core's root entry and its kit (#618)", () => {
-	it.fails(
+	it(
 		"#618: every function of the core's root entry and its kit has an example",
 		() => {
 			const callable = members().filter((m) => m.callable)
@@ -172,7 +172,7 @@ describe("examples and tags on the core's root entry and its kit (#618)", () => 
 		TIMEOUT
 	)
 
-	it.fails(
+	it(
 		"#618: every TypeScript block in the comments of the root entry's modules compiles",
 		() => {
 			const files = new Set(members().map((m) => fromRoot(m.file)))
@@ -195,7 +195,7 @@ describe("examples and tags on the core's root entry and its kit (#618)", () => 
 		TIMEOUT
 	)
 
-	it.fails(
+	it(
 		"#618: every name of the core's root entry says since when and how settled it is",
 		() => {
 			const all = members()

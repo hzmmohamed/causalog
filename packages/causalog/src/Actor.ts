@@ -24,27 +24,21 @@
  * code (a job, a projector, a migration), which no transport can produce (a
  * decoded actor is never a system actor); {@link test} in fixtures.
  *
- * @example
+ * **Example** (Reading the application's actor in a program)
+ *
  * ```ts
- * import { Actor, Commands } from "causalog"
+ * import { Effect, Option, Schema as S } from "effect"
+ * import { Actor } from "causalog"
  *
- * class AppActor extends Actor.Service<AppActor>()("AppActor", { app: S.Struct({ userId: S.String }) }) {}
+ * class Librarian extends Actor.Service<Librarian>()("Librarian", { app: S.Struct({ desk: S.String }) }) {}
  *
- * const openCase = Command.make("OpenCase", {
- *   description: "Opens a case, by the actor.",
- *   offline: true,
- *   input: { title: S.String },
- *   emits: ["CaseOpened"],
- *   handle: (_input, chain) =>
- *     Effect.gen(function* () {
- *       // `app` is there for a person and for a break-glass member, not for an anonymous or system actor.
- *       const by = Option.match(yield* AppActor.app, { onNone: () => "nobody", onSome: (app) => app.userId })
- *       return chain.add("case", { tag: "CaseOpened", payload: { by }, backlinks: {} })
- *     }),
- * })
+ * // `app` is there for a person and a break-glass member, not for an anonymous or system actor.
+ * const desk = Effect.map(Librarian.app, Option.match({ onNone: () => "no desk", onSome: (app) => app.desk }))
  *
- * Commands.run(openCase, { title: "…" }).pipe(AppActor.provide(Actor.test({ app: { userId: "u-1" } })))
- * nightlyArchive.pipe(Actor.asSystem("archive-job"))
+ * Effect.runPromise(desk.pipe(Librarian.provide(Actor.test({ app: { desk: "Main hall" } })))).then(console.log)
+ * // Main hall
+ * Effect.runPromise(desk.pipe(Actor.asSystem("nightly-archive"))).then(console.log)
+ * // no desk
  * ```
  *
  * @module
@@ -154,6 +148,14 @@ const systemActors = new WeakSet<object>()
 /**
  * Whether `u` is an actor value built by this module.
  *
+ * **Example** (Telling an actor from a look-alike)
+ *
+ * ```ts
+ * import { Actor } from "causalog"
+ *
+ * console.log(Actor.isActor(Actor.test()), Actor.isActor({ kind: "PERSON" })) // true false
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -162,6 +164,17 @@ export const isActor = (u: unknown): u is Value => typeof u === "object" && u !=
 /**
  * Whether `actor` is a system actor built by {@link system} in this process.
  * An object shaped like one, or a decoded value, is not.
+ *
+ * **Example** (Trusting only a system actor built in this process)
+ *
+ * ```ts
+ * import { Actor } from "causalog"
+ *
+ * const importer = Actor.system("member-import")
+ *
+ * // A copy has the same fields, but this process did not build it.
+ * console.log(Actor.isSystem(importer), Actor.isSystem({ ...importer })) // true false
+ * ```
  *
  * @since 0.1.0
  * @public
@@ -243,10 +256,19 @@ const appOf = <App>(actor: Value<App>): Option.Option<App> =>
  * actor slot, with `app` (a schema) as the type of the application's value.
  * One application declares one class per model (`Model.make`'s `actor`).
  *
- * ```ts
- * class Courier extends Actor.Service<Courier>()("Courier", { app: S.Struct({ name: S.String }) }) {}
+ * **Example** (Declaring a librarian as the application's actor)
  *
- * const name = Effect.map(Courier.app, Option.match({ onNone: () => "unknown", onSome: (app) => app.name }))
+ * ```ts
+ * import { Effect, Schema as S } from "effect"
+ * import { Actor } from "causalog"
+ *
+ * class Librarian extends Actor.Service<Librarian>()("Librarian", { app: S.Struct({ desk: S.String }) }) {}
+ *
+ * // The whole actor value: its kind, its principals, how it authenticated.
+ * const account = Effect.map(Librarian.actor, (actor) => actor.principals.account)
+ *
+ * Effect.runPromise(account.pipe(Librarian.provide(Actor.test({ app: { desk: "Main hall" } })))).then(console.log)
+ * // test-account
  * ```
  *
  * @since 0.1.0
@@ -273,6 +295,20 @@ export const Service =
 /**
  * Provides `actor` to `self`: in process, in a test, or in a host's middleware.
  *
+ * **Example** (Registering a member as a test person)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Actor, Commands } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { library, MemberRegistered } from "./library.js"
+ *
+ * const register = Commands.run(MemberRegistered, { name: "Mary" }).pipe(Actor.provide(Actor.test()))
+ *
+ * Effect.runPromise(register.pipe(Effect.provide(Memory.layer(library)))).then(({ appended }) => console.log(appended.length))
+ * // 1
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -284,6 +320,22 @@ export const provide =
 /**
  * `actor` as a layer: for a host or a test that builds its environment from layers.
  *
+ * **Example** (Building a test's environment from layers)
+ *
+ * ```ts
+ * import { Effect, Layer } from "effect"
+ * import { Actor, Commands } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { library, MemberRegistered } from "./library.js"
+ *
+ * const environment = Layer.mergeAll(Memory.layer(library), Actor.layer(Actor.test()))
+ *
+ * Effect.runPromise(Commands.run(MemberRegistered, { name: "Mary" }).pipe(Effect.provide(environment))).then(
+ *   ({ appended }) => console.log(appended.length)
+ * )
+ * // 1
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -291,6 +343,21 @@ export const layer = (actor: Value<any>): Layer.Layer<Actor> => Layer.succeed(An
 
 /**
  * Runs `self` as the system actor `name` (see {@link system}).
+ *
+ * **Example** (Importing members as a job)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Actor, Commands } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { library, MemberRegistered } from "./library.js"
+ *
+ * // In-process code acting as itself: no transport, no credential.
+ * const importMembers = Commands.run(MemberRegistered, { name: "Mary" }).pipe(Actor.asSystem("member-import"))
+ *
+ * Effect.runPromise(importMembers.pipe(Effect.provide(Memory.layer(library)))).then(({ appended }) => console.log(appended.length))
+ * // 1
+ * ```
  *
  * @since 0.1.0
  * @public
@@ -348,6 +415,21 @@ export interface MakeOptions<App> {
  * Builds a person actor, or a break-glass one when `kind` is `BREAK_GLASS`;
  * the host's request context calls it once per request.
  *
+ * **Example** (Building the person a request authenticated)
+ *
+ * ```ts
+ * import { DateTime } from "effect"
+ * import { Actor } from "causalog"
+ *
+ * const mary = Actor.make({
+ *   principals: { account: "acc-mary" },
+ *   authentication: { method: "PASSKEY", strength: "HARDWARE", at: DateTime.makeUnsafe("2026-12-14T09:00:00Z") },
+ *   app: { desk: "Main hall" },
+ * })
+ *
+ * console.log(mary.kind, mary.app.desk, Actor.atLeast(mary, "MULTI")) // PERSON Main hall true
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -390,6 +472,16 @@ export const anonymous: Anonymous = {
  * ({@link isSystem} is false for anything else). It has no credential, so its
  * strength is `NONE`; policies accept it by kind and name.
  *
+ * **Example** (Naming the job that acts)
+ *
+ * ```ts
+ * import { Actor } from "causalog"
+ *
+ * const importer = Actor.system("member-import")
+ *
+ * console.log(importer.kind, importer.name, importer.authentication.strength) // SYSTEM member-import NONE
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -425,6 +517,19 @@ export interface TestOptions<App> extends Partial<Omit<MakeOptions<App>, "app">>
  * sign-in (`SINGLE`) whose `authentication.at` is `Option.some` of the epoch
  * (1970-01-01T00:00:00Z), with any field of `options` overriding those. With
  * `kind: "BREAK_GLASS"`, a break-glass person.
+ *
+ * **Example** (Making a test person with the application's value)
+ *
+ * ```ts
+ * import { Actor } from "causalog"
+ *
+ * const librarian = Actor.test({ app: { desk: "Main hall" } })
+ * const onCall = Actor.test({ kind: "BREAK_GLASS" })
+ *
+ * console.log(librarian.principals.account, librarian.authentication.strength, librarian.app.desk)
+ * // test-account SINGLE Main hall
+ * console.log(onCall.kind) // BREAK_GLASS
+ * ```
  *
  * @since 0.1.0
  * @public
@@ -503,6 +608,17 @@ const order: Record<Strength, number> = { NONE: 0, BEARER: 1, SINGLE: 2, MULTI: 
 /**
  * Whether `actor` authenticated with `strength` or stronger.
  *
+ * **Example** (Asking for a second factor)
+ *
+ * ```ts
+ * import { Actor } from "causalog"
+ *
+ * // A test person signed in with a password: `SINGLE`.
+ * const librarian = Actor.test()
+ *
+ * console.log(Actor.atLeast(librarian, "SINGLE"), Actor.atLeast(librarian, "MULTI")) // true false
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -514,6 +630,22 @@ export const atLeast = (actor: Subject<unknown>, strength: Strength): boolean =>
  * a step-up condition such as "a passkey within five minutes". An actor that
  * never authenticated (anonymous, system) has no authentication time, so it is
  * never within any duration.
+ *
+ * **Example** (Requiring a recent sign-in)
+ *
+ * ```ts
+ * import { DateTime, Effect } from "effect"
+ * import { Actor } from "causalog"
+ *
+ * const program = Effect.gen(function* () {
+ *   const now = yield* DateTime.now
+ *   const fresh = Actor.test({ authentication: { method: "PASSKEY", strength: "HARDWARE", at: now } })
+ *   // `Actor.test()` signed in at the epoch: long ago.
+ *   return [yield* Actor.within(fresh, "5 minutes"), yield* Actor.within(Actor.test(), "5 minutes")]
+ * })
+ *
+ * Effect.runPromise(program).then(console.log) // [ true, false ]
+ * ```
  *
  * @since 0.1.0
  * @public

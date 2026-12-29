@@ -191,6 +191,20 @@ const refuseSecretParams = (query: AnyQuery): void => {
  * The manifest of `model` deployed to `options.store`: pure data, no service.
  * Throws when a query's parameters hold a `Redacted` (or another value marked a secret).
  *
+ * **Example** (Computing the manifest a deploy tool compares)
+ *
+ * ```ts
+ * import { Deployment } from "causalog"
+ * import { Library } from "./library.js"
+ *
+ * // The store's structure: `Postgres.describe(options)` gives it; any value with these fields will do.
+ * const store = { table: "events", ddlHash: "d41d8c", layout: 1, syncTable: false }
+ *
+ * const manifest = Deployment.manifest(Library, { store })
+ * console.log(manifest.queries.map((query) => query.name))
+ * // [ 'EverLoaned', 'LoanReturned', 'LoansOfBook', 'LoansOfMember' ]
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -308,6 +322,18 @@ const paramsDescription = (query: AnyQuery): unknown => {
  * (and `fold`, `revisions`, `materialize` when described), where `2` is the
  * version of this description (1 also described each leaf's advisory flag).
  *
+ * **Example** (Finding a query's fingerprint in a manifest)
+ *
+ * ```ts
+ * import { Deployment } from "causalog"
+ * import { Library, LoansOfBook } from "./library.js"
+ *
+ * const store = { table: "events", ddlHash: "d41d8c", layout: 1, syncTable: false }
+ * const deployed = Deployment.manifest(Library, { store }).queries.find((query) => query.name === "LoansOfBook")
+ *
+ * console.log(deployed?.fingerprint === Deployment.queryFingerprint(LoansOfBook)) // true
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -376,6 +402,20 @@ const STORE_FIELDS = ["table", "ddlHash", "layout", "syncTable"] as const
  * the registry, then each store field, then the queries by name. Empty when
  * the two describe the same deployment. The model's name is a label and is
  * not compared.
+ *
+ * **Example** (Planning the deploy that adds two queries)
+ *
+ * ```ts
+ * import { Deployment, Model } from "causalog"
+ * import { commands, Library, library, LoanReturned, LoansOfBook } from "./library.js"
+ *
+ * const store = { table: "events", ddlHash: "d41d8c", layout: 1, syncTable: false }
+ * // What is deployed: the model before `LoansOfMember` and `EverLoaned` were written.
+ * const before = Model.make("Library", { events: library, commands, queries: [LoansOfBook, LoanReturned] })
+ *
+ * const changes = Deployment.diff(Deployment.manifest(before, { store }), Deployment.manifest(Library, { store }))
+ * console.log(changes.map((change) => change._tag)) // [ 'QueryAdded', 'QueryAdded' ]
+ * ```
  *
  * @since 0.1.0
  * @public

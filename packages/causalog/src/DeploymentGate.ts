@@ -116,6 +116,18 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
 /**
  * One line of prose for a finding: its `message`, from its other fields.
  *
+ * **Example** (Describing a stranded device)
+ *
+ * ```ts
+ * import { Deployment } from "causalog"
+ *
+ * const line = Deployment.describeFinding({
+ *   _tag: "DevicesStranded", fingerprint: "bciq4f", tag: "BookLoaned", revision: 2, reads: 1
+ * })
+ * console.log(line)
+ * // registry skew: a recently seen device on bciq4f writes BookLoaned at revision 2; this registry reads up to 1
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -300,6 +312,21 @@ const skewFindings = <E, R>(model: Model, devices: NonNullable<CheckOptions<E, R
 /**
  * Each way the registry described by `next` (wanted) cannot read what `previous` (deployed) wrote (`Registry.incompatibilities`), as a finding.
  *
+ * **Example** (Finding what the new registry cannot read)
+ *
+ * ```ts
+ * import { Schema as S } from "effect"
+ * import { Deployment, Registry } from "causalog"
+ * import { library } from "./library.js"
+ *
+ * // The deploy before this one also stored `BookWithdrawn`, which this registry no longer has.
+ * const withdrawals = Registry.define({ Catalog: { BookWithdrawn: { payload: { isbn: S.String }, oneFactPer: ["isbn"] } } })
+ * const previous = { registry: { description: { ...Registry.describe(library), ...Registry.describe(withdrawals) } } }
+ *
+ * const findings = Deployment.evolutionOf(previous.registry.description, Registry.describe(library))
+ * console.log(findings.map((finding) => finding.incompatibility._tag)) // [ 'TagRemoved' ]
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -314,6 +341,22 @@ export const evolutionOf = (previous: RegistryDescription, next: RegistryDescrip
  * when its option is given. Empty when the deploy may go ahead. Fails with
  * {@link LockUnreadable} or {@link BaselineUnreadable} when a file cannot be
  * read, and with what `devices.recorded` fails with.
+ *
+ * **Example** (Checking a deploy against the previous one)
+ *
+ * ```ts
+ * import { Effect, FileSystem, Schema as S } from "effect"
+ * import { Deployment, Registry } from "causalog"
+ * import { Library, library } from "./library.js"
+ *
+ * // The deploy before this one also stored `BookWithdrawn`, which this registry no longer has.
+ * const withdrawals = Registry.define({ Catalog: { BookWithdrawn: { payload: { isbn: S.String }, oneFactPer: ["isbn"] } } })
+ * const previous = { registry: { description: { ...Registry.describe(library), ...Registry.describe(withdrawals) } } }
+ *
+ * // The lock and the baseline are read through `FileSystem` (`NodeFileSystem.layer` on Node); this check reads no file.
+ * const findings = Deployment.check(Library, { previous }).pipe(Effect.provide(FileSystem.layerNoop({})))
+ * Effect.runPromise(findings).then((found) => console.log(found.map((finding) => finding._tag))) // [ 'RegistryIncompatible' ]
+ * ```
  *
  * @since 0.1.0
  * @public
@@ -333,6 +376,24 @@ export const check = <E = never, R = never>(
 /**
  * {@link check}, failing with {@link DeployRefused} when it finds anything: run
  * it before the schema is applied.
+ *
+ * **Example** (Refusing a deploy that would strand stored events)
+ *
+ * ```ts
+ * import { Effect, FileSystem, Schema as S } from "effect"
+ * import { Deployment, Registry } from "causalog"
+ * import { Library, library } from "./library.js"
+ *
+ * // The deploy before this one also stored `BookWithdrawn`, which this registry no longer has.
+ * const withdrawals = Registry.define({ Catalog: { BookWithdrawn: { payload: { isbn: S.String }, oneFactPer: ["isbn"] } } })
+ * const previous = { registry: { description: { ...Registry.describe(library), ...Registry.describe(withdrawals) } } }
+ *
+ * const deploy = Deployment.gate(Library, { previous }).pipe(
+ *   Effect.catchTag("DeployRefused", (refused) => Effect.succeed(refused.findings.length)),
+ *   Effect.provide(FileSystem.layerNoop({}))
+ * )
+ * Effect.runPromise(deploy).then(console.log) // 1
+ * ```
  *
  * @since 0.1.0
  * @public

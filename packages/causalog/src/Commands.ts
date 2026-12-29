@@ -146,6 +146,26 @@ export type ServicesOf<D> = D extends CommandDefinition<any, any, any, any, infe
  * infrastructure error. It needs the store, the `Actor` and the services the
  * command's `handle` reads.
  *
+ * **Example** (Adding a book and lending it)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Actor, Commands } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { BookAdded, LoanBook, library, MemberRegistered } from "./library.js"
+ *
+ * const program = Effect.gen(function* () {
+ *   const book = (yield* Commands.run(BookAdded, { title: "Emma", isbn: "978-0141439587" })).ids.bookAdded
+ *   const member = (yield* Commands.run(MemberRegistered, { name: "Mary" })).ids.memberRegistered
+ *   const { ids } = yield* Commands.run(LoanBook, { book, member, day: "2026-12-14" })
+ *   return ids.loan
+ * })
+ *
+ * // One store for the whole program, and the actor every command needs.
+ * Effect.runPromise(program.pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))).then(console.log)
+ * // an id of the BookLoaned event the chain named "loan"
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -170,6 +190,25 @@ export const run = <D extends AnyCommandDefinition>(
  * `run` fails; succeeds with the draft events ({@link CommandPlan}). For a
  * proposal a person confirms before it runs (`@causalog/api`'s `Api.confirm`).
  *
+ * **Example** (Showing what a loan would append)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Actor, Commands } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { BookAdded, LoanBook, library, MemberRegistered } from "./library.js"
+ *
+ * const program = Effect.gen(function* () {
+ *   const book = (yield* Commands.run(BookAdded, { title: "Emma", isbn: "978-0141439587" })).ids.bookAdded
+ *   const member = (yield* Commands.run(MemberRegistered, { name: "Mary" })).ids.memberRegistered
+ *   const plan = yield* Commands.plan(LoanBook, { book, member, day: "2026-12-14" })
+ *   return plan.events.map((event) => `${event.name}: ${event.tag}`)
+ * })
+ *
+ * Effect.runPromise(program.pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))).then(console.log)
+ * // [ 'loan: BookLoaned' ] (nothing appended)
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -192,6 +231,28 @@ export const plan = <D extends AnyCommandDefinition>(
  * `plan.at`. Fails with `PlanChanged` (`"events"`: it drafts other events;
  * `"moved"`: an event the plan's pinned reads match was stored since), or as
  * `run` fails. Never retried on a conflict.
+ *
+ * **Example** (Lending a book once the loan is confirmed)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Actor, Commands } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { BookAdded, LoanBook, library, MemberRegistered } from "./library.js"
+ *
+ * const program = Effect.gen(function* () {
+ *   const book = (yield* Commands.run(BookAdded, { title: "Emma", isbn: "978-0141439587" })).ids.bookAdded
+ *   const member = (yield* Commands.run(MemberRegistered, { name: "Mary" })).ids.memberRegistered
+ *   const input = { book, member, day: "2026-12-14" }
+ *   const plan = yield* Commands.plan(LoanBook, input)
+ *   // … a person confirms the plan; then exactly its events are appended, or `PlanChanged`
+ *   const { appended } = yield* Commands.runPlan(LoanBook, input, plan)
+ *   return appended.length
+ * })
+ *
+ * Effect.runPromise(program.pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))).then(console.log)
+ * // 1
+ * ```
  *
  * @since 0.1.0
  * @public

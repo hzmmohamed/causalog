@@ -33,6 +33,19 @@ import type { FoldSpec, ReducerSpec } from "./Reducer.js"
 /**
  * The baseline line of a link.
  *
+ * **Example** (Listing the library's cross-domain links)
+ *
+ * ```ts
+ * import { DomainLint, DomainMap } from "causalog"
+ * import { library } from "./library.js"
+ *
+ * console.log(DomainMap.domainMap(library).links.map(DomainLint.baselineLine))
+ * // [
+ * //   'Lending -> Catalog: BookLoaned.book -> BookAdded',
+ * //   'Lending -> Catalog: BookLoaned.member -> MemberRegistered'
+ * // ]
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -47,6 +60,19 @@ const HEADER = [
 /**
  * The baseline file for a map: a header and every cross-domain link, sorted.
  *
+ * **Example** (Writing the baseline file a review accepts)
+ *
+ * ```ts
+ * import { DomainLint, DomainMap } from "causalog"
+ * import { library } from "./library.js"
+ *
+ * console.log(DomainLint.baselineOf(DomainMap.domainMap(library)))
+ * // # Cross-domain backlinks accepted by review, one per line (causalog DomainLint).
+ * // # Regenerate with DomainLint.baselineOf(map); a new line here is a new coupling.
+ * // Lending -> Catalog: BookLoaned.book -> BookAdded
+ * // Lending -> Catalog: BookLoaned.member -> MemberRegistered
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -55,6 +81,15 @@ export const baselineOf = (map: DomainMap): string =>
 
 /**
  * The entries of a baseline file (its non-blank, non-comment lines, trimmed).
+ *
+ * **Example** (Reading a baseline's entries)
+ *
+ * ```ts
+ * import { DomainLint } from "causalog"
+ *
+ * const baseline = ["# reviewed links", "", "  Lending -> Catalog: BookLoaned.book -> BookAdded  "].join("\n")
+ * console.log(DomainLint.parseBaseline(baseline)) // [ 'Lending -> Catalog: BookLoaned.book -> BookAdded' ]
+ * ```
  *
  * @since 0.1.0
  * @public
@@ -173,6 +208,20 @@ const matches = (pattern: string, domain: string) => pattern === "*" || pattern 
  * optional rules, in a stable order: new links, stale entries, new cycles,
  * then rule findings. Empty when the map is as reviewed.
  *
+ * **Example** (Checking the domain map against its baseline)
+ *
+ * ```ts
+ * import { DomainLint, DomainMap } from "causalog"
+ * import { library } from "./library.js"
+ *
+ * const map = DomainMap.domainMap(library)
+ * // One link reviewed: the other is new, and a rule forbids every link into `Catalog`.
+ * const baseline = "Lending -> Catalog: BookLoaned.book -> BookAdded\n"
+ * const findings = DomainLint.checkDomainMap(map, baseline, [{ deny: ["*", "Catalog"] }])
+ * console.log(findings.map((finding) => finding._tag)) // [ 'NewLink', 'RuleBroken', 'RuleBroken' ]
+ * console.log(DomainLint.checkDomainMap(map, DomainLint.baselineOf(map))) // []
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -271,6 +320,18 @@ export const checkDomainMap = (
 /**
  * The findings as one message, one paragraph each.
  *
+ * **Example** (Printing the findings of a new link)
+ *
+ * ```ts
+ * import { DomainLint, DomainMap } from "causalog"
+ * import { library } from "./library.js"
+ *
+ * const findings = DomainLint.checkDomainMap(DomainMap.domainMap(library), "Lending -> Catalog: BookLoaned.book -> BookAdded")
+ * console.log(DomainLint.formatFindings(findings))
+ * // New cross-domain link: BookLoaned (Lending) links MemberRegistered (Catalog) through backlink "member". If reviewed, add to the baseline:
+ * //   Lending -> Catalog: BookLoaned.member -> MemberRegistered
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -319,7 +380,21 @@ export type FoldLike = FoldSpec | { readonly spec: FoldSpec }
  * contend for is better decided by a hub command, which the hub's recorded
  * time orders.
  *
- *     DomainLint.clockAuthority(registry, { courierOf: q.fold })
+ * **Example** (Flagging a shelf a device's clock decides)
+ *
+ * ```ts
+ * import { Schema as S } from "effect"
+ * import { DomainLint, Registry } from "causalog"
+ *
+ * const shelves = Registry.define({
+ *   Catalog: { ShelfReported: { payload: { isbn: S.String, shelf: S.String }, oneFactPer: "occurrence", authoring: "device" } },
+ * })
+ * // A fold as data: `f.latest("ShelfReported", "payload.shelf")`'s spec.
+ * const shelfOf = { _tag: "Latest", tag: "ShelfReported", select: "payload.shelf" } as const
+ *
+ * console.log(DomainLint.clockAuthority(shelves, { shelfOf }).map((finding) => finding.fold)) // [ 'shelfOf' ]
+ * console.log(DomainLint.clockAuthority(shelves, { shelfOf }, { allow: ["shelfOf"] })) // []
+ * ```
  *
  * @since 0.1.0
  * @public
@@ -407,6 +482,20 @@ export interface SecretField {
  * not a secret).
  *
  *     DomainLint.secretFields(registry, { allow: ["CountryAdded.code"] })
+ *
+ * **Example** (Finding a password stored in an event)
+ *
+ * ```ts
+ * import { Schema as S } from "effect"
+ * import { DomainLint, Registry } from "causalog"
+ *
+ * const members = Registry.define({
+ *   Members: { MemberRegistered: { payload: { name: S.String, password: S.String }, oneFactPer: ["name"] } },
+ * })
+ *
+ * console.log(DomainLint.secretFields(members).map((finding) => `${finding.tag}.${finding.field}`))
+ * // [ 'MemberRegistered.password' ]
+ * ```
  *
  * @since 0.1.0
  * @public

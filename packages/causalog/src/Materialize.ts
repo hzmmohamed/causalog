@@ -85,6 +85,23 @@ export const DEFAULT_IDLE: Duration.Duration = Duration.minutes(15)
 /**
  * Nothing kept ahead of a read: the query is answered by its engines, a fold cache in context included.
  *
+ * **Example** (Reading a query cold, with no bound)
+ *
+ * ```ts
+ * import { Materialize } from "causalog"
+ * import { Filter, Id, Query } from "./library.js"
+ *
+ * const LoanHistory = Query.make("LoanHistory", {
+ *   description: "Every loan of a book, however many.",
+ *   params: { book: Id("BookAdded") },
+ *   sources: ({ book }) => Filter.tag("BookLoaned").tracesTo(book, { via: "book" }),
+ *   fold: (f) => f.list((loan) => loan.payload.day),
+ *   materialize: Materialize.lazy(),
+ * })
+ *
+ * console.log(LoanHistory.materialize) // { _tag: 'Lazy' }
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -92,6 +109,24 @@ export const lazy = (): Lazy => ({ _tag: "Lazy" })
 
 /**
  * The warm table kept from the query's first read until `idle` (15 minutes by default) passes with no read.
+ *
+ * **Example** (Keeping a query warm while a desk is busy)
+ *
+ * ```ts
+ * import { Duration } from "effect"
+ * import { Materialize } from "causalog"
+ * import { Filter, Id, Query } from "./library.js"
+ *
+ * const LoanCount = Query.make("LoanCount", {
+ *   description: "How many times a member borrowed.",
+ *   params: { member: Id("MemberRegistered") },
+ *   sources: ({ member }) => Filter.tag("BookLoaned").tracesTo(member, { via: "member" }),
+ *   fold: (f) => f.count(),
+ *   materialize: Materialize.warmOnActivity({ idle: "30 minutes" }),
+ * })
+ *
+ * if (LoanCount.materialize?._tag === "WarmOnActivity") console.log(Duration.toMinutes(LoanCount.materialize.idle)) // 30
+ * ```
  *
  * @since 0.1.0
  * @public
@@ -103,6 +138,23 @@ export const warmOnActivity = (options?: { readonly idle?: Duration.Input }): Wa
 
 /**
  * The warm table kept for as long as the host runs.
+ *
+ * **Example** (Keeping the catalogue's size always warm)
+ *
+ * ```ts
+ * import { Materialize } from "causalog"
+ * import { Filter, Query } from "./library.js"
+ *
+ * const CatalogueSize = Query.make("CatalogueSize", {
+ *   description: "How many books the catalogue holds.",
+ *   params: {},
+ *   sources: () => Filter.tag("BookAdded"),
+ *   fold: (f) => f.count(),
+ *   materialize: Materialize.alwaysWarm(),
+ * })
+ *
+ * console.log(CatalogueSize.materialize) // { _tag: 'AlwaysWarm' }
+ * ```
  *
  * @since 0.1.0
  * @public

@@ -54,12 +54,20 @@ export type BacklinkDefinition = string | ReadonlyArray<string> | OptionalBackli
  * One event, as written inside its domain: `payload` and `oneFactPer` are required, the rest optional.
  *
  * ```ts
- * BookLoaned: {
- *   payload: { day: S.String },
- *   backlinks: { book: "BookAdded", member: "MemberRegistered" },
- *   oneFactPer: ["book", "member", "day"],
- *   description: "a book's loan to a member",
- * }
+ * import { Schema as S } from "effect"
+ * import { Registry } from "causalog"
+ *
+ * export const lending = Registry.define({
+ *   Catalog: { BookAdded: { payload: { title: S.String, isbn: S.String }, oneFactPer: ["isbn"] } },
+ *   Lending: {
+ *     BookLoaned: {
+ *       payload: { day: S.String },
+ *       backlinks: { book: "BookAdded" },
+ *       oneFactPer: ["book", "day"],
+ *       description: "a book's loan",
+ *     },
+ *   },
+ * })
  * ```
  *
  * @since 0.1.0
@@ -273,8 +281,11 @@ export interface DefinedRegistry<Events extends RegistryEvents> {
 	 * `upcast`. A schema in place of the fields (`S.Struct({ … })`) is refused, with {@link RegistryInvalid}.
 	 *
 	 * ```ts
-	 * registry.revisePayload("BookAdded", {
-	 *   payload: { title: S.String, pages: S.Number },
+	 * import { Schema as S } from "effect"
+	 * import { library } from "./library.js"
+	 *
+	 * export const revised = library.revisePayload("BookAdded", {
+	 *   payload: { title: S.String, isbn: S.String, pages: S.Number },
 	 *   upcast: (old) => ({ ...old, pages: 0 }),
 	 * })
 	 * ```
@@ -291,7 +302,10 @@ export interface DefinedRegistry<Events extends RegistryEvents> {
 	 * optional target does not compile here.
 	 *
 	 * ```ts
-	 * registry.addBacklink("PackageScanned", { depot: "DepotOpened" }, { requiredFrom: "now" })
+	 * import { library } from "./library.js"
+	 *
+	 * // Returns recorded from now on name the member who returned the book; older ones do not.
+	 * export const revised = library.addBacklink("BookReturned", { member: "MemberRegistered" }, { requiredFrom: "now" })
 	 * ```
 	 */
 	addBacklink<Tag extends keyof Events & string, Key extends string, const Target extends TargetOf<Events>>(
@@ -305,7 +319,16 @@ export interface DefinedRegistry<Events extends RegistryEvents> {
 	 * (`none` leaves it absent).
 	 *
 	 * ```ts
-	 * registry.addBacklink("PackageRegistered", { depot: Registry.optional("DepotOpened") }, { migrate })
+	 * import { Effect, Option } from "effect"
+	 * import { Registry } from "causalog"
+	 * import { library } from "./library.js"
+	 *
+	 * // A book may name the member who donated it; the books already added name none.
+	 * export const revised = library.addBacklink(
+	 *   "BookAdded",
+	 *   { donor: Registry.optional("MemberRegistered") },
+	 *   { migrate: () => Effect.succeed(Option.none()) }
+	 * )
 	 * ```
 	 */
 	addBacklink<Tag extends keyof Events & string, Key extends string, const Target extends keyof Events & string>(
@@ -322,7 +345,19 @@ export interface DefinedRegistry<Events extends RegistryEvents> {
 	 * `tag` is refused, naming the cycle.
 	 *
 	 * ```ts
-	 * registry.addBacklink("PackageRegistered", { depot: "DepotOpened" }, { migrate })
+	 * import { Effect } from "effect"
+	 * import type { Registry } from "causalog"
+	 * import { library } from "./library.js"
+	 *
+	 * // Each loan's book, as the application kept it beside the store.
+	 * declare const bookOfLoan: ReadonlyMap<string, Registry.IdOf<typeof library, "BookAdded">>
+	 *
+	 * // Every return names its book; a stored return gets it from its loan.
+	 * export const revised = library.addBacklink(
+	 *   "BookReturned",
+	 *   { book: "BookAdded" },
+	 *   { migrate: (event) => Effect.fromNullishOr(bookOfLoan.get(event.backlinks.loan)) }
+	 * )
 	 * ```
 	 */
 	addBacklink<Tag extends keyof Events & string, Key extends string, const Target extends TargetOf<Events>>(
@@ -346,8 +381,28 @@ export interface DefinedRegistry<Events extends RegistryEvents> {
 }
 
 /**
- * An optional backlink: `backlinks: { mentor: optional("CourierOnboarded") }`.
+ * An optional backlink: `backlinks: { donor: Registry.optional("MemberRegistered") }`.
  * A list of tags makes it an optional union.
+ *
+ * **Example** (Letting a book name its donor, or not)
+ *
+ * ```ts
+ * import { Schema as S } from "effect"
+ * import { Registry } from "causalog"
+ *
+ * const catalog = Registry.define({
+ *   Catalog: {
+ *     MemberRegistered: { payload: { name: S.String }, oneFactPer: ["name"] },
+ *     BookAdded: {
+ *       payload: { title: S.String, isbn: S.String },
+ *       backlinks: { donor: Registry.optional("MemberRegistered") },
+ *       oneFactPer: ["isbn"],
+ *     },
+ *   },
+ * })
+ *
+ * console.log(Registry.describe(catalog)["BookAdded"]?.backlinks["donor"]?.required) // false
+ * ```
  *
  * @since 0.1.0
  * @public
@@ -498,19 +553,25 @@ const copyBacklink = (link: BacklinkDefinition): BacklinkDefinition =>
 	typeof link === "string" || !Array.isArray(link) ? link : [...(link as ReadonlyArray<string>)]
 
 /**
- * A model's events, as one literal grouped by domain (DR-65):
+ * A model's events, as one literal grouped by domain (DR-65).
+ *
+ * **Example** (Defining a catalogue and its loans)
  *
  * ```ts
+ * import { Schema as S } from "effect"
+ * import { Registry } from "causalog"
+ *
  * export const events = Registry.define({
- *   Org: {
- *     DepotOpened: { payload: { name: S.String, city: S.String }, oneFactPer: ["name"] },
- *     CourierOnboarded: {
- *       payload: { name: S.String },
- *       backlinks: { depot: "DepotOpened" },
- *       oneFactPer: ["name"],
- *     },
+ *   Catalog: {
+ *     BookAdded: { payload: { title: S.String, isbn: S.String }, oneFactPer: ["isbn"] },
+ *   },
+ *   Lending: {
+ *     // A loan backlinks its book: the book is its parent in the DAG.
+ *     BookLoaned: { payload: { day: S.String }, backlinks: { book: "BookAdded" }, oneFactPer: ["book", "day"] },
  *   },
  * })
+ *
+ * console.log(Object.keys(events.events)) // [ 'BookAdded', 'BookLoaned' ]
  * ```
  *
  * Per event, `payload` and `oneFactPer` are required; `backlinks`, `actor`,

@@ -192,6 +192,19 @@ const cyclicComponents = (
 /**
  * The cyclic components of a set of domain edges (used by the lint as well).
  *
+ * **Example** (Finding the domains that depend on each other)
+ *
+ * ```ts
+ * import { DomainMap } from "causalog"
+ *
+ * const cycles = DomainMap.cyclesOf([
+ *   { from: "Lending", to: "Catalog" },
+ *   { from: "Catalog", to: "Lending" },
+ *   { from: "Lending", to: "Members" },
+ * ])
+ * console.log(cycles) // [ [ 'Catalog', 'Lending' ] ]
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -236,6 +249,17 @@ const breakCycle = (
  * with the edges whose links would have to move to break each (see
  * `breakCycle`'s heuristic); and, given `options.commands`, the domains each
  * command emits into.
+ *
+ * **Example** (Mapping the library's domains)
+ *
+ * ```ts
+ * import { DomainMap } from "causalog"
+ * import { Library, library } from "./library.js"
+ *
+ * const map = DomainMap.domainMap(library, { commands: Library.commands })
+ * console.log(map.edges.map((edge) => `${edge.from} -> ${edge.to}: ${edge.count}`)) // [ 'Lending -> Catalog: 2' ]
+ * console.log(map.cycles) // []
+ * ```
  *
  * @since 0.1.0
  * @public
@@ -319,6 +343,19 @@ const mermaidLabel = (text: string) => text.replaceAll('"', "#quot;")
  * A Mermaid flowchart: one node per domain, one arrow per edge labelled with
  * its link count. Edges that a cycle's `breakBy` names are dotted.
  *
+ * **Example** (Drawing the domain map as a Mermaid flowchart)
+ *
+ * ```ts
+ * import { DomainMap } from "causalog"
+ * import { library } from "./library.js"
+ *
+ * console.log(DomainMap.toMermaid(DomainMap.domainMap(library)))
+ * // flowchart LR
+ * //   d0["Catalog"]
+ * //   d1["Lending"]
+ * //   d1 -->|2| d0
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -340,6 +377,21 @@ const dotString = (text: string) => `"${text.replaceAll("\\", "\\\\").replaceAll
 /**
  * A Graphviz digraph: one node per domain, one edge per domain edge labelled
  * with its link count. Edges that a cycle's `breakBy` names are dashed.
+ *
+ * **Example** (Drawing the domain map with Graphviz)
+ *
+ * ```ts
+ * import { DomainMap } from "causalog"
+ * import { library } from "./library.js"
+ *
+ * console.log(DomainMap.toDot(DomainMap.domainMap(library)))
+ * // digraph domains {
+ * //   rankdir=LR;
+ * //   "Catalog";
+ * //   "Lending";
+ * //   "Lending" -> "Catalog" [label="2"];
+ * // }
+ * ```
  *
  * @since 0.1.0
  * @public
@@ -366,6 +418,22 @@ const list = (values: ReadonlyArray<string>) => (values.length === 0 ? "none" : 
 /**
  * A Markdown page: a section per domain (tags, imports, surface, and the links
  * behind its outgoing edges), then the cycles and the commands.
+ *
+ * **Example** (Writing the domain map as a Markdown page)
+ *
+ * ```ts
+ * import { DomainMap } from "causalog"
+ * import { library } from "./library.js"
+ *
+ * const page = DomainMap.toMarkdown(DomainMap.domainMap(library))
+ * console.log(page.split("\n").slice(0, 6).join("\n"))
+ * // # Domains
+ * //
+ * // ## Catalog
+ * //
+ * // - Tags: `BookAdded`, `MemberRegistered`
+ * // - Imports: none
+ * ```
  *
  * @since 0.1.0
  * @public
