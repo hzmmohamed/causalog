@@ -5,6 +5,7 @@
  *   node scripts/api-report.ts                     write `api/<package>.api.md` (and add missing budgets)
  *   node scripts/api-report.ts --check             fail when a report is stale or a package exceeds its budget
  *   node scripts/api-report.ts --check --budget f  the same against another budget file (`api/budget.json` by default)
+ *   node scripts/api-report.ts --check --root d    only the package in directory d (a fixture), against the budget
  *
  * Packages come from `pnpm-workspace.yaml` (globs of the form `dir/*` or plain directories), so a new
  * package gets a report without editing this script. For each subpath of a package's `exports`
@@ -51,6 +52,12 @@ import { cmp, INTERNAL, kindOf, loadPackage, membersOf, posix, root, workspacePa
 const apiDir = join(root, "api");
 const check = process.argv.includes("--check");
 const budgetFlag = process.argv.indexOf("--budget");
+const rootFlag = process.argv.indexOf("--root");
+const only = rootFlag >= 0 && process.argv[rootFlag + 1] !== undefined ? resolve(process.argv[rootFlag + 1]!) : undefined;
+if (only !== undefined && !check) {
+	console.error("api-report: --root is for --check only (it never writes api/)");
+	process.exit(2);
+}
 const budgetPath = budgetFlag >= 0 && process.argv[budgetFlag + 1] !== undefined ? resolve(process.argv[budgetFlag + 1]!) : join(apiDir, "budget.json");
 
 type Decl = { name: string; kind: string; source: string };
@@ -212,7 +219,7 @@ const reportPackage = (pkgDir: string): Report | undefined => {
 	return { pkg: name, file, text, count: all.size, members, perEntry, violations };
 };
 
-const reports = workspacePackages()
+const reports = (only === undefined ? workspacePackages() : [only])
 	.map(reportPackage)
 	.filter((r): r is Report => r !== undefined);
 
@@ -248,8 +255,8 @@ if (check) {
 		if (budgets[r.pkg] === undefined) problems.push(`${rel(budgetPath)} has no budget for ${r.pkg}`);
 		else if (membersCapOf(budgets[r.pkg]) === undefined) problems.push(`${rel(budgetPath)} has no members cap for ${r.pkg}`);
 	}
-	for (const f of stale) problems.push(`api/${f} belongs to no workspace package`);
-	for (const name of Object.keys(budgets))
+	if (only === undefined) for (const f of stale) problems.push(`api/${f} belongs to no workspace package`);
+	if (only === undefined) for (const name of Object.keys(budgets))
 		if (!reports.some((r) => r.pkg === name)) problems.push(`api/budget.json names ${name}, which has no report`);
 } else {
 	mkdirSync(apiDir, { recursive: true });

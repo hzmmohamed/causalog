@@ -433,16 +433,22 @@ describe("the member list (scripts/api-members.ts)", () => {
 describe("the member list's checks (not criteria)", () => {
 	const fixture = "scripts/fixtures/api-members"
 
+	/** Runs a script from the root on the fixture, its exit status and its output. */
+	const run = (script: string, args: ReadonlyArray<string>) => {
+		const done = spawnSync(process.execPath, [join(root, "scripts", script), ...args], {
+			cwd: root,
+			encoding: "utf8",
+			maxBuffer: 64 * 1024 * 1024
+		})
+		return { code: done.status, output: done.stdout + done.stderr }
+	}
+
 	it(
 		"docs:examples fails on a member's example that does not compile, and names it",
 		() => {
-			const run = spawnSync(process.execPath, [join(root, "scripts", "docs-site.ts"), "comments", "--root", fixture], {
-				cwd: root,
-				encoding: "utf8",
-				maxBuffer: 64 * 1024 * 1024
-			})
-			const output = run.stdout + run.stderr
-			expect(run.status, output).toBe(1)
+			// The same entry `pnpm docs:examples` runs, on the fixture's comments only.
+			const { code, output } = run("docs-site.ts", ["examples", "--root", fixture])
+			expect(code, output).toBe(1)
 			expect(output).toContain("the example of Shapes.square does not type-check")
 			expect(output).not.toContain("the example of Shapes.circle")
 		},
@@ -450,42 +456,30 @@ describe("the member list's checks (not criteria)", () => {
 	)
 
 	it(
-		"a module header's **Example** block is not the example of the declaration under it",
+		"a member's own comment may sit above a line comment, and a module header is nobody's",
 		() => {
 			const listing = apiMembers(["--root", fixture, "--examples", "--json"])
-			const origin = listing.members.filter((m) => m.name === "Points.origin")
-			expect(origin.map((m) => m.examples)).toEqual([[]])
-			const header = (listing.blocks ?? []).filter((b) => fromRoot(b.file) === `${fixture}/src/Points.ts`)
-			expect(header.map((b) => [b.member, b.diagnostics])).toEqual([[null, []]])
+			const named = (name: string) => listing.members.filter((m) => m.name === name)
+			// The header's **Example** block, above a declaration with no comment of its own.
+			expect(named("Points.origin").map((m) => m.examples)).toEqual([[]])
+			// A comment, then `// eslint-disable-next-line …`, then the function: the example is the function's.
+			const distance = named("Points.distance")
+			expect(distance.map((m) => m.examples?.map((e) => e.diagnostics))).toEqual([[[]]])
+			const points = (listing.blocks ?? []).filter((b) => fromRoot(b.file) === `${fixture}/src/Points.ts`)
+			expect(points.map((b) => b.member)).toEqual([null, "Points.distance"])
 		},
 		60_000
 	)
 
 	it(
 		"api-report --check names the package whose members cap is missing",
-		async () => {
-			const budget = JSON.parse(readFileSync(join(root, "api", "budget.json"), "utf8")) as Record<
-				string,
-				Record<string, number>
-			>
-			const { members: _members, ...rest } = budget["@causalog/sync"]!
-			budget["@causalog/sync"] = rest
+		() => {
 			const file = join(mkdtempSync(join(tmpdir(), "api-budget-")), "no-members.json")
-			writeFileSync(file, `${JSON.stringify(budget, null, "\t")}\n`)
-			const result = await promisify(execFile)(
-				process.execPath,
-				[join(root, "scripts", "api-report.ts"), "--check", "--budget", file],
-				{ cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }
-			).then(
-				({ stderr, stdout }) => ({ code: 0, output: stdout + stderr }),
-				(error: { code?: number; stdout?: string; stderr?: string }) => ({
-					code: error.code ?? -1,
-					output: (error.stdout ?? "") + (error.stderr ?? "")
-				})
-			)
-			expect(result.code, result.output).toBe(1)
-			expect(result.output).toContain("has no members cap for @causalog/sync")
+			writeFileSync(file, `${JSON.stringify({ "api-members-fixture": { total: 5 } }, null, "\t")}\n`)
+			const { code, output } = run("api-report.ts", ["--check", "--root", fixture, "--budget", file])
+			expect(code, output).toBe(1)
+			expect(output).toContain("has no members cap for api-members-fixture")
 		},
-		240_000
+		60_000
 	)
 })

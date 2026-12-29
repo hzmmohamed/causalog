@@ -12,3 +12,20 @@
  */
 
 export const origin = { x: 0, y: 0 }
+
+/**
+ * The distance between two points. A line comment sits between this comment and the function: it is still the
+ * function's own.
+ *
+ * **Example** (From the origin)
+ *
+ * ```ts
+ * import { Points } from "api-members-fixture"
+ *
+ * export const five = Points.distance(Points.origin, { x: 3, y: 4 })
+ * ```
+ */
+// eslint-disable-next-line no-restricted-syntax
+export function distance(a: { x: number; y: number }, b: { x: number; y: number }): number {
+	return Math.hypot(a.x - b.x, a.y - b.y)
+}

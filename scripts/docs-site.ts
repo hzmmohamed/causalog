@@ -6,8 +6,8 @@
  *   node scripts/docs-site.ts reference   write `docs-site/reference/` from `api/*.api.md`, `api/errors.md`
  *                                         and `docs/spec/*.md` (run by `pnpm docs:build`)
  *   node scripts/docs-site.ts examples    extract every code block marked as an example and type-check it
- *   node scripts/docs-site.ts comments [--root <dir>]
- *                                         only the packages' comments (or the package in <dir>, a fixture)
+ *   node scripts/docs-site.ts examples --root <dir>
+ *                                         the same check, on the comments of the package in <dir> only (a fixture)
  *
  * Reference: one page per entry point of each API report (a package with one entry gets one page; the
  * root entry's page carries the report's error catalogue; AE10), the error catalogue and each spec,
@@ -263,11 +263,17 @@ const plantedUnchecked = [
 ].join("\n");
 const plantedReported = [1, 7, 10, 13, 16, 27];
 
-const examples = () => {
+const examples = (only?: string) => {
 	const reported = uncheckedOf(plantedUnchecked);
 	if (JSON.stringify(reported) !== JSON.stringify(plantedReported)) {
 		console.error(`docs-site: the unchecked-block matcher reported lines ${JSON.stringify(reported)} of the planted page, not ${JSON.stringify(plantedReported)}`);
 		process.exit(1);
+	}
+	// One package's comments (a fixture): the pages and the READMEs are not read.
+	if (only !== undefined) {
+		if (!commentExamples(only)) process.exit(1);
+		console.log("docs-site: examples type-check");
+		return;
 	}
 	rmSync(examplesOut, { recursive: true, force: true });
 	mkdirSync(examplesOut, { recursive: true });
@@ -347,12 +353,10 @@ const commentExamples = (root?: string): boolean => {
 
 const mode = process.argv[2];
 if (mode === "reference") reference();
-else if (mode === "examples") examples();
-else if (mode === "comments") {
+else if (mode === "examples") {
 	const at = process.argv.indexOf("--root");
-	if (!commentExamples(at >= 0 ? process.argv[at + 1] : undefined)) process.exit(1);
-	console.log("docs-site: the comments' examples type-check");
+	examples(at >= 0 ? process.argv[at + 1] : undefined);
 } else {
-	console.error("usage: node scripts/docs-site.ts reference|examples|comments [--root <dir>]");
+	console.error("usage: node scripts/docs-site.ts reference|examples [--root <dir>]");
 	process.exit(2);
 }

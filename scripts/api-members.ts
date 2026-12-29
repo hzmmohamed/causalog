@@ -183,13 +183,35 @@ const optionsOf = (pkgDir: string): ts.CompilerOptions => {
 	return { ...options, noEmit: true, incremental: false, composite: false, tsBuildInfoFile: undefined, skipLibCheck: true };
 };
 
+/**
+ * The files every package's program has parsed, shared between the programs of one run: the packages read the same
+ * `effect` declarations and each other's sources, so each is parsed once (the TypeScript language service shares
+ * them the same way). Keyed by path and the options that change a parse.
+ */
+const parsed = new Map<string, ts.SourceFile>();
+
+const sharedHost = (options: ts.CompilerOptions): ts.CompilerHost => {
+	const host = ts.createCompilerHost(options);
+	const getSourceFile = host.getSourceFile.bind(host);
+	host.getSourceFile = (fileName, languageVersionOrOptions, onError, shouldCreate) => {
+		const o = typeof languageVersionOrOptions === "object" ? languageVersionOrOptions : { languageVersion: languageVersionOrOptions };
+		const key = `${fileName}\u0000${o.languageVersion}\u0000${o.impliedNodeFormat ?? ""}\u0000${o.jsDocParsingMode ?? ""}`;
+		const hit = parsed.get(key);
+		if (hit !== undefined) return hit;
+		const sf = getSourceFile(fileName, languageVersionOrOptions, onError, shouldCreate);
+		if (sf !== undefined) parsed.set(key, sf);
+		return sf;
+	};
+	return host;
+};
+
 /** The package in `pkgDir`, its entries and a program over them; `undefined` when it has no entry. */
 export const loadPackage = (pkgDir: string): Loaded | undefined => {
 	const pkg = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8")) as Record<string, unknown>;
 	const entries = entriesOf(pkgDir, pkg);
 	if (entries.length === 0) return undefined;
 	const options = optionsOf(pkgDir);
-	const program = ts.createProgram(entries.map((e) => e.source), options);
+	const program = ts.createProgram({ rootNames: entries.map((e) => e.source), options, host: sharedHost(options) });
 	return { name: String(pkg["name"]), dir: pkgDir, entries, options, program, checker: program.getTypeChecker() };
 };
 
@@ -393,7 +415,9 @@ const ownComment = (d: ts.Declaration): { file: string; from: number; to: number
 	const ranges = (ts.getLeadingCommentRanges(sf.text, node.getFullStart()) ?? []).filter((r) => sf.text.startsWith("/**", r.pos));
 	const last = ranges.at(-1);
 	if (last === undefined) return undefined;
-	if ((sf.text.slice(last.end, node.getStart(sf)).match(/\n/g) ?? []).length > 1) return undefined;
+	// Between the comment and the declaration: line comments (`// eslint-disable-next-line …`), never a blank line.
+	const between = sf.text.slice(last.end, node.getStart(sf)).split("\n");
+	if (between.slice(1, -1).some((line) => !/^\s*\/\//.test(line))) return undefined;
 	return {
 		file: resolve(sf.fileName),
 		from: sf.getLineAndCharacterOfPosition(last.pos).line + 1,
@@ -418,7 +442,7 @@ const typeCheck = (loaded: Loaded, files: ReadonlyMap<string, string>): Map<stri
 		rootDir: undefined,
 		outDir: undefined,
 	};
-	const host = ts.createCompilerHost(options);
+	const host = sharedHost(options);
 	const fileExists = host.fileExists.bind(host);
 	const readFile = host.readFile.bind(host);
 	const getSourceFile = host.getSourceFile.bind(host);
