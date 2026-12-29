@@ -23,18 +23,29 @@ import type { RuntimeContext } from "./internal/alchemy.js"
  * host: it neither listens, polls, migrates nor backfills (the store is `Postgres.layerServerless`), so the options
  * that tune the live machinery are not offered, and neither is the outbound queue (`syncQueue`). The store's layout
  * is the deploy step's. The registry is {@link layerPostgres}'s first argument.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type WorkerPostgresOptions = Omit<
 	PostgresStoreOptions,
 	"listenCycleInterval" | "livePollInterval" | "gapTimeout" | "stallWarnAfter" | "syncQueue"
 >
 
-/** The services {@link layerPostgres}'s Layer provides: the store and its capabilities, without the outbound queue. */
+/**
+ * The services {@link layerPostgres}'s Layer provides: the store and its capabilities, without the outbound queue.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type WorkerPostgresServices = Layer.Success<ReturnType<typeof storeLayerOf>>
 
 /**
  * Why {@link layerPostgres}'s Layer fails to build: a storage failure (`StorageUnreachable` when the database cannot be
  * reached), the schema not applied yet, or a newer layout.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type WorkerPostgresError = Layer.Error<ReturnType<typeof storeLayerOf>>
 
@@ -52,16 +63,39 @@ const storeLayerOf = (registry: Registry.Any, options: WorkerPostgresOptions) =>
  * opens its connection and builds the store per event (one round trip, the store's instance id), and closes the
  * connection when the event settles.
  *
- * ```ts
- * Effect.gen(function* () {
- *   const store = yield* CausalogCloudflare.layerPostgres(company, CompanyDb)
- *   return { fetch: handler.pipe(Effect.provide(store)) }
- * }).pipe(Effect.provide(Hyperdrive.ConnectBinding))
- * ```
- *
  * The store is `Postgres.layerServerless`: no LISTEN, no frontier poll, no DDL, no backfill; `subscribe` is
  * unavailable and `Sequenced.head` is the highest sequence number. Its build fails with `StoreLayoutNotMigrated`
  * until the deploy step has applied the layout (`Causalog.StoreSchema`, or `Postgres.migrate`).
+ *
+ * **Example** (The Postgres store in a Worker)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { HttpServerRequest, HttpServerResponse } from "effect/http"
+ * import { Actor, Commands } from "causalog"
+ * import * as CausalogCloudflare from "@causalog/alchemy/Cloudflare"
+ * import { BookAdded, library } from "./library.js"
+ *
+ * // The stack's Hyperdrive connection (`Cloudflare.Hyperdrive.Connection(…)`).
+ * type Connection = Parameters<typeof CausalogCloudflare.layerPostgres>[1]
+ *
+ * // Unauthenticated: every request runs as the anonymous actor.
+ * const addBook = Effect.gen(function* () {
+ *   const query = new URL((yield* HttpServerRequest.HttpServerRequest).url).searchParams
+ *   const added = yield* Commands.run(BookAdded, { title: query.get("title") ?? "", isbn: query.get("isbn") ?? "" })
+ *   return yield* HttpServerResponse.json({ position: added.position })
+ * }).pipe(Actor.provide(Actor.anonymous))
+ *
+ * // The Worker's construction phase; the Worker provides `Cloudflare.Hyperdrive.ConnectBinding`.
+ * export const construct = (connection: Connection) =>
+ *   Effect.gen(function* () {
+ *     const store = yield* CausalogCloudflare.layerPostgres(library, connection, { tableName: "library_events" })
+ *     return { fetch: addBook.pipe(Effect.provide(store)) }
+ *   })
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const layerPostgres = (
 	registry: Registry.Any,
@@ -117,6 +151,9 @@ const storeBuildResponse = (cause: Cause.Cause<unknown>): HttpServerResponse.Htt
  * The response header that carries a command's commit token: the position its append left the store at, as the
  * command's answer has it (`position`). A response that ran several commands (an RPC batch) carries the last one's.
  * A host that forwards the request to another host forwards this header back.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const commitTokenHeader = "causalog-commit-token" as const
 
@@ -124,6 +161,9 @@ export const commitTokenHeader = "causalog-commit-token" as const
  * The options of {@link serve}: which surfaces, where, and the store. All three surfaces are on unless turned off.
  * A request context is the `Api`'s own (`Api.withRequestContext`); one that needs the Worker request reads
  * `HttpServerRequest`.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface ServeOptions<S = never, SE = never, SR = never> {
 	/** The HTTP endpoints (`POST /commands/{name}`, `POST /queries/{name}`) and `GET /openapi.json`; `false` leaves them out. */
@@ -141,7 +181,12 @@ export interface ServeOptions<S = never, SE = never, SR = never> {
 	readonly store?: Layer.Layer<S, SE, SR>
 }
 
-/** What {@link serve} gives the Worker: its `fetch`. */
+/**
+ * What {@link serve} gives the Worker: its `fetch`.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Served<R> {
 	/**
 	 * The Worker's `fetch`: every enabled surface of the `Api` on one router. It needs `R` per request: the store's
@@ -157,6 +202,9 @@ export interface Served<R> {
 /**
  * The services the `fetch` of `serve(api)` needs per request: the `Api`'s (`Api.Services`), less the Worker request,
  * which `fetch` is given.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type ServeServices<A extends Api.Any> = Exclude<Api.Services<A>, HttpServerRequest.HttpServerRequest>
 
@@ -178,14 +226,6 @@ const recordingCommitTokens = <A extends Api.Any>(api: A): A =>
  * The generated surfaces of `api` on one Worker `fetch` (`Api.layer`): the HTTP endpoints with their OpenAPI
  * document (`Api.layerHttp`), the RPC group (`Api.layerRpc`, at `/rpc`) and the MCP tools (`Api.layerMcp`, at `/mcp`).
  *
- * ```ts
- * Effect.gen(function* () {
- *   const store = yield* CausalogCloudflare.layerPostgres(company, yield* CompanyDb)
- *   const api = yield* CausalogCloudflare.serve(Api.withRequestContext(CompanyApi, actorFromHeaders))
- *   return { fetch: api.fetch.pipe(Effect.provide(store)) }
- * })
- * ```
- *
  * Run it in the Worker's construction phase. The router is built once per isolate, on the first request, and
  * kept (workerd never tears an isolate down, so its scope is never closed); MCP sessions live in it, so a
  * sessionful MCP client reaches the same isolate or opens a new session. The store is not part of it: `fetch`
@@ -196,6 +236,33 @@ const recordingCommitTokens = <A extends Api.Any>(api: A): A =>
  * (`Api.withRequestContext`, `Api.withAuthentication`), built per call from the request's headers and the procedure
  * called; one that needs the Worker request itself reads `HttpServerRequest`, which every surface provides. A response to a request that ran a command carries the command's commit token in {@link commitTokenHeader}.
  * Failures answer with the error catalogue's statuses (DR-10), as each surface does on its own.
+ *
+ * **Example** (The Api's HTTP, RPC and MCP surfaces on a Worker)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Authentication } from "causalog"
+ * import { Api } from "@causalog/api"
+ * import * as CausalogCloudflare from "@causalog/alchemy/Cloudflare"
+ * import { Library, commands, library, queries } from "./library.js"
+ *
+ * // The stack's Hyperdrive connection (`Cloudflare.Hyperdrive.Connection(…)`).
+ * type Connection = Parameters<typeof CausalogCloudflare.layerPostgres>[1]
+ *
+ * const LibraryApi = Api.make(Library, { expose: { commands, queries } })
+ *
+ * // The Worker's construction phase; the Worker provides `Cloudflare.Hyperdrive.ConnectBinding`. Each request runs as
+ * // the subject of its bearer token, which `provider` verifies (`Oidc.provider` of @causalog/auth-oidc, say).
+ * export const construct = (connection: Connection, provider: Authentication.Provider) =>
+ *   Effect.gen(function* () {
+ *     const store = yield* CausalogCloudflare.layerPostgres(library, connection, { tableName: "library_events" })
+ *     const api = yield* CausalogCloudflare.serve(Api.withAuthentication(LibraryApi, { provider }), { store })
+ *     return { fetch: api.fetch }
+ *   })
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const serve = <A extends Api.Any, S = never, SE = never, SR = never>(
 	api: A,

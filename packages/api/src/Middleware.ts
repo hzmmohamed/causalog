@@ -39,7 +39,12 @@ import type { RequestError } from "./Rpc.js"
 
 import type { Headers } from "effect/http"
 
-/** What a request-context middleware sees of a request. */
+/**
+ * What a request-context middleware sees of a request.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface Request {
 	/** The name of the procedure (command or query) called. */
 	readonly procedure: string
@@ -52,6 +57,9 @@ export interface Request {
 /**
  * A request-context middleware: the services `P` it provides, built from the
  * request, with services `R` of its own (a token verifier, say) from the host.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type RequestContext<P, R = never> = (
 	request: Request
@@ -66,6 +74,9 @@ export type Handler = (payload: unknown, request: Request) => Effect.Effect<unkn
 /**
  * A streaming procedure's handler (a query's watch) as the `Api` keeps it:
  * its payload and the request in, a stream of answers out.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type StreamHandler = (payload: unknown, request: Request) => Stream.Stream<unknown, unknown, unknown>
 
@@ -92,6 +103,9 @@ export const provideRequestContextStream =
 /**
  * What {@link authenticated} takes. `Claims` and `R` are those of
  * `provider`: without one, the claims are `unknown`.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface AuthenticatedOptions<App, Claims = unknown, R = never> {
 	/**
@@ -123,6 +137,25 @@ export interface AuthenticatedOptions<App, Claims = unknown, R = never> {
  * credential is `Unauthenticated` (or the anonymous actor, with
  * `anonymous: true`); a provider that could not be reached is
  * `AuthenticationUnavailable`.
+ *
+ * **Example** (Tokens checked, and anonymous requests allowed)
+ *
+ * ```ts
+ * import { Authentication } from "causalog"
+ * import { Api } from "@causalog/api"
+ * import { Library, commands, queries } from "./library.js"
+ *
+ * // A test provider, a table of tokens: for a local test only (`Oidc.provider` in production).
+ * const provider = Authentication.test({ "token-mary": { subject: "Mary" } })
+ *
+ * // `Bearer token-mary` runs as Mary; no credential runs as `Actor.anonymous`; an unknown token is `Unauthenticated`.
+ * export const context = Api.authenticated({ provider, anonymous: true })
+ *
+ * export const served = Api.withRequestContext(Api.make(Library, { expose: { commands, queries } }), context)
+ * ```
+ *
+ * @since 0.1.0
+ * @public
  */
 export function authenticated<Claims, R, App = undefined>(
 	options: AuthenticatedOptions<App, Claims, R> & { readonly provider: Authentication.Provider<Claims, R> }

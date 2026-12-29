@@ -30,6 +30,9 @@ import type { RuntimeContext } from "./internal/alchemy.js"
  * that tune the live machinery are not offered, and neither is the outbound queue (`syncQueue`). The store's layout
  * is the deploy step's. `onAppended` is not offered either: the store hands each append to the {@link Wake} it is
  * provided ({@link wake}'s, or `Wake.layerNone`). The registry is {@link layerPostgres}'s first argument.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface AwsPostgresOptions
 	extends Omit<
@@ -52,12 +55,20 @@ export interface AwsPostgresOptions
 	readonly tls?: { readonly ca: string | ReadonlyArray<string> }
 }
 
-/** The services {@link layerPostgres}'s Layer provides: the store and its capabilities, without the outbound queue. */
+/**
+ * The services {@link layerPostgres}'s Layer provides: the store and its capabilities, without the outbound queue.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type AwsPostgresServices = Layer.Success<ReturnType<typeof storeLayerOf>>
 
 /**
  * Why {@link layerPostgres}'s Layer fails to build: the login, a storage failure (`StorageUnreachable` when the database
  * cannot be reached), the schema not applied yet, or a newer layout.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type AwsPostgresError =
 	| Layer.Error<ReturnType<typeof storeLayerOf>>
@@ -81,14 +92,6 @@ const storeLayerOf = (
  * execution resolves the login once (an IAM token is minted per execution, and lives 15 minutes), opens its pool
  * with it, builds the store (one round trip, the store's instance id), and closes the pool when the execution ends.
  *
- * ```ts
- * Effect.gen(function* () {
- *   const store = yield* CausalogAws.layerPostgres(company, Events.cluster)
- *   const wake = yield* Layer.build(CausalogAws.wake(Company, { interactiveTags: ["PackageScanned"] }))
- *   return { fetch: handler.pipe(Effect.provide(store), Effect.provideContext(wake)) }
- * }).pipe(Effect.provide(Layer.mergeAll(AWS.RDS.ConnectHttp, AWS.SQS.QueueSinkHttp.pipe(Layer.provideMerge(AWS.SQS.SendMessageBatchHttp)))))
- * ```
- *
  * TLS: when the binding asks for it, the connection is encrypted without verifying the server's certificate, unless
  * `tls: { ca }` names the bundle to verify it against (the RDS one). The client is built from the `ConnectionInfo`'s
  * host, port, database, username and password.
@@ -97,6 +100,38 @@ const storeLayerOf = (
  * unavailable and `Sequenced.head` is the highest sequence number. Its build fails with `StoreLayoutNotMigrated`
  * until the deploy step has applied the layout (`Causalog.StoreSchema`, or `Postgres.migrate`). Each append's signal goes to the
  * {@link Wake} the Layer is provided.
+ *
+ * **Example** (The Postgres store on a Lambda function)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { HttpServerRequest, HttpServerResponse } from "effect/http"
+ * import { Actor, Commands } from "causalog"
+ * import { Wake } from "causalog/store"
+ * import * as CausalogAws from "@causalog/alchemy/Aws"
+ * import { BookAdded, library } from "./library.js"
+ *
+ * // The stack's database: an Aurora cluster (`AWS.RDS.Aurora(…)`'s `cluster`), an RDS instance or a proxy.
+ * type Cluster = Parameters<typeof CausalogAws.layerPostgres>[1]
+ *
+ * // Unauthenticated: every request runs as the anonymous actor.
+ * const addBook = Effect.gen(function* () {
+ *   const query = new URL((yield* HttpServerRequest.HttpServerRequest).url, "http://library").searchParams
+ *   const added = yield* Commands.run(BookAdded, { title: query.get("title") ?? "", isbn: query.get("isbn") ?? "" })
+ *   return yield* HttpServerResponse.json({ position: added.position })
+ * }).pipe(Actor.provide(Actor.anonymous))
+ *
+ * // The function's construction phase; the function provides `AWS.RDS.ConnectHttp`.
+ * export const construct = (cluster: Cluster) =>
+ *   Effect.gen(function* () {
+ *     const store = yield* CausalogAws.layerPostgres(library, cluster, { tableName: "library_events" })
+ *     // Built per execution; no drain to wake, so each append's signal goes nowhere.
+ *     return { fetch: addBook.pipe(Effect.provide(store), Effect.provide(Wake.layerNone)) }
+ *   })
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const layerPostgres = (
 	registry: Registry.Any,
@@ -141,7 +176,12 @@ const clientConfig = (info: RDS.ConnectionInfo, tls: AwsPostgresOptions["tls"]):
 
 // --- wake ---
 
-/** The wake's queues, one per class, as {@link wakeQueues} declares them, each with its dead-letter queue. */
+/**
+ * The wake's queues, one per class, as {@link wakeQueues} declares them, each with its dead-letter queue.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface WakeQueues {
 	/** Signals with an INTERACTIVE tag, each sent at once. */
 	readonly INTERACTIVE: SQS.Queue
@@ -177,6 +217,24 @@ const classQueue = (model: string, wakeClass: string) =>
  * {@link wake} and the drain's event source agree without either passing a URL.
  *
  * Call it in the stack, or in a function's construction phase; it needs only the stack.
+ *
+ * **Example** (Declaring the wake's queues in the stack)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import * as CausalogAws from "@causalog/alchemy/Aws"
+ * import { Library } from "./library.js"
+ *
+ * // The stack's body, once: `LibraryWakeINTERACTIVE`, `LibraryWakeNEAR` and their dead-letter queues.
+ * // `CausalogAws.wake(Library, …)` in a function names the same queues.
+ * export const resources = Effect.gen(function* () {
+ *   const queues = yield* CausalogAws.wakeQueues(Library)
+ *   return { interactive: queues.INTERACTIVE.queueUrl, near: queues.NEAR.queueUrl }
+ * })
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const wakeQueues = (model: Model.Model): Effect.Effect<WakeQueues, never, Stack> =>
 	Effect.gen(function* () {
@@ -191,7 +249,12 @@ export const wakeQueues = (model: Model.Model): Effect.Effect<WakeQueues, never,
 		}
 	})
 
-/** The options of {@link wake}. */
+/**
+ * The options of {@link wake}.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface AwsWakeOptions {
 	/**
 	 * The tags whose appends are INTERACTIVE: a signal with one of them is sent at once to the INTERACTIVE queue, and
@@ -214,6 +277,41 @@ const bodies = <E, R>(sink: Sink.Sink<void, SQS.QueueSinkEntry, ReadonlyArray<SQ
  *
  * Build it in the function's construction phase, so its window outlives one execution, and provide it under
  * {@link layerPostgres}'s Layer. It binds a sender to each queue: the deploy grants `sqs:SendMessage` on those two only.
+ *
+ * **Example** (Waking the drains after each append)
+ *
+ * ```ts
+ * import { Effect, Layer, Scope } from "effect"
+ * import { HttpServerResponse } from "effect/http"
+ * import { Actor, Commands } from "causalog"
+ * import * as CausalogAws from "@causalog/alchemy/Aws"
+ * import { Library, MemberRegistered, library } from "./library.js"
+ *
+ * // The stack's database: an Aurora cluster (`AWS.RDS.Aurora(…)`'s `cluster`), an RDS instance or a proxy.
+ * type Cluster = Parameters<typeof CausalogAws.layerPostgres>[1]
+ *
+ * // Unauthenticated: every request runs as the anonymous actor.
+ * const register = Commands.run(MemberRegistered, { name: "Ada" }).pipe(
+ *   Actor.provide(Actor.anonymous),
+ *   Effect.flatMap((registered) => HttpServerResponse.json({ position: registered.position }))
+ * )
+ *
+ * // The function's construction phase; the function provides `AWS.RDS.ConnectHttp` and `AWS.SQS.QueueSinkHttp`.
+ * export const construct = (cluster: Cluster) =>
+ *   Effect.gen(function* () {
+ *     const store = yield* CausalogAws.layerPostgres(library, cluster)
+ *     // Built once per instance, so NEAR's debounce window spans executions. A `BookLoaned` append's signal goes
+ *     // to INTERACTIVE at once; any other (a registration here) to NEAR.
+ *     const wake = yield* Layer.buildWithScope(
+ *       CausalogAws.wake(Library, { interactiveTags: ["BookLoaned"] }),
+ *       yield* Scope.make()
+ *     )
+ *     return { fetch: register.pipe(Effect.provide(store), Effect.provideContext(wake)) }
+ *   })
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const wake = (
 	model: Model.Model,
@@ -236,12 +334,22 @@ export const wake = (
 
 // --- fromSqs ---
 
-/** The part of a Lambda SQS event {@link fromSqs} reads: each record's id and body. */
+/**
+ * The part of a Lambda SQS event {@link fromSqs} reads: each record's id and body.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface SqsEvent {
 	readonly Records: ReadonlyArray<{ readonly messageId: string; readonly body: string }>
 }
 
-/** What {@link fromSqs} reads from an SQS event. */
+/**
+ * What {@link fromSqs} reads from an SQS event.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface SqsWakes {
 	/** The records whose bodies are wake signals, in record order, each with its message id. */
 	readonly signals: ReadonlyArray<{ readonly messageId: string; readonly signal: Wake.Signal }>
@@ -254,6 +362,26 @@ const decodeSignal = S.decodeUnknownEffect(S.fromJsonString(Wake.Signal))
 /**
  * The wake signals in an SQS event (the queue consumer's batch), in record order, each with its message id. A
  * record whose body is not a signal's JSON is a `failed` item naming its message id; it fails nothing else.
+ *
+ * **Example** (Reading a wake queue's batch)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import * as CausalogAws from "@causalog/alchemy/Aws"
+ *
+ * // A drain's queue consumer: it acts on each signal and reports the unreadable records as the batch's failures.
+ * export const consume = (event: CausalogAws.SqsEvent) =>
+ *   Effect.gen(function* () {
+ *     const { signals, failed } = yield* CausalogAws.fromSqs(event)
+ *     yield* Effect.forEach(signals, ({ signal }) =>
+ *       Effect.log(`appended ${signal.tags.join(", ")} up to ${signal.position}`)
+ *     )
+ *     return { batchItemFailures: failed.map(({ messageId }) => ({ itemIdentifier: messageId })) }
+ *   })
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const fromSqs = (event: SqsEvent): Effect.Effect<SqsWakes> =>
 	Effect.gen(function* () {

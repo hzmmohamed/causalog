@@ -39,7 +39,12 @@ import { EventStoreReader } from "causalog/store"
 import { readerOf } from "causalog/store/authoring"
 import type { Verify } from "@causalog/testing"
 
-/** What the tool reaches outside itself: the network, the environment, files. */
+/**
+ * What the tool reaches outside itself: the network, the environment, files.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface MainOptions {
 	/** The `fetch` to call: the global one unless given (a test's `Api.toWebHandler(…).fetch`). */
 	readonly fetch?: typeof globalThis.fetch
@@ -94,6 +99,21 @@ const parseJson = (flag: string, text: Option.Option<string>) =>
  * The URL a stack's outputs give: the string under a `url` key, at the top
  * level (`{ "url": … }`, what `alchemy.run.ts` returns) or nested (the
  * nearest level holding one, which must hold exactly one).
+ *
+ * **Example** (The URL a stack's outputs give)
+ *
+ * ```ts
+ * import { urlFromOutputs } from "@causalog/api/cli"
+ *
+ * // "https://library.example": the one `url`, at the nearest level holding one
+ * export const url = urlFromOutputs({ api: { url: "https://library.example", name: "library" } })
+ *
+ * // undefined: two URLs at one level, so none is chosen
+ * export const neither = urlFromOutputs({ api: { url: "https://a.example" }, admin: { url: "https://b.example" } })
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const urlFromOutputs = (outputs: unknown): string | undefined => {
 	let level: Array<unknown> = [outputs]
@@ -838,6 +858,28 @@ const splitFieldFlags = (
  * Runs the tool on `args` (the arguments after the program's name) and
  * answers its exit code: 0, 2 for a refusal, 1 for any other error. Output
  * goes to `Console` (answers to `log`, errors to `error`).
+ *
+ * **Example** (Running a command against a served Api)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Memory } from "causalog/memory"
+ * import { Api } from "@causalog/api"
+ * import { layerNode, main } from "@causalog/api/cli"
+ * import { Library, commands, library, queries } from "./library.js"
+ *
+ * // A server in process; against a real one, leave out `fetch` and `env` and set `CAUSALOG_URL`.
+ * const server = Api.toWebHandler(Api.make(Library, { expose: { commands, queries } }), Memory.layer(library))
+ *
+ * // `causalog run BookAdded --title … --isbn …`: prints the command's answer as JSON, then 0.
+ * export const exitCode = main(["run", "BookAdded", "--title", "Metis", "--isbn", "978-0300209396"], {
+ *   fetch: (input, init) => server.fetch(new Request(input, init)),
+ *   env: { CAUSALOG_URL: "http://library.test" },
+ * }).pipe(Effect.provide(layerNode))
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const main = (
 	args: ReadonlyArray<string>,
@@ -870,6 +912,9 @@ const VERSION = typeof __CAUSALOG_API_VERSION__ === "string" ? __CAUSALOG_API_VE
 /**
  * What `effect/cli` needs, on Node, from `process` alone: the arguments,
  * standard output, the terminal's width. No files, no child processes.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const layerNode: Layer.Layer<Command.Environment> = Layer.mergeAll(
 	Layer.succeed(Stdio.Stdio)(

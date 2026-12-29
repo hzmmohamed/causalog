@@ -5,6 +5,9 @@ import * as Schema from "effect/Schema"
  * `JsonLogic.operators`. `operator` is its name, `rule` the (sub)rule that
  * holds it. Raised when a rule is validated (`JsonLogic.validate`, which a
  * filter runs when it is built), compiled to SQL, or matched.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class JsonLogicOperatorUnsupported extends Schema.TaggedError<JsonLogicOperatorUnsupported>()(
 	"JsonLogicOperatorUnsupported",
@@ -22,6 +25,9 @@ export class JsonLogicOperatorUnsupported extends Schema.TaggedError<JsonLogicOp
  * a side that must be a field reference and is not, a candidate or needle
  * that is not a literal, or a literal holding a NUL character or a
  * non-finite number. `message` says which, `rule` is the (sub)rule.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class JsonLogicRuleMalformed extends Schema.TaggedError<JsonLogicRuleMalformed>()("JsonLogicRuleMalformed", {
 	message: Schema.String,
@@ -33,6 +39,9 @@ export class JsonLogicRuleMalformed extends Schema.TaggedError<JsonLogicRuleMalf
  * A `var` names a field the payload schema does not declare, or a path that
  * cannot name one (a segment that is neither an identifier nor an index).
  * `path` is the field's path as the rule wrote it.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class JsonLogicFieldUndeclared extends Schema.TaggedError<JsonLogicFieldUndeclared>()(
 	"JsonLogicFieldUndeclared",
@@ -44,7 +53,12 @@ export class JsonLogicFieldUndeclared extends Schema.TaggedError<JsonLogicFieldU
 	}
 ) {}
 
-/** What refuses a rule: its operator, its shape, or a field it names. */
+/**
+ * What refuses a rule: its operator, its shape, or a field it names.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type JsonLogicFailure = JsonLogicOperatorUnsupported | JsonLogicRuleMalformed | JsonLogicFieldUndeclared
 
 /** Whether `value` is one of the three refusals of a rule. */

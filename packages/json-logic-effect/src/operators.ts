@@ -9,6 +9,9 @@ export const COMPARISON_OPERATORS = ["==", "===", "!=", "!==", ">", ">=", "<", "
  * Every operator this package accepts: the set the SQL compilers
  * (`JsonLogic.toPostgres`, `JsonLogic.toSqlite`) compile. `var` only
  * appears as an operand (a field reference), never as a rule.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const operators = ["and", "or", "!", ...COMPARISON_OPERATORS, "in", "var"] as const
 
@@ -135,6 +138,25 @@ function checkRule(rule: unknown): void {
  * are checked for safe segments here and against the payload schema when
  * compiled. Returns the rule; throws `JsonLogicOperatorUnsupported`,
  * `JsonLogicRuleMalformed` or `JsonLogicFieldUndeclared` otherwise.
+ *
+ * **Example** (Checking a rule that comes from outside)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { JsonLogic } from "json-logic-effect"
+ *
+ * // A rule from a request body or a saved filter: checked before it is used
+ * export const rule = JsonLogic.validate(JSON.parse('{"==":[{"var":"isbn"},"978-0141439549"]}'))
+ *
+ * // Fails with JsonLogicRuleMalformed: a comparison takes exactly two operands
+ * export const between = Effect.try({
+ *   try: () => JsonLogic.validate({ "<": [{ var: "day" }, "2026-12-01", "2026-12-31"] }),
+ *   catch: (error) => error
+ * })
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export function validate(rule: unknown): JsonLogicValue {
 	checkRule(rule)

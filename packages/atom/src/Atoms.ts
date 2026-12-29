@@ -25,6 +25,8 @@
  * two objects over one runtime, or over one client, share the token, and a
  * local command does not move a client's atoms.
  *
+ * @since 0.1.0
+ * @experimental
  * @module
  */
 import { Context, Effect, Option, Stream } from "effect"
@@ -51,7 +53,12 @@ import type { LocalTagStats, SyncStatus } from "causalog/sync-ports"
 import { tokenAtom } from "./Source.js"
 import type { Client, ClientError, ClientRequirements } from "./Source.js"
 
-/** What a query atom holds once it has an answer. */
+/**
+ * What a query atom holds once it has an answer.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Value<A> {
 	/** The query's answer. */
 	readonly value: A
@@ -67,10 +74,20 @@ export interface Value<A> {
 	readonly provisional: boolean
 }
 
-/** Any query an atom can watch. */
+/**
+ * Any query an atom can watch.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type AnyQuery = Query<string, never, unknown, any>
 
-/** The errors of a local query atom: `Queries.watch`'s and the stream's end without an answer. */
+/**
+ * The errors of a local query atom: `Queries.watch`'s and the stream's end without an answer.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type LocalError =
 	| StorageFailure
 	| PositionFromAnotherInstance
@@ -83,6 +100,9 @@ export type LocalError =
  * store the runtime's layer provides. A query atom needs the store's reader;
  * a command atom the store, the `Actor` and the services the command's
  * `handle` reads.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface Local<R, ER> {
 	/** The runtime the atoms run in. */
@@ -108,15 +128,30 @@ export interface Local<R, ER> {
 	>
 }
 
-/** The names of the queries a client watches: each `<name>.watch` it holds. */
+/**
+ * The names of the queries a client watches: each `<name>.watch` it holds.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type WatchedBy<C> = {
 	readonly [K in keyof C]: K extends `${infer N}.watch` ? N : never
 }[keyof C]
 
-/** The input a client's procedure `N` takes. */
+/**
+ * The input a client's procedure `N` takes.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type ClientInput<C, N extends string> = C extends { readonly [K in N]: (input: infer I) => any } ? I : never
 
-/** What a client's procedure `N` succeeds with. */
+/**
+ * What a client's procedure `N` succeeds with.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type ClientSuccess<C, N extends string> = C extends {
 	readonly [K in N]: (input: any) => Effect.Effect<infer A, any, any>
 }
@@ -126,6 +161,9 @@ export type ClientSuccess<C, N extends string> = C extends {
 /**
  * What an `Api` tells {@link client}: the names it exposes. Any `Api` of
  * `@causalog/api` is one.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface Exposing<CN extends string = string, QN extends string = string> {
 	readonly exposed: { readonly commands: ReadonlyArray<CN>; readonly queries: ReadonlyArray<QN> }
@@ -136,6 +174,9 @@ export interface Exposing<CN extends string = string, QN extends string = string
  * exposes and the client watches (`<name>.watch`), and a command the `Api`
  * exposes and the client holds, run in `runtime` when the client needs
  * services.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface ClientAtoms<C, CN extends string, QN extends string, ER> {
 	/** The live answer of `query` for `params`, through the client's `<name>.watch`: the same atom for equal parameters. */
@@ -159,12 +200,20 @@ export interface ClientAtoms<C, CN extends string, QN extends string, ER> {
  * The options of {@link client}: the runtime its calls run in, required when
  * they need services (`Api.clientInProcess` needs the store), optional when
  * they need none (`Api.clientHttp`).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type ClientOptions<C, ER> = [ClientServices<C>] extends [never]
 	? [options?: { readonly runtime?: Atom.AtomRuntime<never, ER> | undefined }]
 	: [options: { readonly runtime: Atom.AtomRuntime<ClientServices<C>, ER> }]
 
-/** The services a client's calls need beyond the `Scope` every atom gives them. */
+/**
+ * The services a client's calls need beyond the `Scope` every atom gives them.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type ClientServices<C> = Exclude<ClientRequirements<C, keyof C & string>, Scope.Scope>
 
 /**
@@ -238,6 +287,36 @@ const commandAtom = (
  * the store the runtime's layer provides, each command run with
  * `Commands.run` in it (the runtime provides the store, the `Actor` and the
  * services the command's `handle` reads).
+ *
+ * **Example** (A command atom and a query atom over a memory store)
+ *
+ * ```ts
+ * import { Effect, Layer } from "effect"
+ * import { Atom, AtomRegistry } from "effect/reactivity"
+ * import { Actor } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { Atoms } from "@causalog/atom"
+ * import { BookAdded, EverLoaned, library } from "./library.js"
+ *
+ * // Trusted: every command runs as the test actor, for a local test only
+ * const atoms = Atoms.local(Atom.runtime(Layer.mergeAll(Memory.layer(library), Actor.layer(Actor.test()))))
+ * export const addBook = atoms.command(BookAdded)
+ *
+ * export const program = Effect.gen(function* () {
+ *   const registry = AtomRegistry.make()
+ *   registry.set(addBook, { title: "Middlemarch", isbn: "978-0141439549" })
+ *   const added = yield* AtomRegistry.getResult(registry, addBook, { suspendOnWaiting: true })
+ *   const everLoaned = atoms.query(EverLoaned, { book: added.ids.bookAdded })
+ *   // The watch's first answer: { value: false, pendingLocal: 1, provisional: true }
+ *   // (never lent; the memory store's one event is not acknowledged by a hub)
+ *   const { value, pendingLocal, provisional } = yield* AtomRegistry.getResult(registry, everLoaned)
+ *   registry.dispose()
+ *   return { value, pendingLocal, provisional }
+ * })
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const local = <R, ER = never>(runtime: Atom.AtomRuntime<R, ER>): Local<R, ER> => {
 	const query = families((query, params) =>
@@ -268,6 +347,40 @@ export const local = <R, ER = never>(runtime: Atom.AtomRuntime<R, ER>): Local<R,
  * `<name>.watch`, each command through its procedure, run in `runtime` when
  * the client's calls need services. A query or command `api` does not
  * expose, or the client does not hold, is a type error.
+ *
+ * **Example** (The atoms of an in-process client of the Api)
+ *
+ * ```ts
+ * import { Effect, Layer } from "effect"
+ * import { Atom, AtomRegistry } from "effect/reactivity"
+ * import { Actor } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { Api } from "@causalog/api"
+ * import { Atoms } from "@causalog/atom"
+ * import { BookAdded, EverLoaned, Library, commands, library, queries } from "./library.js"
+ *
+ * const LibraryApi = Api.make(Library, { expose: { commands, queries } })
+ * // The in-process client's calls need the store; trusted: they run as the test actor, for a local test only
+ * const runtime = Atom.runtime(Layer.mergeAll(Memory.layer(library), Actor.layer(Actor.test())))
+ * const atoms = Atoms.client(LibraryApi, Api.clientInProcess(LibraryApi), { runtime })
+ *
+ * export const program = Effect.gen(function* () {
+ *   const registry = AtomRegistry.make()
+ *   const addBook = atoms.command(BookAdded)
+ *   registry.set(addBook, { title: "Middlemarch", isbn: "978-0141439549" })
+ *   const added: Api.SuccessOf<typeof BookAdded> = yield* AtomRegistry.getResult(registry, addBook, {
+ *     suspendOnWaiting: true
+ *   })
+ *   const everLoaned = atoms.query(EverLoaned, { book: added.ids.bookAdded })
+ *   // The watch's first answer: false, never lent (pendingLocal is 0 through a client)
+ *   const answer = yield* AtomRegistry.getResult(registry, everLoaned)
+ *   registry.dispose()
+ *   return answer.value
+ * })
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const client = <A extends Exposing, C extends Client, ER = never>(
 	api: A,

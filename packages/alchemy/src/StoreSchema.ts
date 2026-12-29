@@ -34,10 +34,20 @@ import { Provider, ProviderLayer, Resource } from "./internal/alchemy.js"
 import type { Model } from "causalog"
 import type { Input } from "./internal/alchemy.js"
 
-/** A Postgres connection string, plain or redacted. */
+/**
+ * A Postgres connection string, plain or redacted.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type ConnectionString = string | Redacted.Redacted<string>
 
-/** The props of a {@link StoreSchema}: what is diffed between deploys. */
+/**
+ * The props of a {@link StoreSchema}: what is diffed between deploys.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface StoreSchemaProps {
 	/** The events table (the manifest's `store.table`). */
 	readonly table: string
@@ -59,7 +69,12 @@ export interface StoreSchemaProps {
 	readonly gate?: string | undefined
 }
 
-/** What a {@link StoreSchema} reports once applied. */
+/**
+ * What a {@link StoreSchema} reports once applied.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface StoreSchemaAttributes {
 	readonly table: string
 	/** The layout the database records after the apply. */
@@ -72,13 +87,23 @@ export interface StoreSchemaAttributes {
 	readonly applied: ReadonlyArray<string>
 }
 
-/** The store schema resource, as a stack holds it (its type, `Causalog.StoreSchema`, is recorded in the stack's state). */
+/**
+ * The store schema resource, as a stack holds it (its type, `Causalog.StoreSchema`, is recorded in the stack's state).
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type StoreSchema = Resource<"Causalog.StoreSchema", StoreSchemaProps, StoreSchemaAttributes>
 
 /** The resource itself; {@link StoreSchema} builds its props from a model. */
 const StoreSchemaResource = Resource<StoreSchema>("Causalog.StoreSchema")
 
-/** What {@link StoreSchema} takes beside its id. */
+/**
+ * What {@link StoreSchema} takes beside its id.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface StoreSchemaOptions {
 	readonly model: Model.Model
 	/** The migration connection, from the deploying machine (a secret, or another resource's output). */
@@ -92,10 +117,30 @@ export interface StoreSchemaOptions {
 }
 
 /**
- * The store's schema in a stack:
+ * The store's schema in a stack, under the logical id `id`: the Postgres layout its `store` options decide, applied
+ * over `url` from the deploying machine (under `alchemy dev`, over `devUrl` when given), after `gate` passed when one
+ * is given.
  *
- *     const gate = yield* Causalog.Gate("CompanyGate", { model: Company, lock: "./Company.lock.json" })
- *     yield* Causalog.StoreSchema("events", { model: Company, url: databaseUrl, gate })
+ * **Example** (Applying the store's layout once the gate passed)
+ *
+ * ```ts
+ * import { Effect, Redacted } from "effect"
+ * import * as Causalog from "@causalog/alchemy"
+ * import { Library } from "./library.js"
+ *
+ * // Read on the deploying machine: the migration connection of the deployed database.
+ * const url = Redacted.make(process.env["DATABASE_URL"] ?? "postgres://postgres@localhost:5432/library")
+ *
+ * // The stack's body: `Alchemy.Stack("Library", { providers: Causalog.providers(), state }, resources)`.
+ * export const resources = Effect.gen(function* () {
+ *   const gate = yield* Causalog.Gate("LibraryGate", { model: Library })
+ *   // `Postgres.migrate` over `url`, after the gate; the services are built with the same `tableName`.
+ *   yield* Causalog.StoreSchema("events", { model: Library, url, store: { tableName: "library_events" }, gate })
+ * })
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const StoreSchema = (id: string, options: StoreSchemaOptions) => {
 	const store = options.store ?? {}
@@ -156,7 +201,30 @@ const provider = (connection: (props: StoreSchemaProps) => ConnectionString) =>
 		delete: () => Effect.void,
 	})
 
-/** `Causalog.StoreSchema`'s provider: live over `url`, local (`alchemy dev`) over `devUrl ?? url`. */
+/**
+ * `Causalog.StoreSchema`'s provider: live over `url`, local (`alchemy dev`) over `devUrl ?? url`.
+ *
+ * **Example** (Applying to a local database under alchemy dev)
+ *
+ * ```ts
+ * import { Redacted } from "effect"
+ * import * as Causalog from "@causalog/alchemy"
+ * import { Library } from "./library.js"
+ *
+ * // Its provider, alone, when the stack holds a store schema and no gate (`Causalog.providers()` has both).
+ * export const providers = Causalog.StoreSchemaProvider()
+ *
+ * // `alchemy deploy` applies over `url`, read on the deploying machine; `alchemy dev` over `devUrl`, a local Postgres.
+ * export const resources = Causalog.StoreSchema("events", {
+ *   model: Library,
+ *   url: Redacted.make(process.env["DATABASE_URL"] ?? "postgres://postgres@db.example.com:5432/library"),
+ *   devUrl: "postgres://postgres@localhost:5432/library",
+ * })
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const StoreSchemaProvider = (): Layer.Layer<Provider.Provider<StoreSchema>> =>
 	ProviderLayer.dual(StoreSchemaResource, {
 		live: () => provider((props) => props.url),
