@@ -6,6 +6,8 @@
  *   node scripts/docs-site.ts reference   write `docs-site/reference/` from `api/*.api.md`, `api/errors.md`
  *                                         and `docs/spec/*.md` (run by `pnpm docs:build`)
  *   node scripts/docs-site.ts examples    extract every code block marked as an example and type-check it
+ *   node scripts/docs-site.ts comments [--root <dir>]
+ *                                         only the packages' comments (or the package in <dir>, a fixture)
  *
  * Reference: one page per entry point of each API report (a package with one entry gets one page; the
  * root entry's page carries the report's error catalogue; AE10), the error catalogue and each spec,
@@ -307,8 +309,25 @@ const examples = () => {
 		}
 	}
 
-	// The blocks in the packages' comments (api-members), checked against the source.
-	const listing = listMembers({ examples: true });
+	if (!commentExamples()) failed = true;
+
+	if (unchecked.length > 0) {
+		console.error(
+			`docs-site: ${unchecked.length} \`ts\` block(s) that nothing checks; mark each \`ts example\` (a whole module), include it from examples/ with <<<, or write it as \`text\`:\n${unchecked.map((at) => `  ${at}`).join("\n")}`,
+		);
+		failed = true;
+	}
+	if (failed) process.exit(1);
+	console.log("docs-site: examples type-check");
+};
+
+/**
+ * The blocks in the packages' comments (api-members), checked against the source: whether every member's example
+ * compiles. `root` is one package's directory (a fixture) in place of the workspace's.
+ */
+const commentExamples = (root?: string): boolean => {
+	let failed = false;
+	const listing = listMembers({ examples: true, ...(root === undefined ? {} : { root }) });
 	for (const pkg of [...new Set(listing.members.map((m) => m.package))]) {
 		const callable = listing.members.filter((m) => m.package === pkg && !m.internal && m.callable);
 		const blocks = (listing.blocks ?? []).filter((b) => b.package === pkg);
@@ -323,21 +342,17 @@ const examples = () => {
 			failed = true;
 		}
 	}
-
-	if (unchecked.length > 0) {
-		console.error(
-			`docs-site: ${unchecked.length} \`ts\` block(s) that nothing checks; mark each \`ts example\` (a whole module), include it from examples/ with <<<, or write it as \`text\`:\n${unchecked.map((at) => `  ${at}`).join("\n")}`,
-		);
-		failed = true;
-	}
-	if (failed) process.exit(1);
-	console.log("docs-site: examples type-check");
+	return !failed;
 };
 
 const mode = process.argv[2];
 if (mode === "reference") reference();
 else if (mode === "examples") examples();
-else {
-	console.error("usage: node scripts/docs-site.ts reference|examples");
+else if (mode === "comments") {
+	const at = process.argv.indexOf("--root");
+	if (!commentExamples(at >= 0 ? process.argv[at + 1] : undefined)) process.exit(1);
+	console.log("docs-site: the comments' examples type-check");
+} else {
+	console.error("usage: node scripts/docs-site.ts reference|examples|comments [--root <dir>]");
 	process.exit(2);
 }

@@ -429,3 +429,63 @@ describe("the member list (scripts/api-members.ts)", () => {
 		240_000
 	)
 })
+
+describe("the member list's checks (not criteria)", () => {
+	const fixture = "scripts/fixtures/api-members"
+
+	it(
+		"docs:examples fails on a member's example that does not compile, and names it",
+		() => {
+			const run = spawnSync(process.execPath, [join(root, "scripts", "docs-site.ts"), "comments", "--root", fixture], {
+				cwd: root,
+				encoding: "utf8",
+				maxBuffer: 64 * 1024 * 1024
+			})
+			const output = run.stdout + run.stderr
+			expect(run.status, output).toBe(1)
+			expect(output).toContain("the example of Shapes.square does not type-check")
+			expect(output).not.toContain("the example of Shapes.circle")
+		},
+		60_000
+	)
+
+	it(
+		"a module header's **Example** block is not the example of the declaration under it",
+		() => {
+			const listing = apiMembers(["--root", fixture, "--examples", "--json"])
+			const origin = listing.members.filter((m) => m.name === "Points.origin")
+			expect(origin.map((m) => m.examples)).toEqual([[]])
+			const header = (listing.blocks ?? []).filter((b) => fromRoot(b.file) === `${fixture}/src/Points.ts`)
+			expect(header.map((b) => [b.member, b.diagnostics])).toEqual([[null, []]])
+		},
+		60_000
+	)
+
+	it(
+		"api-report --check names the package whose members cap is missing",
+		async () => {
+			const budget = JSON.parse(readFileSync(join(root, "api", "budget.json"), "utf8")) as Record<
+				string,
+				Record<string, number>
+			>
+			const { members: _members, ...rest } = budget["@causalog/sync"]!
+			budget["@causalog/sync"] = rest
+			const file = join(mkdtempSync(join(tmpdir(), "api-budget-")), "no-members.json")
+			writeFileSync(file, `${JSON.stringify(budget, null, "\t")}\n`)
+			const result = await promisify(execFile)(
+				process.execPath,
+				[join(root, "scripts", "api-report.ts"), "--check", "--budget", file],
+				{ cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }
+			).then(
+				({ stderr, stdout }) => ({ code: 0, output: stdout + stderr }),
+				(error: { code?: number; stdout?: string; stderr?: string }) => ({
+					code: error.code ?? -1,
+					output: (error.stdout ?? "") + (error.stderr ?? "")
+				})
+			)
+			expect(result.code, result.output).toBe(1)
+			expect(result.output).toContain("has no members cap for @causalog/sync")
+		},
+		240_000
+	)
+})

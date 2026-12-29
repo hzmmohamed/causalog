@@ -382,7 +382,10 @@ const blocksIn = (file: string): Found_Block[] => {
 	return out;
 };
 
-/** The lines (1-based, inclusive) of the last `/** … *\/` comment right before a declaration. */
+/**
+ * The lines (1-based, inclusive) of the declaration's own `/** … *\/` comment: the last one before it, with no blank
+ * line between them (a module's header, above a declaration with no comment of its own, is nobody's).
+ */
 const ownComment = (d: ts.Declaration): { file: string; from: number; to: number } | undefined => {
 	const node: ts.Node = ts.isVariableDeclaration(d) && ts.isVariableStatement(d.parent.parent) ? d.parent.parent : d;
 	if (ts.isSourceFile(node)) return undefined;
@@ -390,6 +393,7 @@ const ownComment = (d: ts.Declaration): { file: string; from: number; to: number
 	const ranges = (ts.getLeadingCommentRanges(sf.text, node.getFullStart()) ?? []).filter((r) => sf.text.startsWith("/**", r.pos));
 	const last = ranges.at(-1);
 	if (last === undefined) return undefined;
+	if ((sf.text.slice(last.end, node.getStart(sf)).match(/\n/g) ?? []).length > 1) return undefined;
 	return {
 		file: resolve(sf.fileName),
 		from: sf.getLineAndCharacterOfPosition(last.pos).line + 1,
