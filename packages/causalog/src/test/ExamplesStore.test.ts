@@ -146,7 +146,7 @@ const tagsOf = (m: Member): ReadonlyArray<Tag> => {
 }
 
 describe("examples and tags on the core's store entries (#619)", () => {
-	it.fails(
+	it(
 		"#619: every function of the core's store entries has an example",
 		() => {
 			const callable = members().filter((m) => m.callable)
@@ -168,7 +168,7 @@ describe("examples and tags on the core's store entries (#619)", () => {
 		180_000
 	)
 
-	it.fails(
+	it(
 		"#619: every TypeScript block in the comments of the store entries' modules compiles",
 		() => {
 			const files = new Set(members().map((m) => fromRoot(m.file)))
@@ -191,7 +191,7 @@ describe("examples and tags on the core's store entries (#619)", () => {
 		180_000
 	)
 
-	it.fails(
+	it(
 		"#619: every name of the core's store entries says since when and how settled it is",
 		() => {
 			const all = members()

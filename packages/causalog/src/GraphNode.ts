@@ -22,5 +22,8 @@ export type EventId<Tag extends string = string> = string & EventTagBrand<Tag>
 /**
  * The id of an event of one of the tags `T`, as a union of each tag's id: `EventId<"A">` is accepted where
  * `DistributedEventId<"A" | "B">` is wanted. A union backlink's value has this type.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type DistributedEventId<T extends string> = T extends string ? EventId<T> : never

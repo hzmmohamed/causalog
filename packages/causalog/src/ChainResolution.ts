@@ -60,7 +60,13 @@ export interface ResolvedChain {
 	readonly ids: Readonly<Record<string, string>>
 }
 
-/** What resolving a chain fails with: a payload its schema refuses or with no canonical form, or a reference that does not resolve. */
+/**
+ * What resolving a chain fails with: a payload its schema refuses or with no canonical form, or a reference that does
+ * not resolve.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type ChainResolutionFailure = DraftPayloadInvalid | PayloadNotCanonical | ChainRefUnresolved
 
 /** Encodes one node's payload; a payload that failed to decode when the chain was built fails here (`add` does not throw on it). */

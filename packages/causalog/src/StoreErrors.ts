@@ -161,6 +161,9 @@ export class StoredRowUndecodable extends Schema.TaggedError<StoredRowUndecodabl
  *   revocation, a return), and an event it backlinks stays held. Deleting it
  *   alone would make what it negates look live again, so a check it refused
  *   would pass.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const DeletionRefusalReason = Schema.Literals([
 	"HAS_DESCENDANTS",
@@ -173,6 +176,9 @@ export type DeletionRefusalReason = Schema.Schema.Type<typeof DeletionRefusalRea
 /**
  * `deleteEvents` refused the call, and deleted nothing. Lists every refused
  * id with its reason, so a caller can drop them and try the rest again.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class EventDeletionRefused extends Schema.TaggedError<EventDeletionRefused>()(
 	"EventDeletionRefused",
@@ -201,6 +207,9 @@ export class EventDeletionRefused extends Schema.TaggedError<EventDeletionRefuse
  *     store.append(chain, { validatedAgainst: context }).pipe(
  *       Effect.catchTag("ContextChanged", (changed) => …)
  *     )
+ *
+ * @since 0.1.0
+ * @public
  */
 export class ContextChanged extends Schema.TaggedError<ContextChanged>()("ContextChanged", {
 	reads: Schema.Array(Schema.String),
@@ -219,6 +228,9 @@ export class ContextChanged extends Schema.TaggedError<ContextChanged>()("Contex
  * code's, and the deploy step had not migrated it in time. Run the deploy
  * step's migration (`Postgres.migrate`), or start the service that owns the
  * store's layout, then retry.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class StoreLayoutNotMigrated extends Schema.TaggedError<StoreLayoutNotMigrated>()(
 	"StoreLayoutNotMigrated",
@@ -249,6 +261,9 @@ export class EventNotFound extends Schema.TaggedError<EventNotFound>()("EventNot
  * The store holds the event, but of another tag than the one the read asked
  * for (`getById(id, tag)`). The id is from another kind of event: check where
  * it came from.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class EventTagMismatched extends Schema.TaggedError<EventTagMismatched>()("EventTagMismatched", {
 	id: Schema.String,
@@ -268,6 +283,9 @@ export class EventTagMismatched extends Schema.TaggedError<EventTagMismatched>()
  * its stored rows no longer satisfy (an in-place edit where a `revisePayload`
  * was needed). Raised as a defect so it cannot be mistaken for "no data", and
  * named so whoever catches it can say which event and why.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class StoredPayloadUndecodable extends Schema.TaggedError<StoredPayloadUndecodable>()(
 	"StoredPayloadUndecodable",
@@ -288,6 +306,9 @@ export class StoredPayloadUndecodable extends Schema.TaggedError<StoredPayloadUn
  *
  * A bug in the program's wiring: the typed store's reads would not be what
  * its types say, so it is raised as a defect instead of handing out the store.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class StoreRegistryMismatched extends Schema.TaggedError<StoreRegistryMismatched>()(
 	"StoreRegistryMismatched",
@@ -310,6 +331,9 @@ export class StoreRegistryMismatched extends Schema.TaggedError<StoreRegistryMis
  *
  * This is the trust boundary: local reads trust the store, but data crossing
  * the network is cryptographically verified against its own address.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class ContentAddressMismatched extends Schema.TaggedError<ContentAddressMismatched>()(
 	"ContentAddressMismatched",
@@ -383,6 +407,9 @@ export class DeprecatedEventEmitted extends Schema.TaggedError<DeprecatedEventEm
  * `key`). `detail` is what it failed with, and `cause` the value itself. The
  * read fails with it: fix the `migrate`, since every replica runs the same one
  * over the same past.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class BacklinkMigrationThrew extends Schema.TaggedError<BacklinkMigrationThrew>()(
 	"BacklinkMigrationThrew",
@@ -413,6 +440,9 @@ export type BacklinkMigrationAnswerReason = Schema.Schema.Type<typeof BacklinkMi
  * the key is `key`): `reason` says why, and `answer` is what it returned. A
  * migrated backlink must name an event in the event's causal past, of the
  * target tag, so every replica derives the same one. Fix the `migrate`.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class BacklinkMigrationAnswerRejected extends Schema.TaggedError<BacklinkMigrationAnswerRejected>()(
 	"BacklinkMigrationAnswerRejected",
@@ -439,6 +469,9 @@ export class BacklinkMigrationAnswerRejected extends Schema.TaggedError<Backlink
  * The store holds an event (`eventId`) of a tag (`tag`) this build's registry
  * does not declare, and a read needed to decode it: a backlink migration
  * followed a backlink to it. Deploy a build whose registry declares the tag.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class StoredTagUndeclared extends Schema.TaggedError<StoredTagUndeclared>()(
 	"StoredTagUndeclared",
@@ -458,6 +491,9 @@ export class StoredTagUndeclared extends Schema.TaggedError<StoredTagUndeclared>
  * stored payload or tag this build cannot decode, a required backlink absent,
  * a parent the store lacks, a storage failure). A read of an event that
  * predates an added backlink fails with these as well as its own.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type BacklinkMigrationFailure =
 	| BacklinkMigrationThrew
@@ -493,6 +529,13 @@ export class AuthenticationUnavailable extends Schema.TaggedError<Authentication
  */
 export type ReadFailure = StorageFailure | BacklinkMigrationFailure
 
+/**
+ * The failures a store's operations give: a chain's checks (a missing parent or backlink, a wrong backlink tag, a
+ * disagreeing path, a deprecated tag), an event not found, and a storage failure.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type StoreError =
 	| CausalParentMissing
 	| BacklinkTagInvalid

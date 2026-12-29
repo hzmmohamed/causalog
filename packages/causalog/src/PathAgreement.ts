@@ -14,6 +14,9 @@ import type { OptionalBacklink } from "./EventRegistry.js"
  * `{ key, narrow }`: follow this union backlink key, but only apply
  * the rule when the resolved event has tag matching `narrow`.
  * If the variant doesn't match, the rule is skipped.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type PathStep = string | { readonly key: string; readonly narrow: string }
 
@@ -37,6 +40,9 @@ export type PathStep = string | { readonly key: string; readonly narrow: string 
  * Use `AgreeOption` with the typed `PathBuilder` callback for compile-time
  * validation of path steps against the schema graph. Raw arrays are still
  * accepted for backward compatibility.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type PathAgreement =
 	| {
@@ -101,6 +107,9 @@ type UnionStep<Events extends PathEvents, Targets extends string, Depth extends 
  *
  * Every level extends PathTerminal so the chain can stop anywhere.
  * Depth is limited to 10 to avoid infinite type instantiation.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type PathBuilder<
 	Events extends PathEvents,
@@ -125,13 +134,21 @@ export type PathBuilder<
  * A typed path agreement produced by the path builder.
  * Both paths must resolve to the same event tag — enforced by the
  * shared `ResolvedTag` phantom type on `PathTerminal`.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type TypedPathAgreement<ResolvedTag extends string = string> = {
 	readonly pathA: PathTerminal<ResolvedTag>
 	readonly pathB: PathTerminal<ResolvedTag>
 }
 
-/** A typed rule with its resolved tag erased — what an `agree` callback returns. */
+/**
+ * A typed rule with its resolved tag erased — what an `agree` callback returns.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type AnyTypedPathAgreement = {
 	readonly pathA: AnyPathTerminal
 	readonly pathB: AnyPathTerminal
@@ -142,17 +159,23 @@ export type AnyTypedPathAgreement = {
  * tag from `pathA` and constrains `pathB` to the same tag, guaranteeing
  * both sides of a path agreement converge to the same event type.
  *
- * @example
- * ```typescript
- * agree: (path, same) => [
- *   same(path.origin.network, path.destination.network),          // OK — both end at "Network"
- *   same(path.origin.network, path.destination),                  // Error — "Terminal" ≠ "Network"
- * ]
+ * **Example** (Both sides end at one tag)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { library } from "./library.js"
+ *
+ * export const revised = library
+ *   .addBacklink("BookReturned", { book: "BookAdded" }, {
+ *     migrate: (returned) => returned.follow.loan.pipe(Effect.map((loan) => loan.backlinks.book)),
+ *   })
+ *   // Both end at BookAdded; `same(path.book, path.loan.member)` would not compile: MemberRegistered ≠ BookAdded.
+ *   .agree("BookReturned", (path, same) => [same(path.book, path.loan.book)])
  * ```
  *
  * **Union backlinks:** two paths that end on the same union backlink type
- * (e.g. both reach `direction: ["RouteDocumented", "RouteReturnDirectionDocumented"]`)
- * compare without `.narrow()`: `same(path.a.direction, path.b.direction)`.
+ * (e.g. both reach `subject: ["BookAdded", "MemberRegistered"]`)
+ * compare without `.narrow()`: `same(path.a.subject, path.b.subject)`.
  * The store compares the linked event ids, so different branches are a
  * violation. A union never compares with another union or with one of its
  * members. To compare something reached THROUGH a branch, `.narrow()` both

@@ -368,17 +368,6 @@ describe("the reference's rendering", () => {
 	)
 
 	it(
-		"an `@example` written with no fence renders inside a `ts` block",
-		() => {
-			const section = sectionOf(page("causalog-store.md"), "DraftEventChain.InferDefined")
-			expect(tsBlocks(section).filter((code) => code.includes("type MyDefined = DraftEventChain.InferDefined<typeof myChain>"))).not.toEqual(
-				[]
-			)
-		},
-		180_000
-	)
-
-	it(
 		"a value's type breaks across lines, and a const function shows as a function",
 		() => {
 			const schema = tsBlocks(sectionOf(page("causalog-sync.md"), "SyncProtocol.SubmitBatchResponseSchema"))[0]!

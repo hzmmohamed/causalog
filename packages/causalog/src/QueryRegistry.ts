@@ -12,19 +12,30 @@
  *
  * A duplicate name does not compile: the compile error names the kind
  * ("query name already registered").
+ *
+ * @since 0.1.0
+ * @public
  */
 import type { AnyRegistry } from "./EventRegistry.js"
 import type { Query } from "./Query.js"
 
 export type { AnswerOf, ParamsOf } from "./Query.js"
 
-/** A query of any name, parameters, answer or registry. */
+/**
+ * A query of any name, parameters, answer or registry.
+ *
+ * @since 0.1.0
+ * @public
+ */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- parameters and answer vary per query
 export type AnyQuery = Query<string, any, any, any>
 
 /**
  * `unknown` when `Name` is a literal not yet in `Taken`; otherwise an object
  * type the query lacks, so `add` fails to compile naming the problem.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type NewQueryName<Name extends string, Taken> = string extends Name
 	? { readonly "query name must be a string literal": Name }
@@ -36,6 +47,9 @@ export type NewQueryName<Name extends string, Taken> = string extends Name
  * An immutable set of queries typed by one event registry. `add` returns a
  * new registry whose type records the query under its name; the registry it
  * was called on is unchanged.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class QueryRegistry<
 	EReg extends AnyRegistry,
@@ -72,15 +86,46 @@ export class QueryRegistry<
 	}
 }
 
-/** An empty query registry typed by `eventRegistry`; `add` queries to it. */
+/**
+ * An empty query registry typed by `eventRegistry`; `add` queries to it.
+ *
+ * **Example** (The queries a model enumerates)
+ *
+ * ```ts
+ * import { QueryRegistry } from "causalog/store"
+ * import { library, LoansOfBook, LoansOfMember } from "./library.js"
+ *
+ * export const queries = QueryRegistry.make(library).add(LoansOfBook).add(LoansOfMember)
+ *
+ * export const names = Object.keys(queries.queries) // ["LoansOfBook", "LoansOfMember"]
+ * ```
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const make = <EReg extends AnyRegistry>(eventRegistry: EReg): QueryRegistry<EReg> =>
 	new QueryRegistry(eventRegistry)
 
-/** The queries of a query registry, by name. */
+/**
+ * The queries of a query registry, by name.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type QueriesOf<R> = R extends QueryRegistry<infer _EReg, infer Qs> ? Qs : never
 
-/** The names of a query registry's queries. */
+/**
+ * The names of a query registry's queries.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type QueryName<R> = keyof QueriesOf<R> & string
 
-/** Query `N` of registry `R`. */
+/**
+ * Query `N` of registry `R`.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type QueryOf<R, N extends QueryName<R>> = QueriesOf<R>[N]

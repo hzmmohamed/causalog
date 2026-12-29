@@ -16,6 +16,9 @@ import type { AnyRegistry } from "./EventRegistry.js"
  *
  * Upper bound: the set is a handful of tags (two today), checked by `Set.has`
  * per event, so the exclusion costs nothing on a 150k-event phone store.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface LocalOnlyOptions {
 	readonly localOnlyTags?: ReadonlyArray<string>
@@ -29,6 +32,20 @@ export interface LocalOnlyOptions {
  * events it meant to keep) or when any registry event backlinks a local-only
  * tag: a pushed child would carry a parent the hub never receives, and earn a
  * `ParentUnavailable` on every attempt.
+ *
+ * **Example** (Tags a device keeps and never sends)
+ *
+ * ```ts
+ * import { resolveLocalOnlyTags } from "causalog/store/authoring"
+ * import { library } from "./library.js"
+ *
+ * // No event backlinks a return, so returns may stay on the device.
+ * export const kept = resolveLocalOnlyTags(library, { localOnlyTags: ["BookReturned"] }) // Set {"BookReturned"}
+ * // `["BookAdded"]` dies: a loan backlinks a book, so it would reach the hub without its parent.
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const resolveLocalOnlyTags = (
 	registry: AnyRegistry,

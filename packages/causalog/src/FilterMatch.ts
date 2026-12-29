@@ -7,7 +7,24 @@ import type { AnyRegistry } from "./EventRegistry.js"
 import type { FilterExpr, LineageEventFilter, OccurredAtWindow } from "./LineageEventFilter.js"
 import type { LineageCondition } from "./FilterLeaves.js"
 
-/** Compile a window once into a predicate over epoch millis. */
+/**
+ * Compile a window once into a predicate over epoch millis.
+ *
+ * **Example** (A half-open window on `occurredAt`)
+ *
+ * ```ts
+ * import { DateTime } from "effect"
+ * import { windowContains } from "causalog/store/authoring"
+ *
+ * const december = windowContains({ from: DateTime.makeUnsafe("2026-12-01"), to: DateTime.makeUnsafe("2027-01-01") })
+ *
+ * export const inside = december(Date.parse("2026-12-14")) // true
+ * export const end = december(Date.parse("2027-01-01")) // false: `to` is outside
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const windowContains = (
 	window: OccurredAtWindow | undefined
 ): ((occurredAtMs: number) => boolean) => {
@@ -22,6 +39,9 @@ export const windowContains = (
  * never "no match". A defect: the predicate is one no filter builder makes
  * (`makeLineageEventFilter` refuses it), so the code that built it is wrong.
  * `predicate` is the rule, `cause` what it threw.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class PredicateThrew extends Schema.TaggedError<PredicateThrew>()("PredicateThrew", {
 	predicate: Schema.Unknown,
@@ -37,6 +57,21 @@ export class PredicateThrew extends Schema.TaggedError<PredicateThrew>()("Predic
  * the predicate semantics the SQL stores share (DR-02, `json-logic-effect`'s
  * `matchesUnsafe`). Throws {@link PredicateThrew} when the
  * predicate throws.
+ *
+ * **Example** (A payload against a JSON Logic rule)
+ *
+ * ```ts
+ * import { matchesPayload } from "causalog/store/authoring"
+ *
+ * const rule = { "==": [{ var: "isbn" }, "978-0300078152"] }
+ *
+ * export const same = matchesPayload({ title: "Seeing Like a State", isbn: "978-0300078152" }, rule) // true
+ * export const other = matchesPayload({ title: "Metis", isbn: "978-0000000000" }, rule) // false
+ * export const any = matchesPayload({ title: "Metis" }, true) // true: `true` matches every payload
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const matchesPayload = (payload: unknown, predicate: unknown): boolean => {
 	if (predicate === true) return true
@@ -47,7 +82,12 @@ export const matchesPayload = (payload: unknown, predicate: unknown): boolean =>
 	}
 }
 
-/** The minimum a store must know about an event to match it. */
+/**
+ * The minimum a store must know about an event to match it.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface MatchableEvent {
 	/** The event's own id (a filter's `ids`). */
 	readonly id: string
@@ -159,6 +199,24 @@ const evaluate = (
  * {@link PredicateThrew}. `matcher.admitsWithoutPayload` answers
  * with every payload predicate taken as true, so a store can skip payload
  * reads for events no leaf could accept (with no `not`, it is a superset).
+ *
+ * **Example** (A filter evaluated in memory)
+ *
+ * ```ts
+ * import { filterMatcher } from "causalog/store/authoring"
+ * import { Filter } from "./library.js"
+ *
+ * const matches = filterMatcher(Filter.tag("BookAdded").where({ isbn: "978-0300078152" }))
+ *
+ * const event = { id: "bciqbook", tag: "BookAdded", occurredAt: 0, ancestors: [], payload: { isbn: "978-0300078152" } }
+ *
+ * export const match = matches(event) // true
+ * export const other = matches({ ...event, payload: { isbn: "978-0000000000" } }) // false
+ * export const unread = matches.admitsWithoutPayload({ ...event, tag: "BookLoaned" }) // false: no need to read its payload
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const filterMatcher = <Reg extends AnyRegistry>(expr: FilterExpr<Reg>) => {
 	const compiled = compile(expr as FilterExpr<AnyRegistry, string>)
@@ -172,4 +230,11 @@ export const filterMatcher = <Reg extends AnyRegistry>(expr: FilterExpr<Reg>) =>
 	return Object.assign(matches, { admitsWithoutPayload })
 }
 
+/**
+ * A predicate on stored events built from a filter, with `admitsWithoutPayload` to judge an event before its payload is
+ * read.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type FilterMatcher = ReturnType<typeof filterMatcher>

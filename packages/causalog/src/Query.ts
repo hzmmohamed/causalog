@@ -181,6 +181,9 @@ type QueryAt<R, N> = [N] extends [never]
 /**
  * A query's parameters: `ParamsOf<typeof q>`, or `ParamsOf<typeof queries, "Name">`
  * for query `Name` of a query registry.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type ParamsOf<Q, N extends QueryNamesIn<Q> = never> =
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the registry varies per query
@@ -189,6 +192,9 @@ export type ParamsOf<Q, N extends QueryNamesIn<Q> = never> =
 /**
  * A query's answer value: `AnswerOf<typeof q>`, or `AnswerOf<typeof queries, "Name">`
  * for query `Name` of a query registry.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type AnswerOf<Q, N extends QueryNamesIn<Q> = never> =
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- `sources` takes the parameters, so `unknown` would not match

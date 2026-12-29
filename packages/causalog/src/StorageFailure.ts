@@ -163,6 +163,22 @@ export const isStorageFailure = (u: unknown): u is StorageFailure =>
  * The failure keeps `cause` as its `cause` and the first driver code found as
  * its `code`. Its message is `message`, or the first message along the chain.
  * A storage failure passed as `cause` is returned as it is.
+ *
+ * **Example** (A driver's error, named by its cause)
+ *
+ * ```ts
+ * import { storageFailureOf } from "causalog/store/authoring"
+ *
+ * const reset = Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" })
+ * const deadlock = Object.assign(new Error("deadlock detected"), { code: "40P01" })
+ *
+ * export const unreachable = storageFailureOf(reset)._tag // "StorageUnreachable"
+ * export const busy = storageFailureOf(deadlock)._tag // "StorageBusy"
+ * export const rejected = storageFailureOf(new Error("relation does not exist"))._tag // "StorageRejected"
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const storageFailureOf = (cause: unknown, message?: string): StorageFailure => {
 	if (isStorageFailure(cause)) return cause
@@ -187,6 +203,19 @@ export const storageFailureOf = (cause: unknown, message?: string): StorageFailu
  * "unreachable" or "busy" by throwing `StorageUnreachable` or `StorageBusy`,
  * which pass through as they are; anything else it throws is
  * `StorageRejected`, with the thrown value as its `cause`.
+ *
+ * **Example** (What a key-value backing threw)
+ *
+ * ```ts
+ * import { StorageBusy } from "causalog"
+ * import { backingFailureOf } from "causalog/store/authoring"
+ *
+ * export const passed = backingFailureOf(new StorageBusy({ message: "the namespace is locked" }))._tag // "StorageBusy"
+ * export const other = backingFailureOf(new TypeError("value too large"), "put failed")._tag // "StorageRejected"
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const backingFailureOf = (thrown: unknown, message?: string): StorageFailure =>
 	isStorageFailure(thrown)

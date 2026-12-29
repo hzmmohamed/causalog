@@ -18,6 +18,9 @@ import type { Position } from "./Position.js"
  * holds it and never part of the event's id: where the store placed it
  * (`position`, the same opaque position reads and appends hand out) and when it
  * first held it (`persistedAt`, the recorded time of `threat-model.md` §5).
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface StoredAt {
 	readonly position: Position
@@ -42,6 +45,9 @@ type ParentId<Target> = Target extends readonly string[]
  * and each optional key's id when it is set (absent when not). The registry's
  * current view: a key `EventRegistry.addBacklink` added is derived for events
  * stored before it existed (the stored record is on {@link EncodedEventNode}).
+ *
+ * @since 0.1.0
+ * @public
  */
 export type Backlinks<Reg extends AnyRegistry, Tag extends keyof Reg["events"] & string> = {
 	readonly [K in ReadRequiredBacklinkKeys<Reg["events"][Tag]["backlinks"]> & string]: ParentId<
@@ -56,6 +62,9 @@ export type Backlinks<Reg extends AnyRegistry, Tag extends keyof Reg["events"] &
  * One stored event of one tag, as a read returns it: plain data, with no
  * effects, no store and no lazy fields. Use {@link StoredEvent} for a union of
  * tags.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface StoredEventSingle<Reg extends AnyRegistry, Tag extends keyof Reg["events"] & string> {
 	readonly id: EventId<Tag>

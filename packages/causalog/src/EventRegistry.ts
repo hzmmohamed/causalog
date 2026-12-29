@@ -12,6 +12,9 @@ import type { DistributedEventId } from "./GraphNode.js"
 /**
  * A schema with no service requirements (v3's `SchemaNoContext`).
  * Payload schemas are decoded by the stores with nothing in context.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 // `unknown` instead of `any` here makes every concrete payload's `.Type` collapse to `unknown`
 // for every reader (confirmed: tsgo TS18046/TS2571 on `delivered.event.payload`,
@@ -20,6 +23,12 @@ import type { DistributedEventId } from "./GraphNode.js"
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- see comment above
 export type SchemaNoContext = Schema.Codec<any, any, never, never>
 
+/**
+ * An event's tag, as a schema: a trimmed, non-empty string.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const EventTagSchema = Schema.Trimmed.check(Schema.isNonEmpty())
 
 // ============================================================================
@@ -31,6 +40,9 @@ const OptionalBacklinkBrand: unique symbol = Symbol.for("causalog/OptionalBackli
 /**
  * Branded type marking a backlink as optional in the schema.
  * Created only via the `opt()` callback in `.add()` or internally by `.addBacklink()`.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type OptionalBacklink<T extends string> = {
 	readonly [OptionalBacklinkBrand]: true
@@ -51,6 +63,9 @@ const RequiredFromNowBrand: unique symbol = Symbol.for("causalog/RequiredFromNow
  * An {@link OptionalBacklink} to readers, which cannot tell from the type which
  * revision they hold; required of writers. `requiredFrom` is the payload
  * revision (`rev`) from which events must carry it.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type RequiredFromNow<T extends string> = OptionalBacklink<T> & {
 	readonly [RequiredFromNowBrand]: true
@@ -64,6 +79,9 @@ function mkRequiredFromNow<T extends string>(target: T | ReadonlyArray<T>, requi
 
 /**
  * Unwrap: if T is OptionalBacklink<Tag>, return Tag. Otherwise return T unchanged.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type UnwrapBacklinkTarget<T> = T extends OptionalBacklink<infer Tag> ? Tag : T
 
@@ -84,18 +102,31 @@ export type WritePayloadSchema<Definition> = Definition extends {
 		? Payload
 		: never
 
-/** The encoded payload a writer supplies for an event definition. */
+/**
+ * The encoded payload a writer supplies for an event definition.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type WritePayloadEncoded<Definition> = Schema.Codec.Encoded<WritePayloadSchema<Definition>>
 
 /**
  * The keys a reader always finds in a read event's `backlinks`: not wrapped in OptionalBacklink.
  * A `"from-now"` key is not among them: old events lack it.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type ReadRequiredBacklinkKeys<Backlinks extends Record<string, unknown>> = {
 	[K in keyof Backlinks]: Backlinks[K] extends OptionalBacklink<string> ? never : K
 }[keyof Backlinks]
 
-/** The keys a reader may find absent from a read event's `backlinks`: optional and `"from-now"` keys. */
+/**
+ * The keys a reader may find absent from a read event's `backlinks`: optional and `"from-now"` keys.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type ReadOptionalBacklinkKeys<Backlinks extends Record<string, unknown>> = {
 	[K in keyof Backlinks]: Backlinks[K] extends OptionalBacklink<string> ? K : never
 }[keyof Backlinks]
@@ -120,6 +151,31 @@ export type WriteOptionalBacklinkKeys<Backlinks extends Record<string, unknown>>
 
 /**
  * Runtime check: is this value an OptionalBacklink marker?
+ *
+ * **Example** (Which backlinks a writer may leave out)
+ *
+ * ```ts
+ * import { Schema as S } from "effect"
+ * import { Registry } from "causalog"
+ * import { isOptionalBacklink } from "causalog/store/authoring"
+ *
+ * const registry = Registry.define({
+ *   Catalog: {
+ *     BookAdded: { payload: { title: S.String }, oneFactPer: ["title"] },
+ *     BookReviewed: {
+ *       payload: { text: S.String },
+ *       backlinks: { book: "BookAdded", sequel: Registry.optional("BookAdded") },
+ *       oneFactPer: ["book", "text"],
+ *     },
+ *   },
+ * })
+ *
+ * const { book, sequel } = registry.events.BookReviewed.backlinks
+ * export const optional = [isOptionalBacklink(book), isOptionalBacklink(sequel)] // [false, true]
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export function isOptionalBacklink(value: unknown): value is OptionalBacklink<string> {
 	return (
@@ -130,7 +186,25 @@ export function isOptionalBacklink(value: unknown): value is OptionalBacklink<st
 	)
 }
 
-/** Runtime check: is this value a {@link RequiredFromNow} marker (a `"from-now"` backlink)? */
+/**
+ * Runtime check: is this value a {@link RequiredFromNow} marker (a `"from-now"` backlink)?
+ *
+ * **Example** (A backlink required of new events only)
+ *
+ * ```ts
+ * import { isRequiredFromNow } from "causalog/store/authoring"
+ * import { library } from "./library.js"
+ *
+ * // A return names its member from now on; older returns have none.
+ * const revised = library.addBacklink("BookReturned", { member: "MemberRegistered" }, { requiredFrom: "now" })
+ *
+ * const { loan, member } = revised.events.BookReturned.backlinks
+ * export const fromNow = [isRequiredFromNow(loan), isRequiredFromNow(member)] // [false, true]
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export function isRequiredFromNow(value: unknown): value is RequiredFromNow<string> {
 	return isOptionalBacklink(value) && Predicate.hasProperty(value, RequiredFromNowBrand) && value[RequiredFromNowBrand] === true
 }
@@ -138,7 +212,24 @@ export function isRequiredFromNow(value: unknown): value is RequiredFromNow<stri
 /** May a writer omit this backlink? An optional one that is not `"from-now"`. */
 export const isWriteOptionalBacklink = (value: unknown): boolean => isOptionalBacklink(value) && !isRequiredFromNow(value)
 
-/** The tags a backlink definition (`backlinks[key]` of a registered event) may point at. */
+/**
+ * The tags a backlink definition (`backlinks[key]` of a registered event) may point at.
+ *
+ * **Example** (The tags a backlink may point at)
+ *
+ * ```ts
+ * import { Registry } from "causalog"
+ * import { backlinkTargets } from "causalog/store/authoring"
+ * import { library } from "./library.js"
+ *
+ * export const book = backlinkTargets(library.events.BookLoaned.backlinks.book) // ["BookAdded"]
+ * export const either = backlinkTargets(["BookAdded", "MemberRegistered"]) // ["BookAdded", "MemberRegistered"]
+ * export const optional = backlinkTargets(Registry.optional("BookAdded")) // ["BookAdded"]
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const backlinkTargets = (definition: unknown): ReadonlyArray<string> => {
 	const raw = isOptionalBacklink(definition) ? definition.target : definition
 	return Array.isArray(raw) ? (raw as ReadonlyArray<string>) : typeof raw === "string" ? [raw] : []
@@ -147,6 +238,19 @@ export const backlinkTargets = (definition: unknown): ReadonlyArray<string> => {
 /**
  * Is the backlink a union — declared with an array, required or optional? Its
  * parent may be any member, and `backlink_paths` keys it by `[Tag]`.
+ *
+ * **Example** (A backlink to one of several tags)
+ *
+ * ```ts
+ * import { isUnionBacklink } from "causalog/store/authoring"
+ * import { library } from "./library.js"
+ *
+ * export const single = isUnionBacklink(library.events.BookLoaned.backlinks.book) // false
+ * export const union = isUnionBacklink(["BookAdded", "MemberRegistered"]) // true
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const isUnionBacklink = (definition: unknown): boolean =>
 	Array.isArray(isOptionalBacklink(definition) ? definition.target : definition)
@@ -162,6 +266,20 @@ export const ghostTagOf = (definition: unknown): string => backlinkTargets(defin
  * checked out. `undefined` when the key declares nothing to check (an
  * undeclared key — a different bug, not this one) or `actualTag` is one of
  * the declared tags.
+ *
+ * **Example** (A backlink to an event of the wrong tag)
+ *
+ * ```ts
+ * import { backlinkTagMismatch } from "causalog/store/authoring"
+ * import { library } from "./library.js"
+ *
+ * // A loan's `book` names an event the store holds as a MemberRegistered: the declared tags come back.
+ * export const wrong = backlinkTagMismatch(library, "BookLoaned", "book", "MemberRegistered") // ["BookAdded"]
+ * export const right = backlinkTagMismatch(library, "BookLoaned", "book", "BookAdded") // undefined
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const backlinkTagMismatch = (
 	registry: AnyRegistry,
@@ -229,6 +347,9 @@ const refuseSecrets = (method: string, tag: string, payload: Parameters<typeof s
  *   while a retry of the same run keeps its ids.
  * - `{ key: [...] }`: as `"content"`; the named non-personal payload fields
  *   (and the backlinks) are what make two recordings one fact.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type IdentityMode = "content" | "content-per-run" | "occurrence" | { readonly key: ReadonlyArray<string> }
 
@@ -764,17 +885,17 @@ export class EventRegistry<
 	 *
 	 * This method is append-only — old revisions are never deleted.
 	 *
-	 * @example
-	 * ```typescript
-	 * registry
-	 *   .add("ProjectCreated", {
-	 *     payload: S.Struct({ name: S.NonEmptyString }),
-	 *     backlinks: { organizationCreation: "OrganizationCreated" }
-	 *   })
-	 *   .revisePayload("ProjectCreated", {
-	 *     payload: S.Struct({ name: S.NonEmptyString, description: S.String }),
-	 *     upcast: (old) => ({ ...old, description: "" })
-	 *   })
+	 * **Example** (A new payload revision, as an application writes it)
+	 *
+	 * ```ts
+	 * import { Schema as S } from "effect"
+	 * import { library } from "./library.js"
+	 *
+	 * // Books now record their page count; a book added before reads as 0 pages.
+	 * export const revised = library.revisePayload("BookAdded", {
+	 *   payload: { title: S.String, isbn: S.String, pages: S.Int },
+	 *   upcast: (old) => ({ ...old, pages: 0 }),
+	 * })
 	 * ```
 	 */
 	revisePayload<
@@ -875,23 +996,16 @@ export class EventRegistry<
 	 * Migrations of one tag run in registration order: a later `migrate` sees
 	 * the keys derived by earlier ones.
 	 *
-	 * @example
-	 * ```typescript
-	 * registry
-	 *   .add("OnboardSurveyStarted", {
-	 *     payload: S.Struct({}),
-	 *     backlinks: { tripAddition: "TripDocumented" }
-	 *   })
-	 *   .addBacklink("OnboardSurveyStarted", {
-	 *     key: "network",
-	 *     target: "NetworkCreated",
-	 *     required: true,
-	 *     // The trip's network: reached through the event's own backlinks.
-	 *     migrate: (event) =>
-	 *       event.follow.tripAddition.pipe(
-	 *         Effect.map((trip) => trip.backlinks.network)
-	 *       ),
-	 *   })
+	 * **Example** (A backlink old events get at read time, as an application writes it)
+	 *
+	 * ```ts
+	 * import { Effect } from "effect"
+	 * import { library } from "./library.js"
+	 *
+	 * // A return names its book too: an old return gets it from its loan, through its own backlinks.
+	 * export const revised = library.addBacklink("BookReturned", { book: "BookAdded" }, {
+	 *   migrate: (returned) => returned.follow.loan.pipe(Effect.map((loan) => loan.backlinks.book)),
+	 * })
 	 * ```
 	 */
 	addBacklink<
@@ -929,13 +1043,18 @@ export class EventRegistry<
 	 * are registered later. Events appended from now on must satisfy them;
 	 * stored events are not rechecked. The registry type is unchanged.
 	 *
-	 * @example
-	 * ```typescript
-	 * registry
-	 *   .addBacklink("SessionScheduled", { key: "terminal", target: "Terminal", required: true, migrate })
-	 *   .agree("SessionScheduled", (path, same) => [
-	 *     same(path.route.originTerminal, path.terminal),
-	 *   ])
+	 * **Example** (Two paths that must reach one event, as an application writes it)
+	 *
+	 * ```ts
+	 * import { Effect } from "effect"
+	 * import { library } from "./library.js"
+	 *
+	 * export const revised = library
+	 *   .addBacklink("BookReturned", { book: "BookAdded" }, {
+	 *     migrate: (returned) => returned.follow.loan.pipe(Effect.map((loan) => loan.backlinks.book)),
+	 *   })
+	 *   // A return's book is its loan's book: an append that disagrees is refused.
+	 *   .agree("BookReturned", (path, same) => [same(path.book, path.loan.book)])
 	 * ```
 	 */
 	agree<Tag extends keyof RegisteredEvents & string>(
@@ -963,12 +1082,13 @@ export class EventRegistry<
 	 * - Metadata: `registry.events[tag].deprecation` (`reason`,
 	 *   `supersededBy`) for documentation.
 	 *
-	 * @example
-	 * ```typescript
-	 * registry.deprecate("RouteCoverageTargetSet_v1", {
-	 *   reason: "superseded by coverage assertions and the solver",
-	 *   supersededBy: ["RouteCoverageAsserted_v1"],
-	 * })
+	 * **Example** (Retiring an event, as an application writes it)
+	 *
+	 * ```ts
+	 * import { library } from "./library.js"
+	 *
+	 * // No command may emit it any more; the members registered so far stay readable.
+	 * export const revised = library.deprecate("MemberRegistered", { reason: "members now register with a card number" })
 	 * ```
 	 */
 	deprecate<
@@ -1154,6 +1274,9 @@ export interface DeprecationInfo<SupersededBy extends string = string> {
  * The tags that may still be emitted: every registered tag except deprecated
  * ones. Writers (`DraftEventChain`, `emits`) are constrained to it;
  * readers (filters, subscriptions, decoding) use every tag.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type EmittableTag<Reg extends AnyRegistry> = {
 	[K in keyof Reg["events"] & string]: Reg["events"][K] extends {

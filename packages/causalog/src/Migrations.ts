@@ -25,7 +25,12 @@ import type { SqlClient, SqlError } from "effect/sql"
 /** The id format version this code writes (`docs/spec/event-id.md` §7). */
 export const ID_FORMAT_VERSION = 1
 
-/** What a store's stored structure is: its layout version and its id format version. */
+/**
+ * What a store's stored structure is: its layout version and its id format version.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface StoreLayout {
 	/** The number of the last migration step applied (memory: constant). */
 	readonly version: number
@@ -33,7 +38,12 @@ export interface StoreLayout {
 	readonly idFormat: number
 }
 
-/** A store whose recorded layout is newer than its code knows: a newer build migrated it. */
+/**
+ * A store whose recorded layout is newer than its code knows: a newer build migrated it.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export class StoreLayoutTooNew extends Data.TaggedError("StoreLayoutTooNew")<{
 	readonly table: string
 	/** The layout version recorded in the store. */

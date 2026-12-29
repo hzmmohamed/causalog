@@ -349,6 +349,23 @@ export const enforceBacklinkTags = <E extends { readonly _tag: string }>(
 /**
  * Runtime backstop for `EmittableTag`: fails with `DeprecatedEventEmitted` on
  * the first deprecated tag. Every store's `append` runs it before writing.
+ *
+ * **Example** (A chain with a retired tag)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { ensureEmittable } from "causalog/store/authoring"
+ * import { library } from "./library.js"
+ *
+ * const registry = library.deprecate("MemberRegistered", { reason: "members now register with a card number" })
+ *
+ * export const refused = ensureEmittable(registry, ["BookAdded", "MemberRegistered"]).pipe(
+ *   Effect.catchTag("DeprecatedEventEmitted", (error) => Effect.succeed(error.tag))
+ * ) // "MemberRegistered"
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const ensureEmittable = (
 	registry: AnyRegistry,

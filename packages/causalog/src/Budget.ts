@@ -10,7 +10,12 @@
  */
 import { Context, DateTime, Duration, Effect, Layer } from "effect"
 
-/** The time the current invocation has left. */
+/**
+ * The time the current invocation has left.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export class Budget extends Context.Service<
 	Budget,
 	{

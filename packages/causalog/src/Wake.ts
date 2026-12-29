@@ -55,7 +55,12 @@ const send = <E, R>(sink: Sink.Sink<unknown, string, unknown, E, R>, signal: Wak
 		)
 	)
 
-/** The service a store's `onAppended` calls: `notify` never fails. */
+/**
+ * The service a store's `onAppended` calls: `notify` never fails.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export class Wake extends Context.Service<
 	Wake,
 	{
@@ -63,7 +68,12 @@ export class Wake extends Context.Service<
 		readonly notify: (signal: Wake.Signal) => Effect.Effect<void>
 	}
 >()("causalog/Wake") {
-	/** An append's signal: its last position and the tags it stored. A message is its JSON. */
+	/**
+	 * An append's signal: its last position and the tags it stored. A message is its JSON.
+	 *
+	 * @since 0.1.0
+	 * @public
+	 */
 	static readonly Signal = SignalSchema
 
 	/**
@@ -72,6 +82,24 @@ export class Wake extends Context.Service<
 	 * position), `now` for signals with an `interactiveTags` tag (each at
 	 * once). Returns the service's value, for `Layer.succeed(Wake, …)` or a
 	 * store's `onAppended`.
+	 *
+	 * **Example** (Interactive signals at once, the others debounced)
+	 *
+	 * ```ts
+	 * import { Effect, Sink } from "effect"
+	 * import { sequencePosition, Wake } from "causalog/store"
+	 *
+	 * const sent: Array<string> = []
+	 * const to = (queue: string) => Sink.forEach((message: string) => Effect.sync(() => void sent.push(`${queue} ${message}`)))
+	 *
+	 * const wake = Wake.fromSinks({ near: to("near"), now: to("now"), debounce: "1 second", interactiveTags: ["BookLoaned"] })
+	 *
+	 * export const notified = wake.notify({ position: sequencePosition(7), tags: ["BookLoaned"] }).pipe(Effect.as(sent))
+	 * // one message, to `now`: the signal's JSON
+	 * ```
+	 *
+	 * @since 0.1.0
+	 * @public
 	 */
 	static fromSinks<E1, R1, E2, R2>(options: {
 		readonly near: Sink.Sink<unknown, string, unknown, E1, R1>
@@ -112,7 +140,12 @@ export class Wake extends Context.Service<
 		}
 	}
 
-	/** A wake that sends nothing: for a store that LISTENs, or a drain that polls. */
+	/**
+	 * A wake that sends nothing: for a store that LISTENs, or a drain that polls.
+	 *
+	 * @since 0.1.0
+	 * @public
+	 */
 	static readonly layerNone: Layer.Layer<Wake> = Layer.succeed(Wake, { notify: () => Effect.void })
 }
 
