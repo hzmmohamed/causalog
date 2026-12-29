@@ -12,7 +12,7 @@ Source: `src/index.ts` · 5 exports, 12 members
 |---|---|---|
 | `KeyValueEntry` | type | `src/ListenableKeyValueStore.ts` |
 | `Kv` | namespace | `src/Layers.ts` |
-| `Kv.Backing` | class | `src/Layers.ts` |
+| `Kv.Backing` | const + interface | `src/Layers.ts` |
 | `Kv.LayerError` | type | `src/Layers.ts` |
 | `Kv.Metric` | type | `src/Layers.ts` |
 | `Kv.MetricOp` | type | `src/Layers.ts` |
