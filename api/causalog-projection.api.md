@@ -4,6 +4,8 @@
 
 9 distinct exported declarations and 107 members across 1 entry point (budget in `api/budget.json`), plus 3 in the internal entry `./internal`.
 
+`./types/*` publishes each module's declarations, types only, so a user's own declarations can name them: internal (not public API, not budgeted).
+
 ## `.`
 
 Source: `src/index.ts` · 9 exports, 107 members
@@ -144,10 +146,6 @@ Source: `src/internal/index.ts` · 3 exports, 20 members · internal (not public
 | `SqlText.literal` | const | `src/SqlText.ts` |
 | `SqlText.qualified` | const | `src/SqlText.ts` |
 | `SqlText.quoteIdent` | const | `src/SqlText.ts` |
-
-## `./types/*`
-
-Each module's declarations, types only, so a user's own declarations can name them · internal (not public API, not budgeted)
 
 ## Error catalogue
 

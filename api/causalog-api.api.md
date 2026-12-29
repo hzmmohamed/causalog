@@ -4,6 +4,8 @@
 
 12 distinct exported declarations and 72 members across 2 entry points (budget in `api/budget.json`).
 
+`./types/*` publishes each module's declarations, types only, so a user's own declarations can name them: internal (not public API, not budgeted).
+
 ## `.`
 
 Source: `src/index.ts` · 8 exports, 68 members
@@ -89,10 +91,6 @@ Source: `src/cli.ts` · 4 exports, 4 members
 | `layerNode` | const | `src/cli/Cli.ts` |
 | `main` | const | `src/cli/Cli.ts` |
 | `urlFromOutputs` | const | `src/cli/Cli.ts` |
-
-## `./types/*`
-
-Each module's declarations, types only, so a user's own declarations can name them · internal (not public API, not budgeted)
 
 ## Error catalogue
 

@@ -4,6 +4,8 @@
 
 2 distinct exported declarations and 6 members across 1 entry point (budget in `api/budget.json`).
 
+`./types/*` publishes each module's declarations, types only, so a user's own declarations can name them: internal (not public API, not budgeted).
+
 ## `.`
 
 Source: `src/index.ts` · 2 exports, 6 members
@@ -16,10 +18,6 @@ Source: `src/index.ts` · 2 exports, 6 members
 | `Sqlite.layerDurableObject` | const | `src/Layers.ts` |
 | `Sqlite.layerTest` | const | `src/Layers.ts` |
 | `SqliteStoreOptions` | interface | `src/Options.ts` |
-
-## `./types/*`
-
-Each module's declarations, types only, so a user's own declarations can name them · internal (not public API, not budgeted)
 
 ## Error catalogue
 

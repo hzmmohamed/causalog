@@ -4,6 +4,8 @@
 
 36 distinct exported declarations and 308 members across 4 entry points (budget in `api/budget.json`).
 
+`./types/*` publishes each module's declarations, types only, so a user's own declarations can name them: internal (not public API, not budgeted).
+
 ## `.`
 
 Source: `src/index.ts` · 4 exports, 57 members
@@ -339,10 +341,6 @@ Source: `src/sync/index.ts` · 2 exports, 20 members
 | `SyncReplicas.SyncTransportOptions` | interface | `src/sync/SyncReplicas.ts` |
 | `SyncReplicas.deviceAuthored` | const | `src/sync/SyncReplicas.ts` |
 | `SyncReplicas.transport` | const | `src/sync/SyncReplicas.ts` |
-
-## `./types/*`
-
-Each module's declarations, types only, so a user's own declarations can name them · internal (not public API, not budgeted)
 
 ## Error catalogue
 

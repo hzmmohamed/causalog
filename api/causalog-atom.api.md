@@ -4,6 +4,8 @@
 
 2 distinct exported declarations and 15 members across 1 entry point (budget in `api/budget.json`).
 
+`./types/*` publishes each module's declarations, types only, so a user's own declarations can name them: internal (not public API, not budgeted).
+
 ## `.`
 
 Source: `src/index.ts` · 2 exports, 15 members
@@ -25,10 +27,6 @@ Source: `src/index.ts` · 2 exports, 15 members
 | `Atoms.client` | const | `src/Atoms.ts` |
 | `Atoms.local` | const | `src/Atoms.ts` |
 | `Client` | type | `src/Source.ts` |
-
-## `./types/*`
-
-Each module's declarations, types only, so a user's own declarations can name them · internal (not public API, not budgeted)
 
 ## Error catalogue
 

@@ -4,6 +4,8 @@
 
 2 distinct exported declarations and 37 members across 1 entry point (budget in `api/budget.json`).
 
+`./types/*` publishes each module's declarations, types only, so a user's own declarations can name them: internal (not public API, not budgeted).
+
 ## `.`
 
 Source: `src/index.ts` · 2 exports, 37 members
@@ -47,10 +49,6 @@ Source: `src/index.ts` · 2 exports, 37 members
 | `ReadFreshness.isSettled` | const | `src/ReadFreshness.ts` |
 | `ReadFreshness.layer` | const | `src/ReadFreshness.ts` |
 | `ReadFreshness.settledUnits` | const | `src/ReadFreshness.ts` |
-
-## `./types/*`
-
-Each module's declarations, types only, so a user's own declarations can name them · internal (not public API, not budgeted)
 
 ## Error catalogue
 

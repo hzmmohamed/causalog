@@ -4,6 +4,8 @@
 
 5 distinct exported declarations and 12 members across 1 entry point (budget in `api/budget.json`).
 
+`./types/*` publishes each module's declarations, types only, so a user's own declarations can name them: internal (not public API, not budgeted).
+
 ## `.`
 
 Source: `src/index.ts` · 5 exports, 12 members
@@ -22,10 +24,6 @@ Source: `src/index.ts` · 5 exports, 12 members
 | `KvStoreOptions` | interface | `src/Options.ts` |
 | `StopListening` | type | `src/ListenableKeyValueStore.ts` |
 | `streamStateBacking` | const | `src/StreamStateBacking.ts` |
-
-## `./types/*`
-
-Each module's declarations, types only, so a user's own declarations can name them · internal (not public API, not budgeted)
 
 ## Error catalogue
 

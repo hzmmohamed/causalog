@@ -4,6 +4,8 @@
 
 22 distinct exported declarations and 31 members across 2 entry points (budget in `api/budget.json`).
 
+`./types/*` publishes each module's declarations, types only, so a user's own declarations can name them: internal (not public API, not budgeted).
+
 ## `.`
 
 Source: `src/index.ts` · 13 exports, 22 members
@@ -48,10 +50,6 @@ Source: `src/JsonLogic.ts` · 9 exports, 9 members
 | `toPostgres` | function | `src/jsonlogic-to-sql.ts` |
 | `toSqlite` | function | `src/jsonlogic-to-sql.ts` |
 | `validate` | function | `src/operators.ts` |
-
-## `./types/*`
-
-Each module's declarations, types only, so a user's own declarations can name them · internal (not public API, not budgeted)
 
 ## Error catalogue
 

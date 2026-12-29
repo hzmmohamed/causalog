@@ -4,6 +4,8 @@
 
 2 distinct exported declarations and 20 members across 1 entry point (budget in `api/budget.json`).
 
+`./types/*` publishes each module's declarations, types only, so a user's own declarations can name them: internal (not public API, not budgeted).
+
 ## `.`
 
 Source: `src/index.ts` · 2 exports, 20 members
@@ -30,10 +32,6 @@ Source: `src/index.ts` · 2 exports, 20 members
 | `Postgres.migrate` | const | `src/Layers.ts` |
 | `Postgres.options` | const | `src/Layers.ts` |
 | `PostgresStoreOptions` | interface | `src/Options.ts` |
-
-## `./types/*`
-
-Each module's declarations, types only, so a user's own declarations can name them · internal (not public API, not budgeted)
 
 ## Error catalogue
 
