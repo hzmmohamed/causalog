@@ -351,7 +351,7 @@ export const fromMemory = (segments: ReadonlyMap<string, string>): SegmentSource
  * export const restored = Effect.gen(function* () {
  *   const from = yield* Import.fromDirectory("backups/library")
  *   return yield* Import.run(yield* Layer.build(Memory.layer(library)), { from })
- * }).pipe(Effect.scoped) // FileSystem and Path: `NodeServices.layer` of @effect/platform-node provides them
+ * }).pipe(Effect.scoped) // FileSystem and Path: `NodeServices.layer`, from `@effect/platform-node`, provides them
  * ```
  *
  * @since 0.1.0

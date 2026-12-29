@@ -266,7 +266,7 @@ export const toMemory = (): { readonly to: SegmentSink; readonly segments: Reado
  * export const exported = Effect.gen(function* () {
  *   const to = yield* Export.toDirectory("backups/library") // DestinationNotEmpty if it holds files
  *   return yield* Export.run(yield* Layer.build(Memory.layer(library)), { to })
- * }).pipe(Effect.scoped) // FileSystem and Path: `NodeServices.layer` of @effect/platform-node provides them
+ * }).pipe(Effect.scoped) // FileSystem and Path: `NodeServices.layer`, from `@effect/platform-node`, provides them
  * ```
  *
  * @since 0.1.0

@@ -49,7 +49,7 @@ export interface ErrorCatalogueEntry {
 	readonly retryable: boolean
 	/** Stable API: renaming or removing a public tag is a breaking change. */
 	readonly public: boolean
-	/** Leases and projectors are outside the published entries (DR-15); sync is @causalog/sync. */
+	/** Leases and projectors are outside the published entries (DR-15); sync is `@causalog/sync`. */
 	readonly legacy: boolean
 	readonly http: number
 	/**
