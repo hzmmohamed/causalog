@@ -171,6 +171,20 @@ const evidence = (subject: Direction, elsewhere: EventId<"Elsewhere">) =>
 	})
 
 /**
+ *
+ * **Example** (Running one contract on its own)
+ *
+ * ```ts
+ * import { Memory } from "causalog/memory"
+ * import { Conformance, describeUnionPathAgreementContract } from "@causalog/testing/store"
+ *
+ * describeUnionPathAgreementContract({
+ *   name: "my store",
+ *   layer: (registry) => Memory.layer(registry),
+ *   capabilities: Conformance.everyCapability,
+ * })
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */

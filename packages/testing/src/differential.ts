@@ -134,6 +134,19 @@ const differ = (got: ReadonlyArray<Held>, want: ReadonlyArray<Held>): string | u
  * `layer`, then read back. Fails with {@link StoreDifferedFromMemory} when the store under test refuses an
  * append the memory store took, holds other events, or reads a child before its parent.
  *
+ * **Example** (Replaying one history on a store)
+ *
+ * ```ts
+ * import { Memory } from "causalog/memory"
+ * import { History } from "@causalog/testing/internal"
+ * import { compare } from "@causalog/testing/store"
+ *
+ * // The history a failure reported, to run it again.
+ * declare const plan: History.HistoryPlan
+ *
+ * const replay = compare((registry) => Memory.layer(registry), plan)
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -167,8 +180,17 @@ const describe = (error: unknown): string =>
  * The store layer's requirements (`R`) come from the Effect's context; {@link runDifferential} provides them from
  * `outside`.
  *
+ * **Example** (Comparing a store with the memory store)
+ *
  * ```ts
- * yield* differential((registry) => Memory.layer(registry), { runs: 20, seed: 1 })
+ * import { Effect } from "effect"
+ * import { Memory } from "causalog/memory"
+ * import { differential } from "@causalog/testing/store"
+ * import { library } from "./library.js"
+ *
+ * const program = differential((registry) => Memory.layer(registry), { registry: library, runs: 20, seed: 1 }).pipe(
+ *   Effect.catchTag("StoreDifferedFromMemory", (found) => Effect.logError(found.message, found.plan))
+ * )
  * ```
  *
  * @since 0.1.0
@@ -206,6 +228,20 @@ export const differential = <R = never>(
 /**
  * Registers {@link differential} as one test named after the store, on the live clock; its layer's requirements
  * are built once from `outside`.
+ *
+ * **Example** (Registering the differential test)
+ *
+ * ```ts
+ * import { Memory } from "causalog/memory"
+ * import { runDifferential } from "@causalog/testing/store"
+ * import { library } from "./library.js"
+ *
+ * runDifferential("my store", (registry) => Memory.layer(registry), {
+ *   registry: library,
+ *   runs: 20,
+ *   seed: 1,
+ * })
+ * ```
  *
  * @since 0.1.0
  * @experimental

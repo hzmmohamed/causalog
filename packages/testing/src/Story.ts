@@ -84,12 +84,37 @@ export interface Ref {
 /**
  * The id of the event named `name` (a named node of the given chain, or a name a `then` bound).
  *
+ * **Example** (Referring to an event a given named)
+ *
+ * ```ts
+ * import { Story } from "@causalog/testing"
+ * import { Library } from "./library.js"
+ *
+ * const story = Story.make(Library)
+ *   .given(Library.commands.BookAdded, { title: "Emma", isbn: "978-0141439587" }, { as: "book" })
+ *   .given(Library.commands.MemberRegistered, { name: "Mary" }, { as: "mary" })
+ *   .when(Library.commands.LoanBook, { book: Story.ref("book"), member: Story.ref("mary"), day: "2026-12-14" })
+ *   .then({ loan: "BookLoaned" })
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
 export const ref = (name: string): Ref => ({ [RefTypeId]: RefTypeId, name })
 
 /**
+ *
+ * **Example** (Listing the names an input refers to)
+ *
+ * ```ts
+ * import { Story } from "@causalog/testing"
+ *
+ * const input = { book: Story.ref("book"), member: Story.ref("mary"), day: "2026-12-14" }
+ *
+ * const names = Object.values(input).flatMap((value) => (Story.isRef(value) ? [value.name] : []))
+ * console.log(names) // ["book", "mary"]
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -349,6 +374,21 @@ type ModelCommands<M extends StoryModel> = M["commands"][keyof M["commands"]]
 /**
  * A story of `model`, with nothing given yet.
  *
+ * **Example** (A story that expects a refusal)
+ *
+ * ```ts
+ * import { Story } from "@causalog/testing"
+ * import { Library } from "./library.js"
+ *
+ * const mary = { book: Story.ref("book"), member: Story.ref("mary") }
+ * const refusedTwice = Story.make(Library)
+ *   .given(Library.commands.BookAdded, { title: "Emma", isbn: "978-0141439587" }, { as: "book" })
+ *   .given(Library.commands.MemberRegistered, { name: "Mary" }, { as: "mary" })
+ *   .given(Library.commands.LoanBook, { ...mary, day: "2026-12-14" })
+ *   .when(Library.commands.LoanBook, { ...mary, day: "2026-12-15" })
+ *   .refused("BookAlreadyLoaned")
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -426,6 +466,18 @@ const show = (value: unknown): string => JSON.stringify(value) ?? String(value)
 
 /**
  * A rule failure in one line.
+ *
+ * **Example** (Printing the rules a played story broke)
+ *
+ * ```ts
+ * import { Story } from "@causalog/testing"
+ *
+ * declare const played: Story.Played
+ *
+ * for (const { rule, failure } of played.broken) {
+ *   console.log(Story.describeFailure(rule, failure))
+ * }
+ * ```
  *
  * @since 0.1.0
  * @public
@@ -514,6 +566,21 @@ const mismatch = (expected: Expected | undefined, outcome: Explore.Outcome): str
  * assertion (a step with nothing asserted and no `bind` counts), and the
  * rules broken at the end. It stops at the first step that cannot run (an
  * unknown command or ref, a snapshot further back than the story goes).
+ *
+ * **Example** (Reading what a story did without failing on it)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Story } from "@causalog/testing"
+ * import { Library } from "./library.js"
+ *
+ * const story = Story.make(Library).when(Library.commands.MemberRegistered, { name: "Mary" })
+ *
+ * const program = Effect.gen(function* () {
+ *   const played = yield* Story.play(story)
+ *   console.log(played.events.map((event) => event.tag), played.problem?.reason)
+ * })
+ * ```
  *
  * @since 0.1.0
  * @public
@@ -757,6 +824,20 @@ const bindGiven = (
 /**
  * Plays `story` (see {@link play}); fails with {@link StoryDeviated} on the first step that differed, or a rule broken at the end.
  *
+ * **Example** (Running a story as a test)
+ *
+ * ```ts
+ * import { it } from "@effect/vitest"
+ * import { Story } from "@causalog/testing"
+ * import { Library } from "./library.js"
+ *
+ * const story = Story.make(Library)
+ *   .when(Library.commands.BookAdded, { title: "Emma", isbn: "978-0141439587" })
+ *   .then(["BookAdded"])
+ *
+ * it.effect("adds a book", () => Story.run(story))
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -830,6 +911,19 @@ const source = (value: unknown): string => {
  * then each step. A given must be data (`Events`, as {@link fromCounterexample}
  * writes it); a chain or an effect cannot be printed back.
  *
+ * **Example** (Printing a story as source text)
+ *
+ * ```ts
+ * import { Story } from "@causalog/testing"
+ * import { Library } from "./library.js"
+ *
+ * const story = Story.make(Library)
+ *   .when(Library.commands.MemberRegistered, { name: "Mary" })
+ *   .then({ mary: "MemberRegistered" })
+ *
+ * console.log(Story.render(story))
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -899,6 +993,22 @@ export interface CounterexampleStory {
  * asserted (the events it appended named the same way). Played, it reaches
  * the same store, so a rule the history breaks fails the story the same way.
  *
+ * **Example** (Turning an explored history into a story)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Story } from "@causalog/testing"
+ * import { Library } from "./library.js"
+ *
+ * // The steps of a played story, or of a broken rule's counterexample.
+ * declare const played: Story.Played
+ *
+ * const program = Effect.gen(function* () {
+ *   const found = yield* Story.fromCounterexample(Library, played.steps)
+ *   console.log(found.text)
+ * })
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -963,6 +1073,23 @@ export const fromCounterexample = (
  * alias and tag), grouped by the step that appended it (the given first),
  * an edge from each event to each parent labelled with the backlink's role,
  * and the events a broken rule's instance names marked `broken`.
+ *
+ * **Example** (Drawing a played story)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Story } from "@causalog/testing"
+ * import { Library } from "./library.js"
+ *
+ * const story = Story.make(Library)
+ *   .when(Library.commands.MemberRegistered, { name: "Mary" })
+ *   .then(["MemberRegistered"])
+ *
+ * const program = Effect.gen(function* () {
+ *   const played = yield* Story.run(story)
+ *   console.log(Story.mermaid(played))
+ * })
+ * ```
  *
  * @since 0.1.0
  * @public

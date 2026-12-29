@@ -213,6 +213,20 @@ const describeFailure = (error: unknown): string =>
  * Fails with a {@link StoreLawViolated} (law `"evolution"`) naming the step;
  * returns what it covered.
  *
+ * **Example** (A device one registry revision behind its hub)
+ *
+ * ```ts
+ * import { SyncLaws } from "@causalog/testing/sync"
+ * import type { Registry } from "causalog"
+ *
+ * declare const before: Registry.Any // the registry the device still runs
+ * declare const after: Registry.Any // the hub's, a superset of `before`
+ * declare const sides: SyncLaws.Sides
+ * declare const plans: SyncLaws.ReplicaPlans
+ *
+ * const law = SyncLaws.evolutionAcrossReplicas(before, after, sides, plans)
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -491,6 +505,23 @@ const START = DateTime.makeUnsafe("2026-06-01T00:00:00.000Z")
  * The law runs on its own test clock and registry ({@link skewedClocksRegistry}).
  * Fails with a {@link StoreLawViolated} (law `"skewedClocks"`) naming the
  * step; returns what it covered.
+ *
+ * **Example** (Devices with wrong clocks)
+ *
+ * ```ts
+ * import { Memory } from "causalog/memory"
+ * import { SyncLaws } from "@causalog/testing/sync"
+ *
+ * const sides: SyncLaws.SkewedSides = {
+ *   hub: (registry) => Memory.layer(registry),
+ *   device: () => ({ open: (registry) => Memory.layer(registry) }),
+ * }
+ *
+ * const law = SyncLaws.skewedClocks(sides, [
+ *   { device: "fast", follows: false },
+ *   { device: "slow", follows: false },
+ * ])
+ * ```
  *
  * @since 0.1.0
  * @experimental

@@ -422,6 +422,19 @@ export class ModelUnverified<R extends CheckReport = CheckReport> extends Data.T
 /**
  * The summary as JSON-ready data, encoded by its schema.
  *
+ * **Example** (Writing the summary as JSON)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Verify } from "@causalog/testing"
+ * import { Library, verifyOptions } from "./library.js"
+ *
+ * const program = Effect.gen(function* () {
+ *   const { summary } = yield* Verify.model(Library, verifyOptions)
+ *   console.log(JSON.stringify(Verify.encodeSummary(summary)))
+ * })
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -1057,6 +1070,19 @@ const defaultStores: ReadonlyArray<StoreLayer> = [Memory.layerTest]
  * The rules on one store, then the seeded walks: *Checked* (always and stable rules, the unpinned-filter
  * lint), *Reached* (sometimes rules, each command's declared outcomes), *Sampled* (the walks).
  *
+ * **Example** (Checking the rules alone)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Verify } from "@causalog/testing"
+ * import { Library, setup } from "./library.js"
+ *
+ * const program = Effect.gen(function* () {
+ *   const checked = yield* Verify.rules(Library, { setup, budget: "small", seed: 1 })
+ *   console.log(checked.text)
+ * })
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -1071,6 +1097,19 @@ export const rules = (model: Model.Model, options: ModelOptions<unknown> = {}): 
 
 /**
  * Each always and stable rule after replicas merge (*Under merge*), and the rule lock (with `lock`).
+ *
+ * **Example** (Which rules hold after replicas merge)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Verify } from "@causalog/testing"
+ * import { Library, verifyOptions } from "./library.js"
+ *
+ * const program = Effect.gen(function* () {
+ *   const { merge } = yield* Verify.underMerge(Library, verifyOptions)
+ *   for (const result of merge?.results ?? []) console.log(result.rule, result.classification)
+ * })
+ * ```
  *
  * @since 0.1.0
  * @public
@@ -1091,6 +1130,19 @@ export const underMerge = (
  * The order-independence of every query of the model and every rule's query: *By construction* for an
  * `exists`, `count` or `list` fold, *Checked* over generated histories for any other.
  *
+ * **Example** (Checking that no query depends on arrival order)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Verify } from "@causalog/testing"
+ * import { Library } from "./library.js"
+ *
+ * const program = Effect.gen(function* () {
+ *   const checked = yield* Verify.orderIndependent(Library, { seed: 1 })
+ *   console.log(checked.text)
+ * })
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -1108,6 +1160,20 @@ export const orderIndependent = (
  * The store laws on each of `stores` (a store package's `layerTest`, or `{ name, layer }`), over generated
  * histories of the model's registry: one *Checked* line per store. `options` takes the budget and seed, and
  * the store-law histories at its top level (`{ histories: 4, maxEvents: 6 }`).
+ *
+ * **Example** (Running the store laws over the model's events)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Memory } from "causalog/memory"
+ * import { Verify } from "@causalog/testing"
+ * import { Library } from "./library.js"
+ *
+ * const program = Effect.gen(function* () {
+ *   const checked = yield* Verify.stores(Library, [Memory.layerTest], { histories: 4, maxEvents: 6, seed: 1 })
+ *   console.log(checked.text)
+ * })
+ * ```
  *
  * @since 0.1.0
  * @public
@@ -1132,6 +1198,19 @@ export const stores = <R = never>(
  * Verifies `model`: the sum of {@link rules}, {@link orderIndependent}, {@link stores} (on `options.stores`,
  * the memory store by default) and {@link underMerge}, in one report. Succeeds with the report when every
  * line passes; fails with {@link ModelUnverified}, carrying the same report, otherwise.
+ *
+ * **Example** (Verifying the guide's model)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Verify } from "@causalog/testing"
+ * import { Library, setup } from "./library.js"
+ *
+ * const program = Effect.gen(function* () {
+ *   const verified = yield* Verify.model(Library, { setup, budget: "small", seed: 1 })
+ *   console.log(verified.text)
+ * })
+ * ```
  *
  * @since 0.1.0
  * @public

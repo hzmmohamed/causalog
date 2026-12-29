@@ -151,13 +151,22 @@ export interface Options<Caps extends Capability> {
 }
 
 /**
- * Registers every contract case on one store, under vitest with `@effect/vitest`:
- *
- * ```ts
- * Conformance.suite({ name: "my store", layer, capabilities: Conformance.everyCapability })
- * ```
+ * Registers every contract case on one store, under vitest with `@effect/vitest`.
  *
  * A case `knownGaps` names by title is registered as failing; a gap naming no case throws, naming it.
+ *
+ * **Example** (Running the suite on a store)
+ *
+ * ```ts
+ * import { Memory } from "causalog/memory"
+ * import { Conformance } from "@causalog/testing/store"
+ *
+ * Conformance.suite({
+ *   name: "my store",
+ *   layer: (registry) => Memory.layer(registry),
+ *   capabilities: Conformance.everyCapability,
+ * })
+ * ```
  *
  * @since 0.1.0
  * @experimental

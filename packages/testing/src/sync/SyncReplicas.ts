@@ -88,6 +88,17 @@ export interface SyncTransportOptions {
  * `registry` with every tag of authoring class `"device"` (a tag already
  * `"device"` keeps its write relation).
  *
+ * **Example** (Letting devices write every tag)
+ *
+ * ```ts
+ * import { SyncReplicas } from "@causalog/testing/sync"
+ * import { library } from "./library.js"
+ *
+ * const hubRegistry = SyncReplicas.deviceAuthored(library)
+ *
+ * console.log(hubRegistry.events.BookLoaned?.authoring) // "device"
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -126,6 +137,16 @@ interface Heard {
 /**
  * The `"sync"` transport: each replica a device of one hub, every sync step
  * a push to the hub and a fetch from it (see the module comment).
+ *
+ * **Example** (Checking the sync path against in-memory merging)
+ *
+ * ```ts
+ * import { Replicas } from "@causalog/testing/internal"
+ * import { SyncReplicas } from "@causalog/testing/sync"
+ * import { Library } from "./library.js"
+ *
+ * const agreement = Replicas.agree(Library, ["merge", SyncReplicas.transport()], { seed: 1 })
+ * ```
  *
  * @since 0.1.0
  * @experimental
