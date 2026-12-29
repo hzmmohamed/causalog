@@ -89,6 +89,17 @@ export class QueryRegistry<
 /**
  * An empty query registry typed by `eventRegistry`; `add` queries to it.
  *
+ * **Example** (The queries a model enumerates)
+ *
+ * ```ts
+ * import { QueryRegistry } from "causalog/store"
+ * import { library, LoansOfBook, LoansOfMember } from "./library.js"
+ *
+ * export const queries = QueryRegistry.make(library).add(LoansOfBook).add(LoansOfMember)
+ *
+ * export const names = Object.keys(queries.queries) // ["LoansOfBook", "LoansOfMember"]
+ * ```
+ *
  * @since 0.1.0
  * @public
  */

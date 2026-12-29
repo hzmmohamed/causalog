@@ -33,6 +33,17 @@ export interface LocalOnlyOptions {
  * tag: a pushed child would carry a parent the hub never receives, and earn a
  * `ParentUnavailable` on every attempt.
  *
+ * **Example** (Tags a device keeps and never sends)
+ *
+ * ```ts
+ * import { resolveLocalOnlyTags } from "causalog/store/authoring"
+ * import { library } from "./library.js"
+ *
+ * // No event backlinks a return, so returns may stay on the device.
+ * export const kept = resolveLocalOnlyTags(library, { localOnlyTags: ["BookReturned"] }) // Set {"BookReturned"}
+ * // `["BookAdded"]` dies: a loan backlinks a book, so it would reach the hub without its parent.
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */

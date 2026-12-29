@@ -99,6 +99,18 @@ const provideCell = (host: Clock.Clock, cell: OffsetCell) =>
  * A `Clock` that adds a fixed offset to the host clock (the `Clock` in scope
  * when the layer is built), and the {@link DeviceClockOffset} that reports it.
  *
+ * **Example** (A device clock five seconds ahead of the host)
+ *
+ * ```ts
+ * import { DateTime, Effect } from "effect"
+ * import { DeviceClock } from "causalog/store"
+ *
+ * const ahead = DeviceClock.layer({ offset: "5 seconds" })
+ *
+ * export const offset = DeviceClock.offset.pipe(Effect.provide(ahead)) // 5 seconds
+ * export const now = DateTime.now.pipe(Effect.provide(ahead)) // the host's time plus five seconds
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -113,6 +125,15 @@ export const layer = (options: { readonly offset: Duration.Input }): Layer.Layer
  * The offset one sample measures: the server's time at the midpoint of the round
  * trip minus the host time at receipt.
  *
+ * **Example** (The offset one answer measures)
+ *
+ * ```ts
+ * import { DeviceClock } from "causalog/store"
+ *
+ * // The server said 1,000,000; its answer took 200 ms and arrived at 999,000 on the host.
+ * export const offset = DeviceClock.sampleOffset({ serverTime: 1_000_000, roundTrip: "200 millis" }, 999_000) // 1100
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -121,6 +142,15 @@ export const sampleOffset = (sample: NtpSample, receivedAt: number): number =>
 
 /**
  * The median of the offsets (zero for none).
+ *
+ * **Example** (One wild answer does not move the estimate)
+ *
+ * ```ts
+ * import { DeviceClock } from "causalog/store"
+ *
+ * export const offset = DeviceClock.medianOffset([1_100, 950, 40_000]) // 1100
+ * export const none = DeviceClock.medianOffset([]) // 0
+ * ```
  *
  * @since 0.1.0
  * @public
@@ -154,6 +184,20 @@ export interface NtpOptions<E, R> {
  * layer is built and then every `every` for the layer's lifetime. Until a
  * sample is accepted the offset is zero. A failed query is logged and skipped;
  * the clock keeps the last estimate.
+ *
+ * **Example** (A clock kept fresh by the application's own query)
+ *
+ * ```ts
+ * import { Clock, Duration, Effect } from "effect"
+ * import { DeviceClock } from "causalog/store"
+ *
+ * // A stand-in for a request to a time server one second ahead of the host, answering in 100 ms.
+ * const query = Effect.map(Clock.currentTimeMillis, (now) => ({ serverTime: now + 1_000, roundTrip: Duration.millis(100) }))
+ *
+ * export const offset = DeviceClock.offset.pipe(
+ *   Effect.provide(DeviceClock.ntp({ query, every: "10 minutes", maxRoundTrip: "2 seconds" }))
+ * ) // about 1050 ms: the server's time at the round trip's midpoint
+ * ```
  *
  * @since 0.1.0
  * @public

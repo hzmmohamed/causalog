@@ -152,6 +152,28 @@ export type WriteOptionalBacklinkKeys<Backlinks extends Record<string, unknown>>
 /**
  * Runtime check: is this value an OptionalBacklink marker?
  *
+ * **Example** (Which backlinks a writer may leave out)
+ *
+ * ```ts
+ * import { Schema as S } from "effect"
+ * import { Registry } from "causalog"
+ * import { isOptionalBacklink } from "causalog/store/authoring"
+ *
+ * const registry = Registry.define({
+ *   Catalog: {
+ *     BookAdded: { payload: { title: S.String }, oneFactPer: ["title"] },
+ *     BookReviewed: {
+ *       payload: { text: S.String },
+ *       backlinks: { book: "BookAdded", sequel: Registry.optional("BookAdded") },
+ *       oneFactPer: ["book", "text"],
+ *     },
+ *   },
+ * })
+ *
+ * const { book, sequel } = registry.events.BookReviewed.backlinks
+ * export const optional = [isOptionalBacklink(book), isOptionalBacklink(sequel)] // [false, true]
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -167,6 +189,19 @@ export function isOptionalBacklink(value: unknown): value is OptionalBacklink<st
 /**
  * Runtime check: is this value a {@link RequiredFromNow} marker (a `"from-now"` backlink)?
  *
+ * **Example** (A backlink required of new events only)
+ *
+ * ```ts
+ * import { isRequiredFromNow } from "causalog/store/authoring"
+ * import { library } from "./library.js"
+ *
+ * // A return names its member from now on; older returns have none.
+ * const revised = library.addBacklink("BookReturned", { member: "MemberRegistered" }, { requiredFrom: "now" })
+ *
+ * const { loan, member } = revised.events.BookReturned.backlinks
+ * export const fromNow = [isRequiredFromNow(loan), isRequiredFromNow(member)] // [false, true]
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -180,6 +215,18 @@ export const isWriteOptionalBacklink = (value: unknown): boolean => isOptionalBa
 /**
  * The tags a backlink definition (`backlinks[key]` of a registered event) may point at.
  *
+ * **Example** (The tags a backlink may point at)
+ *
+ * ```ts
+ * import { Registry } from "causalog"
+ * import { backlinkTargets } from "causalog/store/authoring"
+ * import { library } from "./library.js"
+ *
+ * export const book = backlinkTargets(library.events.BookLoaned.backlinks.book) // ["BookAdded"]
+ * export const either = backlinkTargets(["BookAdded", "MemberRegistered"]) // ["BookAdded", "MemberRegistered"]
+ * export const optional = backlinkTargets(Registry.optional("BookAdded")) // ["BookAdded"]
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -191,6 +238,16 @@ export const backlinkTargets = (definition: unknown): ReadonlyArray<string> => {
 /**
  * Is the backlink a union — declared with an array, required or optional? Its
  * parent may be any member, and `backlink_paths` keys it by `[Tag]`.
+ *
+ * **Example** (A backlink to one of several tags)
+ *
+ * ```ts
+ * import { isUnionBacklink } from "causalog/store/authoring"
+ * import { library } from "./library.js"
+ *
+ * export const single = isUnionBacklink(library.events.BookLoaned.backlinks.book) // false
+ * export const union = isUnionBacklink(["BookAdded", "MemberRegistered"]) // true
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -209,6 +266,17 @@ export const ghostTagOf = (definition: unknown): string => backlinkTargets(defin
  * checked out. `undefined` when the key declares nothing to check (an
  * undeclared key — a different bug, not this one) or `actualTag` is one of
  * the declared tags.
+ *
+ * **Example** (A backlink to an event of the wrong tag)
+ *
+ * ```ts
+ * import { backlinkTagMismatch } from "causalog/store/authoring"
+ * import { library } from "./library.js"
+ *
+ * // A loan's `book` names an event the store holds as a MemberRegistered: the declared tags come back.
+ * export const wrong = backlinkTagMismatch(library, "BookLoaned", "book", "MemberRegistered") // ["BookAdded"]
+ * export const right = backlinkTagMismatch(library, "BookLoaned", "book", "BookAdded") // undefined
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -817,17 +885,17 @@ export class EventRegistry<
 	 *
 	 * This method is append-only — old revisions are never deleted.
 	 *
-	 * @example
-	 * ```typescript
-	 * registry
-	 *   .add("ProjectCreated", {
-	 *     payload: S.Struct({ name: S.NonEmptyString }),
-	 *     backlinks: { organizationCreation: "OrganizationCreated" }
-	 *   })
-	 *   .revisePayload("ProjectCreated", {
-	 *     payload: S.Struct({ name: S.NonEmptyString, description: S.String }),
-	 *     upcast: (old) => ({ ...old, description: "" })
-	 *   })
+	 * **Example** (A new payload revision, as an application writes it)
+	 *
+	 * ```ts
+	 * import { Schema as S } from "effect"
+	 * import { library } from "./library.js"
+	 *
+	 * // Books now record their page count; a book added before reads as 0 pages.
+	 * export const revised = library.revisePayload("BookAdded", {
+	 *   payload: { title: S.String, isbn: S.String, pages: S.Int },
+	 *   upcast: (old) => ({ ...old, pages: 0 }),
+	 * })
 	 * ```
 	 */
 	revisePayload<
@@ -928,23 +996,16 @@ export class EventRegistry<
 	 * Migrations of one tag run in registration order: a later `migrate` sees
 	 * the keys derived by earlier ones.
 	 *
-	 * @example
-	 * ```typescript
-	 * registry
-	 *   .add("OnboardSurveyStarted", {
-	 *     payload: S.Struct({}),
-	 *     backlinks: { tripAddition: "TripDocumented" }
-	 *   })
-	 *   .addBacklink("OnboardSurveyStarted", {
-	 *     key: "network",
-	 *     target: "NetworkCreated",
-	 *     required: true,
-	 *     // The trip's network: reached through the event's own backlinks.
-	 *     migrate: (event) =>
-	 *       event.follow.tripAddition.pipe(
-	 *         Effect.map((trip) => trip.backlinks.network)
-	 *       ),
-	 *   })
+	 * **Example** (A backlink old events get at read time, as an application writes it)
+	 *
+	 * ```ts
+	 * import { Effect } from "effect"
+	 * import { library } from "./library.js"
+	 *
+	 * // A return names its book too: an old return gets it from its loan, through its own backlinks.
+	 * export const revised = library.addBacklink("BookReturned", { book: "BookAdded" }, {
+	 *   migrate: (returned) => returned.follow.loan.pipe(Effect.map((loan) => loan.backlinks.book)),
+	 * })
 	 * ```
 	 */
 	addBacklink<
@@ -982,13 +1043,18 @@ export class EventRegistry<
 	 * are registered later. Events appended from now on must satisfy them;
 	 * stored events are not rechecked. The registry type is unchanged.
 	 *
-	 * @example
-	 * ```typescript
-	 * registry
-	 *   .addBacklink("SessionScheduled", { key: "terminal", target: "Terminal", required: true, migrate })
-	 *   .agree("SessionScheduled", (path, same) => [
-	 *     same(path.route.originTerminal, path.terminal),
-	 *   ])
+	 * **Example** (Two paths that must reach one event, as an application writes it)
+	 *
+	 * ```ts
+	 * import { Effect } from "effect"
+	 * import { library } from "./library.js"
+	 *
+	 * export const revised = library
+	 *   .addBacklink("BookReturned", { book: "BookAdded" }, {
+	 *     migrate: (returned) => returned.follow.loan.pipe(Effect.map((loan) => loan.backlinks.book)),
+	 *   })
+	 *   // A return's book is its loan's book: an append that disagrees is refused.
+	 *   .agree("BookReturned", (path, same) => [same(path.book, path.loan.book)])
 	 * ```
 	 */
 	agree<Tag extends keyof RegisteredEvents & string>(
@@ -1016,12 +1082,13 @@ export class EventRegistry<
 	 * - Metadata: `registry.events[tag].deprecation` (`reason`,
 	 *   `supersededBy`) for documentation.
 	 *
-	 * @example
-	 * ```typescript
-	 * registry.deprecate("RouteCoverageTargetSet_v1", {
-	 *   reason: "superseded by coverage assertions and the solver",
-	 *   supersededBy: ["RouteCoverageAsserted_v1"],
-	 * })
+	 * **Example** (Retiring an event, as an application writes it)
+	 *
+	 * ```ts
+	 * import { library } from "./library.js"
+	 *
+	 * // No command may emit it any more; the members registered so far stay readable.
+	 * export const revised = library.deprecate("MemberRegistered", { reason: "members now register with a card number" })
 	 * ```
 	 */
 	deprecate<

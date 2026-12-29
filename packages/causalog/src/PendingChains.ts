@@ -113,6 +113,18 @@ export const sliceChain = <E extends { readonly id: string; readonly backlinks: 
  * store applies the same rule to index entries before materialising, the
  * others apply it to chains they have already built.
  *
+ * **Example** (A batch within its budget)
+ *
+ * ```ts
+ * import { takeWithinBudget } from "causalog/store/authoring"
+ *
+ * const chains = [["a"], ["b", "c"], ["d", "e", "f"]]
+ *
+ * export const batch = takeWithinBudget(chains, (chain) => chain.length, { maxEvents: 4 }) // [["a"], ["b", "c"]]
+ * // The first chain always goes, whatever its size: a chain is never split.
+ * export const first = takeWithinBudget(chains.slice(2), (chain) => chain.length, { maxEvents: 2 }) // [["d", "e", "f"]]
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -148,6 +160,23 @@ const eventBounds = (events: ReadonlyArray<PersistedEvent>): ChainBounds =>
 /**
  * A chain's event-time span.
  *
+ * **Example** (The time span of a pending chain)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Actor, Commands } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { chainBounds } from "causalog/store/authoring"
+ * import { SyncQueue } from "causalog/sync-ports"
+ * import { BookAdded, library } from "./library.js"
+ *
+ * export const spans = Effect.gen(function* () {
+ *   yield* Commands.run(BookAdded, { title: "Seeing Like a State", isbn: "978-0300078152" })
+ *   const chains = yield* (yield* SyncQueue).getPendingChains("desk-1")
+ *   return chains.map(chainBounds) // [{ first, last }]: one event, so `first` is `last`, in epoch ms
+ * }).pipe(Actor.asSystem("desk"), Effect.provide(Memory.layer(library)))
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -155,6 +184,22 @@ export const chainBounds = (chain: EventChain): ChainBounds => eventBounds(chain
 
 /**
  * Post-hoc selection, for stores that build every chain anyway.
+ *
+ * **Example** (The pending chains of December, two at most)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { selectPendingChains } from "causalog/store/authoring"
+ * import { SyncQueue } from "causalog/sync-ports"
+ *
+ * const from = Date.parse("2026-12-01")
+ * const to = Date.parse("2027-01-01")
+ *
+ * export const december = Effect.map(Effect.service(SyncQueue), (queue) => queue.getPendingChains("desk-1")).pipe(
+ *   Effect.flatten,
+ *   Effect.map((chains) => selectPendingChains(chains, { admit: ({ first }) => first >= from && first < to, maxChains: 2 }))
+ * ) // SyncQueue: a store layer (`Memory.layer(library)`) provides it
+ * ```
  *
  * @since 0.1.0
  * @experimental

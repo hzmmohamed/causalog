@@ -184,6 +184,23 @@ export interface EncodedEventNode<Tag extends string = string> {
  * the stores build `EventStore` once and expose `EventStoreReader` /
  * `EventStoreWriter` as views over the same instance.
  *
+ * **Example** (A store's reader view, from the instance its layer builds)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { EventStore } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { EventStoreReader } from "causalog/store"
+ * import { projectLayer, readerOf } from "causalog/store/authoring"
+ * import { library } from "./library.js"
+ *
+ * const readerLayer = projectLayer(Memory.layer(library), EventStore, EventStoreReader, readerOf)
+ *
+ * export const tags = Effect.map(Effect.service(EventStoreReader), (reader) => Object.keys(reader.registry.events)).pipe(
+ *   Effect.provide(readerLayer)
+ * ) // ["BookAdded", "MemberRegistered", "BookLoaned", "BookReturned"]
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -604,6 +621,20 @@ export const coreOf = (store: EventStore["Service"]): EventStore["Service"] =>
 /**
  * The reader view of a store instance: its {@link readerMembers}, the same functions.
  *
+ * **Example** (The reader view of a store instance)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { EventStore } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { readerOf } from "causalog/store/authoring"
+ * import { library } from "./library.js"
+ *
+ * export const writes = Effect.map(Effect.service(EventStore), (store) => "append" in readerOf(store)).pipe(
+ *   Effect.provide(Memory.layer(library))
+ * ) // false: the same functions, without `append`
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -612,6 +643,20 @@ export const readerOf = (store: EventStore["Service"]): EventStoreReader["Servic
 
 /**
  * The writer view of a store instance: its {@link writerMembers}, the same functions.
+ *
+ * **Example** (The writer view of a store instance)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { EventStore } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { writerOf } from "causalog/store/authoring"
+ * import { library } from "./library.js"
+ *
+ * export const members = Effect.map(Effect.service(EventStore), (store) => Object.keys(writerOf(store))).pipe(
+ *   Effect.provide(Memory.layer(library))
+ * ) // ["registry", "append"]
+ * ```
  *
  * @since 0.1.0
  * @experimental

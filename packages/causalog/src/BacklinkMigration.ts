@@ -162,6 +162,21 @@ export interface BacklinkMigrationSpec {
 /**
  * The migrations registered for `tag`, in the order they were added.
  *
+ * **Example** (The backlinks a tag's old events get at read time)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { backlinkMigrationsOf } from "causalog/store/authoring"
+ * import { library } from "./library.js"
+ *
+ * const revised = library.addBacklink("BookReturned", { book: "BookAdded" }, {
+ *   migrate: (returned) => returned.follow.loan.pipe(Effect.map((loan) => loan.backlinks.book)),
+ * })
+ *
+ * export const keys = backlinkMigrationsOf(revised, "BookReturned").map((spec) => [spec.key, spec.targets, spec.required])
+ * // [["book", ["BookAdded"], true]]
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */

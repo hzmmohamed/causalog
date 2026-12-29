@@ -56,6 +56,25 @@ type InputSlot<Tag extends string = string, Name extends string = string> = {
 /**
  * Type guard for NodeRef
  *
+ * **Example** (What a draft backlink holds)
+ *
+ * ```ts
+ * import { DraftEventChain } from "causalog/store"
+ * import { isNodeRef } from "causalog/store/authoring"
+ * import { library } from "./library.js"
+ *
+ * const chain = DraftEventChain.make(library)
+ *   .add("book", { tag: "BookAdded", payload: { title: "Seeing Like a State", isbn: "978-0300078152" }, backlinks: {} })
+ *   .add("loan", (ctx) => ({
+ *     tag: "BookLoaned",
+ *     payload: { day: "2026-12-14" },
+ *     backlinks: { book: ctx.refs.book, member: ctx.input("member", "MemberRegistered") },
+ *   }))
+ *
+ * // `book` refers to a node of this chain; `member` is a slot another chain fills.
+ * export const refers = Object.values(chain.nodes[1]!.backlinks).map(isNodeRef) // [true, false]
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -67,6 +86,23 @@ export const isNodeRef = (value: unknown): value is NodeRef => {
 
 /**
  * Type guard for InputSlot
+ *
+ * **Example** (A slot still to fill)
+ *
+ * ```ts
+ * import { DraftEventChain } from "causalog/store"
+ * import { isInputSlot } from "causalog/store/authoring"
+ * import { library } from "./library.js"
+ *
+ * const lend = DraftEventChain.make(library).add("loan", (ctx) => ({
+ *   tag: "BookLoaned",
+ *   payload: { day: "2026-12-14" },
+ *   backlinks: { book: ctx.input("book", "BookAdded"), member: ctx.input("member", "MemberRegistered") },
+ * }))
+ *
+ * // Both backlinks are slots: another chain must fill them before an append.
+ * export const open = Object.values(lend.nodes[0]!.backlinks).map(isInputSlot) // [true, true]
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -504,26 +540,32 @@ type EventOrFn<
  * A chain can only be appended when Required is empty ({}).
  * Chains can be composed to fill input requirements.
  *
- * @example
- * ```typescript
- * // A loan of `book` to a member that another chain provides: an input slot
- * const lend = DraftEventChain.make(library)
- *   .add("loan", (ctx) => ({
- *     tag: "BookLoaned",
- *     payload: { day: "2026-12-14" },
- *     backlinks: { book, member: ctx.input("member", "MemberRegistered") },
- *   }))
+ * **Example** (Composing two chains)
  *
- * // A chain that registers the member
+ * ```ts
+ * import { Effect } from "effect"
+ * import { EventStore } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { DraftEventChain } from "causalog/store"
+ * import { library } from "./library.js"
+ *
+ * // A loan of a book to a member: two input slots, filled by another chain.
+ * const lend = DraftEventChain.make(library).add("loan", (ctx) => ({
+ *   tag: "BookLoaned",
+ *   payload: { day: "2026-12-14" },
+ *   backlinks: { book: ctx.input("book", "BookAdded"), member: ctx.input("member", "MemberRegistered") },
+ * }))
+ *
  * const register = DraftEventChain.make(library)
+ *   .add("book", { tag: "BookAdded", payload: { title: "Seeing Like a State", isbn: "978-0300078152" }, backlinks: {} })
  *   .add("member", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} })
  *
- * // Compose: `register` fills `lend`'s "member" slot
- * const chain = register.compose(lend, { member: "member" })
- *
- * // No slot is left: a command's handler returns it, or a store appends it
- * const result = yield* store.append(chain)
+ * // `register` fills both slots: none is left, so a store appends the chain.
+ * export const names = Effect.flatMap(EventStore.for(library), (store) =>
+ *   store.append(register.compose(lend, { book: "book", member: "member" }))
+ * ).pipe(Effect.map((result) => Object.keys(result.ids)), Effect.provide(Memory.layer(library))) // ["book", "member", "loan"]
  * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -547,6 +589,30 @@ export class DraftEventChain<
 	 * passes the running actor's), each actor backlink of an added event is
 	 * pre-filled from the principal of its kind (`Registry.define`'s `actor`);
 	 * the type does not let `add` set one.
+	 *
+	 * **Example** (A chain of three events, the last referring to the first two)
+	 *
+	 * ```ts
+	 * import { Effect } from "effect"
+	 * import { EventStore } from "causalog"
+	 * import { Memory } from "causalog/memory"
+	 * import { DraftEventChain } from "causalog/store"
+	 * import { library } from "./library.js"
+	 *
+	 * const chain = DraftEventChain.make(library)
+	 *   .add("book", { tag: "BookAdded", payload: { title: "Seeing Like a State", isbn: "978-0300078152" }, backlinks: {} })
+	 *   .add("member", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} })
+	 *   .add("loan", (ctx) => ({
+	 *     tag: "BookLoaned",
+	 *     payload: { day: "2026-12-14" },
+	 *     backlinks: { book: ctx.refs.book, member: ctx.refs.member },
+	 *   }))
+	 *
+	 * export const appended = Effect.flatMap(EventStore.for(library), (store) => store.append(chain)).pipe(
+	 *   Effect.map((result) => result.appended.length), // 3
+	 *   Effect.provide(Memory.layer(library))
+	 * )
+	 * ```
 	 *
 	 * @since 0.1.0
 	 * @public
@@ -1082,14 +1148,17 @@ function indexNode<EReg extends AnyRegistry>(
  * Nothing that goes into an event changes, so every id is the one appending
  * each chain separately gives. An empty list throws: it has no registry.
  *
- * @example
- * ```typescript
- * const merged = DraftEventChain.concat([chain1, chain2, chain3])
- * const { ids } = yield* store.append(merged)
+ * **Example** (Two chains that name their node alike)
  *
- * const chains = stops.map(stopChainFor)
- * const { all } = yield* store.append(DraftEventChain.concat(chains, { names: "indexed" }))
- * const perStop = DraftEventChain.idsPerChain(chains, all) // [{ vehicleStopped }, …]
+ * ```ts
+ * import { DraftEventChain } from "causalog/store"
+ * import { library } from "./library.js"
+ *
+ * const member = (name: string) =>
+ *   DraftEventChain.make(library).add("member", { tag: "MemberRegistered", payload: { name }, backlinks: {} })
+ *
+ * export const merged = DraftEventChain.concat([member("Mary"), member("Ali")], { names: "indexed" })
+ * export const names = merged.nodes.map((node) => node.name) // ["0:member", "1:member"]
  * ```
  */
 const concatChains = <
@@ -1273,6 +1342,23 @@ export namespace DraftEventChain {
 	 * names (`names: "keep"`, the default) or renaming each chain's to
 	 * `"<index>:<name>"` (`names: "indexed"`); see `concatChains`.
 	 *
+	 * **Example** (One append for several chains)
+	 *
+	 * ```ts
+	 * import { DraftEventChain } from "causalog/store"
+	 * import { library } from "./library.js"
+	 *
+	 * const book = DraftEventChain.make(library).add("book", {
+	 *   tag: "BookAdded",
+	 *   payload: { title: "Seeing Like a State", isbn: "978-0300078152" },
+	 *   backlinks: {},
+	 * })
+	 * const member = DraftEventChain.make(library).add("member", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} })
+	 *
+	 * // Distinct names are kept: the append's `ids` are `book` and `member`.
+	 * export const both = DraftEventChain.concat([book, member])
+	 * ```
+	 *
 	 * @since 0.1.0
 	 * @public
 	 */
@@ -1280,6 +1366,25 @@ export namespace DraftEventChain {
 
 	/**
 	 * Each chain's ids out of the `all` of an indexed `concat`'s append; see `idsOfChains`.
+	 *
+	 * **Example** (Each chain's ids out of one append)
+	 *
+	 * ```ts
+	 * import { Effect } from "effect"
+	 * import { EventStore } from "causalog"
+	 * import { Memory } from "causalog/memory"
+	 * import { DraftEventChain } from "causalog/store"
+	 * import { library } from "./library.js"
+	 *
+	 * const members = ["Mary", "Ali"].map((name) =>
+	 *   DraftEventChain.make(library).add("member", { tag: "MemberRegistered", payload: { name }, backlinks: {} })
+	 * )
+	 *
+	 * export const perChain = Effect.gen(function* () {
+	 *   const { all } = yield* (yield* EventStore.for(library)).append(DraftEventChain.concat(members, { names: "indexed" }))
+	 *   return DraftEventChain.idsPerChain(members, all) // [{ member: <Mary's id> }, { member: <Ali's id> }]
+	 * }).pipe(Effect.provide(Memory.layer(library)))
+	 * ```
 	 *
 	 * @since 0.1.0
 	 * @public

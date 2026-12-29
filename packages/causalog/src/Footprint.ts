@@ -95,6 +95,15 @@ const anchorText = (anchor: Anchor): string =>
 /**
  * `(BookLoaned, BookAdded)`, `(BookLoaned, self)`, `(BookAdded, ⊤)`.
  *
+ * **Example** (A watch shape as the report prints it)
+ *
+ * ```ts
+ * import { Footprint } from "causalog/store"
+ *
+ * export const text = Footprint.formatShape({ tag: "BookLoaned", anchor: { _tag: "Ancestor", tag: "BookAdded" } })
+ * // "(BookLoaned, BookAdded)"
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -124,6 +133,18 @@ const leafShapes = (leaf: LineageEventFilter<AnyRegistry>): ReadonlyArray<WatchS
 /**
  * The watch shapes a context's filters pin: the shapes of the leaves of each
  * filter the context does not read advisory (`CaptureOptions.advisory`).
+ *
+ * **Example** (The shapes a context's filters pin)
+ *
+ * ```ts
+ * import { Footprint } from "causalog/store"
+ * import { Filter, Id } from "./library.js"
+ *
+ * const book = Id("BookAdded").make("bciqbook")
+ *
+ * export const shapes = Footprint.shapesOfFilters({ loans: Filter.tag("BookLoaned").tracesTo(book, { via: "book" }) })
+ * // [{ tag: "BookLoaned", anchor: { _tag: "Ancestor", tag: "BookAdded" } }]
+ * ```
  *
  * @since 0.1.0
  * @public
@@ -180,6 +201,24 @@ const recording = (
 /**
  * A fresh {@link Recorder}.
  *
+ * **Example** (The shapes a real run pins)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Actor, Commands } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { Footprint } from "causalog/store"
+ * import { library, LoanBook, setup } from "./library.js"
+ *
+ * const recorder = Footprint.recorder()
+ *
+ * export const pinned = Effect.gen(function* () {
+ *   const { book, member } = yield* setup
+ *   yield* Commands.run(LoanBook, { book, member, day: "2026-12-14" }).pipe(Effect.provide(recorder.layer))
+ *   return recorder.shapes().map(Footprint.formatShape) // ["(BookLoaned, BookAdded)", "(BookReturned, BookAdded)"]
+ * }).pipe(Actor.asSystem("desk"), Effect.provide(Memory.layer(library)))
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -210,7 +249,8 @@ export const recorder = (): Recorder => {
 export const DEFAULT_PROBES = 32
 
 /**
- * How `Footprint.of` probes each command: how many inputs it generates, the seed it starts from, and what it runs first.
+ * How `Footprint.of` probes each command: how many inputs it generates, the seed it starts from, and what it runs
+ * first.
  *
  * @since 0.1.0
  * @public
@@ -459,6 +499,20 @@ const idPools = (eventRegistry: AnyRegistry, tags: ReadonlyArray<string>) =>
  * by; given a rule, the rule's footprint ({@link RuleFootprint}); given a
  * query, what its sources pin ({@link QueryFootprint}).
  *
+ * **Example** (What a command pins, and what a query's sources pin)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Footprint } from "causalog/store"
+ * import { library, LoanBook, LoansOfMember } from "./library.js"
+ *
+ * export const command = Footprint.of(LoanBook, library).pipe(Effect.map((f) => [f.from, f.pins.map(Footprint.formatShape)]))
+ * // ["templates", ["(BookLoaned, BookAdded)", "(BookReturned, BookAdded)"]]
+ *
+ * export const query = Footprint.of(LoansOfMember).pipe(Effect.map((f) => f.shapes?.map(Footprint.formatShape)))
+ * // ["(BookLoaned, MemberRegistered)"]
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -554,6 +608,17 @@ export interface ModelCommands {
 /**
  * Every command's footprint, by name in registration order.
  *
+ * **Example** (Every command's footprint)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Footprint } from "causalog/store"
+ * import { Library } from "./library.js"
+ *
+ * export const commands = Footprint.all(Library).pipe(Effect.map((all) => all.map((f) => `${f.command}: ${f.from}`)))
+ * // ["BookAdded: templates", "MemberRegistered: templates", "LoanBook: templates", "ReturnBook: templates"]
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -565,6 +630,17 @@ export const all = (
 
 /**
  * The watch-shape set of a model's commands: every shape some command pins.
+ *
+ * **Example** (Every key some command pins)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Footprint } from "causalog/store"
+ * import { Library } from "./library.js"
+ *
+ * export const shapes = Footprint.shapes(Library).pipe(Effect.map((shapes) => shapes.map(Footprint.formatShape)))
+ * // ["(BookLoaned, BookAdded)", "(BookReturned, BookAdded)", "(BookReturned, BookLoaned)"]
+ * ```
  *
  * @since 0.1.0
  * @public
@@ -588,6 +664,15 @@ const freeOf = (eventRegistry: AnyRegistry, watched: ReadonlyArray<WatchShape>):
  * command pins (no watch shape has them as its event tag). An event of a free
  * tag is a free append: any unit may take it (dynamic-placement §2.3).
  *
+ * **Example** (The tags any unit may append)
+ *
+ * ```ts
+ * import { Footprint } from "causalog/store"
+ * import { Library } from "./library.js"
+ *
+ * export const free = Footprint.freeTags(Library) // ["BookAdded", "MemberRegistered"]: no command pins them
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -601,6 +686,17 @@ export const freeTags = (
  * The printed report: one footprint record per command, then the watch-shape
  * set and the free tags. A command some probes missed says so: probing can
  * miss a branch, and the {@link recorder} is the backstop.
+ *
+ * **Example** (The printed report)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Footprint } from "causalog/store"
+ * import { Library } from "./library.js"
+ *
+ * // A record per command (pins, reads, emits, probes), then the watch shapes and the free tags.
+ * export const printed = Footprint.report(Library).pipe(Effect.tap(Effect.log))
+ * ```
  *
  * @since 0.1.0
  * @public

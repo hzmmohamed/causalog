@@ -186,6 +186,15 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> => {
  * the payload encode step ({@link normalizePayload}), and a stored payload is
  * hashed as given.
  *
+ * **Example** (The canonical form of a payload)
+ *
+ * ```ts
+ * import { canonicalStringify } from "causalog/store/authoring"
+ *
+ * export const text = canonicalStringify({ title: "Metis", isbn: "978-0000000000", note: undefined })
+ * // '{"isbn":"978-0000000000","title":"Metis"}': members sorted, `undefined` left out
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -442,6 +451,23 @@ export const personalCommitment = (salt: Uint8Array, encodedValue: unknown): { r
  * @param event.backlinks   Resolved parent IDs, keyed by backlink name. Each
  *                          value is itself an {@link EventId}; this is what makes
  *                          the structure a Merkle DAG.
+ * **Example** (An event's id, from its content)
+ *
+ * ```ts
+ * import { DateTime } from "effect"
+ * import { hashEvent } from "causalog/store/authoring"
+ *
+ * const added = {
+ *   tag: "BookAdded",
+ *   payload: { title: "Seeing Like a State", isbn: "978-0300078152" },
+ *   occurredAt: DateTime.makeUnsafe("2026-12-14T09:00:00Z"),
+ *   backlinks: {},
+ * }
+ *
+ * export const id = hashEvent(added) // the same id on every store
+ * export const same = hashEvent({ ...added, payload: { isbn: "978-0300078152", title: "Seeing Like a State" } }) === id // true
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -491,6 +517,17 @@ export const hashEvent = <Tag extends string = string>(event: {
  * the same scope produce the same key on every store, forever. Callers are
  * responsible for normalizing the value first (sorting arrays whose order is not
  * semantic); {@link canonicalStringify} only fixes the serialisation.
+ *
+ * **Example** (One key for two descriptions of one thing)
+ *
+ * ```ts
+ * import { hashCanonical } from "causalog/store/authoring"
+ *
+ * const scope = hashCanonical({ tags: ["BookAdded", "BookLoaned"], since: 0 })
+ *
+ * export const same = hashCanonical({ since: 0, tags: ["BookAdded", "BookLoaned"] }) === scope // true: member order
+ * export const other = hashCanonical({ since: 0, tags: ["BookLoaned", "BookAdded"] }) === scope // false: array order counts
+ * ```
  *
  * @since 0.1.0
  * @experimental

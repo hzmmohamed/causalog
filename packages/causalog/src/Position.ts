@@ -117,6 +117,15 @@ export const positionAtOrBefore = (
  * read-your-writes protocol depends on their integer checkpoints. Generic
  * consumers never build positions.
  *
+ * **Example** (A sequence store's position after its seventh event)
+ *
+ * ```ts
+ * import { sequencePosition } from "causalog/store"
+ *
+ * // Store-specific code only: a projector's checkpoint, turned back into the store's position.
+ * export const afterSeventh = sequencePosition(7) // opaque: compare and decode it only through the store
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -188,7 +197,8 @@ export const sequenceBounds = (
 export type SubscribeFrom = Position | "beginning" | "now"
 
 /**
- * A subscription's options: where it starts, the position it stops at (`until`), and what it does with an event it cannot decode.
+ * A subscription's options: where it starts, the position it stops at (`until`), and what it does with an event it
+ * cannot decode.
  *
  * @since 0.1.0
  * @public

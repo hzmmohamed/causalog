@@ -212,6 +212,25 @@ const missing = (after: number, before: number) =>
  * through its replicated insert, once the whole export passed its checks. Fails with what the source fails
  * with, with {@link SegmentRefused}, or with the store's storage failure.
  *
+ * **Example** (Restoring an export into another store)
+ *
+ * ```ts
+ * import { Effect, Layer } from "effect"
+ * import { Actor, Commands } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { Export, Import } from "causalog/store"
+ * import { BookAdded, library } from "./library.js"
+ *
+ * export const restored = Effect.gen(function* () {
+ *   const source = yield* Layer.build(Memory.layer(library))
+ *   yield* Commands.run(BookAdded, { title: "Seeing Like a State", isbn: "978-0300078152" }).pipe(Effect.provide(source))
+ *   const backup = Export.toMemory()
+ *   yield* Export.run(source, { to: backup.to })
+ *   const target = yield* Layer.build(Memory.layer(library))
+ *   return yield* Import.run(target, { from: Import.fromMemory(backup.segments) }) // { segments: 1, events: 1, pending: 1 }
+ * }).pipe(Actor.asSystem("restore"), Effect.scoped)
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -293,6 +312,23 @@ export const run = <E>(
 /**
  * A source over segments in memory, by key (what `Export.toMemory` collects).
  *
+ * **Example** (Segments held in memory)
+ *
+ * ```ts
+ * import { Effect, Layer } from "effect"
+ * import { Memory } from "causalog/memory"
+ * import { Import } from "causalog/store"
+ * import { library } from "./library.js"
+ *
+ * // Not one `Export.run` wrote: the import names it and stores nothing.
+ * const segments = new Map([["1-1.ndjson", "not a segment\n"]])
+ *
+ * export const refused = Effect.gen(function* () {
+ *   const store = yield* Layer.build(Memory.layer(library))
+ *   return yield* Import.run(store, { from: Import.fromMemory(segments) })
+ * }).pipe(Effect.catchTag("SegmentRefused", (refused) => Effect.succeed(refused.segment)), Effect.scoped) // "1-1.ndjson"
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -303,6 +339,20 @@ export const fromMemory = (segments: ReadonlyMap<string, string>): SegmentSource
 
 /**
  * A source over a directory `Export.toDirectory` wrote: its `<from>-<to>.ndjson` files.
+ *
+ * **Example** (Restoring from a directory an export wrote)
+ *
+ * ```ts
+ * import { Effect, Layer } from "effect"
+ * import { Memory } from "causalog/memory"
+ * import { Import } from "causalog/store"
+ * import { library } from "./library.js"
+ *
+ * export const restored = Effect.gen(function* () {
+ *   const from = yield* Import.fromDirectory("backups/library")
+ *   return yield* Import.run(yield* Layer.build(Memory.layer(library)), { from })
+ * }).pipe(Effect.scoped) // FileSystem and Path: `NodeServices.layer` of @effect/platform-node provides them
+ * ```
  *
  * @since 0.1.0
  * @public

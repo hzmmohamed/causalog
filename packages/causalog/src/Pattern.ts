@@ -453,6 +453,16 @@ const returnClause = (fold: Fold<unknown, unknown>): string => {
  * The query as Cypher/GQL text (`reducers.md` §7): its sources as a pattern, parameters as `$name`, its
  * fold as the `RETURN`. Sources that cannot be applied to stand-in parameters print as a comment.
  *
+ * **Example** (A query as a graph pattern)
+ *
+ * ```ts
+ * import { describeQuery } from "causalog/store"
+ * import { LoansOfMember } from "./library.js"
+ *
+ * export const text = describeQuery(LoansOfMember)
+ * // MATCH (e:BookLoaned)-[:member]->(:MemberRegistered {id: $member}), then the list fold's RETURN
+ * ```
+ *
  * @since 0.1.0
  * @public
  */

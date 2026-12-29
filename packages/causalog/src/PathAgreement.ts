@@ -159,17 +159,23 @@ export type AnyTypedPathAgreement = {
  * tag from `pathA` and constrains `pathB` to the same tag, guaranteeing
  * both sides of a path agreement converge to the same event type.
  *
- * @example
- * ```typescript
- * agree: (path, same) => [
- *   same(path.origin.network, path.destination.network),          // OK — both end at "Network"
- *   same(path.origin.network, path.destination),                  // Error — "Terminal" ≠ "Network"
- * ]
+ * **Example** (Both sides end at one tag)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { library } from "./library.js"
+ *
+ * export const revised = library
+ *   .addBacklink("BookReturned", { book: "BookAdded" }, {
+ *     migrate: (returned) => returned.follow.loan.pipe(Effect.map((loan) => loan.backlinks.book)),
+ *   })
+ *   // Both end at BookAdded; `same(path.book, path.loan.member)` would not compile: MemberRegistered ≠ BookAdded.
+ *   .agree("BookReturned", (path, same) => [same(path.book, path.loan.book)])
  * ```
  *
  * **Union backlinks:** two paths that end on the same union backlink type
- * (e.g. both reach `direction: ["RouteDocumented", "RouteReturnDirectionDocumented"]`)
- * compare without `.narrow()`: `same(path.a.direction, path.b.direction)`.
+ * (e.g. both reach `subject: ["BookAdded", "MemberRegistered"]`)
+ * compare without `.narrow()`: `same(path.a.subject, path.b.subject)`.
  * The store compares the linked event ids, so different branches are a
  * violation. A union never compares with another union or with one of its
  * members. To compare something reached THROUGH a branch, `.narrow()` both

@@ -530,7 +530,8 @@ export class AuthenticationUnavailable extends Schema.TaggedError<Authentication
 export type ReadFailure = StorageFailure | BacklinkMigrationFailure
 
 /**
- * The failures a store's operations give: a chain's checks (a missing parent or backlink, a wrong backlink tag, a disagreeing path, a deprecated tag), an event not found, and a storage failure.
+ * The failures a store's operations give: a chain's checks (a missing parent or backlink, a wrong backlink tag, a
+ * disagreeing path, a deprecated tag), an event not found, and a storage failure.
  *
  * @since 0.1.0
  * @public

@@ -35,7 +35,7 @@ export type GetLineageRecord<
  *
  * - `[id, …]`: path-free, for a target reachable from the leaf's tag by one
  *   backlink path only (checked by {@link makeLineageEventFilter});
- * - `{ ids, via: "trip.network" }`: reached through that backlink path, the
+ * - `{ ids, via: "loan.book" }`: reached through that backlink path, the
  *   backlink keys from the leaf's event to the ancestor, dot-separated;
  * - `{ ids, anyRole: true }`: path-free, written out, for a target reachable
  *   by more than one path (an account that is both actor and courier).
@@ -85,7 +85,8 @@ export interface OccurredAtWindow {
 }
 
 /**
- * One leaf of a filter: the events of one tag, narrowed by a payload predicate, by the ancestors they trace to, by an `occurredAt` window and by their ids. `Filter.tag(…)` builds one.
+ * One leaf of a filter: the events of one tag, narrowed by a payload predicate, by the ancestors they trace to, by an
+ * `occurredAt` window and by their ids. `Filter.tag(…)` builds one.
  *
  * @since 0.1.0
  * @public
@@ -202,7 +203,23 @@ const checkRolePaths = (
 }
 
 /**
- * Builds one leaf of a filter on a registry's tag, checking its lineage's role paths and its payload predicate's operators. An application writes `Filter.tag(…)`, which calls it.
+ * Builds one leaf of a filter on a registry's tag, checking its lineage's role paths and its payload
+ * predicate's operators. An application writes `Filter.tag(…)`, which calls it.
+ *
+ * **Example** (The returns of a book's loans)
+ *
+ * ```ts
+ * import { makeLineageEventFilter } from "causalog/store"
+ * import { Id, library } from "./library.js"
+ *
+ * const book = Id("BookAdded").make("bciqbook")
+ *
+ * // What `Filter.tag("BookReturned").tracesTo(book, { via: "loan.book" })` builds.
+ * export const returns = makeLineageEventFilter(library, "BookReturned", {
+ *   lineage: { BookAdded: { ids: [book], via: "loan.book" } },
+ * })
+ * // A path that leads nowhere (`via: "loan.desk"`) throws: a filter is built from code.
+ * ```
  *
  * @since 0.1.0
  * @public

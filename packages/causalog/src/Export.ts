@@ -122,6 +122,24 @@ export class DestinationNotEmpty extends S.TaggedError<DestinationNotEmpty>()("D
  * order. Fails with what the destination fails with, with the store's read failure, or with
  * {@link UnknownTagsHeld}.
  *
+ * **Example** (Exporting a store's log to memory)
+ *
+ * ```ts
+ * import { Effect, Layer } from "effect"
+ * import { Actor, Commands } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { Export } from "causalog/store"
+ * import { BookAdded, library } from "./library.js"
+ *
+ * export const exported = Effect.gen(function* () {
+ *   const store = yield* Layer.build(Memory.layer(library))
+ *   yield* Commands.run(BookAdded, { title: "Seeing Like a State", isbn: "978-0300078152" }).pipe(Effect.provide(store))
+ *   const backup = Export.toMemory()
+ *   const { events } = yield* Export.run(store, { to: backup.to })
+ *   return { events, keys: [...backup.segments.keys()] } // { events: 1, keys: ["1-1.ndjson"] }
+ * }).pipe(Actor.asSystem("backup"), Effect.scoped)
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -209,6 +227,21 @@ export const run = <E>(
 /**
  * A destination in memory: `segments` holds each segment's text by its key.
  *
+ * **Example** (The segments of an empty store)
+ *
+ * ```ts
+ * import { Effect, Layer } from "effect"
+ * import { Memory } from "causalog/memory"
+ * import { Export } from "causalog/store"
+ * import { library } from "./library.js"
+ *
+ * export const keys = Effect.gen(function* () {
+ *   const backup = Export.toMemory()
+ *   yield* Export.run(yield* Layer.build(Memory.layer(library)), { to: backup.to })
+ *   return [...backup.segments.keys()] // ["0-0.ndjson"]: one segment, its footer alone
+ * }).pipe(Effect.scoped)
+ * ```
+ *
  * @since 0.1.0
  * @public
  */
@@ -221,6 +254,20 @@ export const toMemory = (): { readonly to: SegmentSink; readonly segments: Reado
  * A destination in a directory, created when absent and refused when it holds anything
  * ({@link DestinationNotEmpty}): one file a segment, named by its key. A segment is written beside its
  * name and renamed into place, so a file of the segment's name is always whole.
+ *
+ * **Example** (Exporting into a directory)
+ *
+ * ```ts
+ * import { Effect, Layer } from "effect"
+ * import { Memory } from "causalog/memory"
+ * import { Export } from "causalog/store"
+ * import { library } from "./library.js"
+ *
+ * export const exported = Effect.gen(function* () {
+ *   const to = yield* Export.toDirectory("backups/library") // DestinationNotEmpty if it holds files
+ *   return yield* Export.run(yield* Layer.build(Memory.layer(library)), { to })
+ * }).pipe(Effect.scoped) // FileSystem and Path: `NodeServices.layer` of @effect/platform-node provides them
+ * ```
  *
  * @since 0.1.0
  * @public

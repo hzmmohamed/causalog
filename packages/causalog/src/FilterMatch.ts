@@ -10,6 +10,18 @@ import type { LineageCondition } from "./FilterLeaves.js"
 /**
  * Compile a window once into a predicate over epoch millis.
  *
+ * **Example** (A half-open window on `occurredAt`)
+ *
+ * ```ts
+ * import { DateTime } from "effect"
+ * import { windowContains } from "causalog/store/authoring"
+ *
+ * const december = windowContains({ from: DateTime.makeUnsafe("2026-12-01"), to: DateTime.makeUnsafe("2027-01-01") })
+ *
+ * export const inside = december(Date.parse("2026-12-14")) // true
+ * export const end = december(Date.parse("2027-01-01")) // false: `to` is outside
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -45,6 +57,18 @@ export class PredicateThrew extends Schema.TaggedError<PredicateThrew>()("Predic
  * the predicate semantics the SQL stores share (DR-02, `json-logic-effect`'s
  * `matchesUnsafe`). Throws {@link PredicateThrew} when the
  * predicate throws.
+ *
+ * **Example** (A payload against a JSON Logic rule)
+ *
+ * ```ts
+ * import { matchesPayload } from "causalog/store/authoring"
+ *
+ * const rule = { "==": [{ var: "isbn" }, "978-0300078152"] }
+ *
+ * export const same = matchesPayload({ title: "Seeing Like a State", isbn: "978-0300078152" }, rule) // true
+ * export const other = matchesPayload({ title: "Metis", isbn: "978-0000000000" }, rule) // false
+ * export const any = matchesPayload({ title: "Metis" }, true) // true: `true` matches every payload
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -176,6 +200,21 @@ const evaluate = (
  * with every payload predicate taken as true, so a store can skip payload
  * reads for events no leaf could accept (with no `not`, it is a superset).
  *
+ * **Example** (A filter evaluated in memory)
+ *
+ * ```ts
+ * import { filterMatcher } from "causalog/store/authoring"
+ * import { Filter } from "./library.js"
+ *
+ * const matches = filterMatcher(Filter.tag("BookAdded").where({ isbn: "978-0300078152" }))
+ *
+ * const event = { id: "bciqbook", tag: "BookAdded", occurredAt: 0, ancestors: [], payload: { isbn: "978-0300078152" } }
+ *
+ * export const match = matches(event) // true
+ * export const other = matches({ ...event, payload: { isbn: "978-0000000000" } }) // false
+ * export const unread = matches.admitsWithoutPayload({ ...event, tag: "BookLoaned" }) // false: no need to read its payload
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -192,7 +231,8 @@ export const filterMatcher = <Reg extends AnyRegistry>(expr: FilterExpr<Reg>) =>
 }
 
 /**
- * A predicate on stored events built from a filter, with `admitsWithoutPayload` to judge an event before its payload is read.
+ * A predicate on stored events built from a filter, with `admitsWithoutPayload` to judge an event before its payload is
+ * read.
  *
  * @since 0.1.0
  * @experimental

@@ -361,7 +361,8 @@ export const ChainBudgetsSchema = /*#__PURE__*/ S.Struct({
 })
 
 /**
- * A hub's chain budgets, as its handshake gives them: the most events in one chain, and the most in-chain ancestors on any path to one of its events.
+ * A hub's chain budgets, as its handshake gives them: the most events in one chain, and the most in-chain ancestors on
+ * any path to one of its events.
  *
  * @since 0.1.0
  * @experimental
@@ -404,7 +405,8 @@ export const HandshakeResponseSchema = /*#__PURE__*/ S.Struct({
 })
 
 /**
- * The hub's answer to a handshake: the protocol version the session speaks, the oldest the hub answers, its instance id, its clock and its chain budgets.
+ * The hub's answer to a handshake: the protocol version the session speaks, the oldest the hub answers, its instance
+ * id, its clock and its chain budgets.
  *
  * @since 0.1.0
  * @experimental
@@ -412,7 +414,8 @@ export const HandshakeResponseSchema = /*#__PURE__*/ S.Struct({
 export type HandshakeResponse = typeof HandshakeResponseSchema.Type
 
 /**
- * `FetchAliases` (version 4): the hub's rewrites after the first `after` (its alias-map version as the device holds it).
+ * `FetchAliases` (version 4): the hub's rewrites after the first `after` (its alias-map version as the device holds
+ * it).
  *
  * @since 0.1.0
  * @experimental
@@ -551,6 +554,15 @@ export interface HubWatermark {
  * The hub sequence a hub position (a commit token's, a watermark's) names, or
  * `undefined` when it does not decode. Hub positions are compared only within
  * one hub instance.
+ *
+ * **Example** (The hub sequence a position names)
+ *
+ * ```ts
+ * import { sequencePosition } from "causalog/store"
+ * import { hubSequenceOf } from "causalog/sync-ports"
+ *
+ * export const seq = hubSequenceOf(sequencePosition(42)) // 42
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -953,7 +965,8 @@ export interface SelectionProgress {
 }
 
 /**
- * What a device has sent and holds pending, per replication request (`buckets`), and for what matched no request (`unmatched`).
+ * What a device has sent and holds pending, per replication request (`buckets`), and for what matched no request
+ * (`unmatched`).
  *
  * @since 0.1.0
  * @experimental
@@ -1003,6 +1016,19 @@ export interface VerdictReason {
  * The per-tag {@link VerdictReason}s of `verdicts` (one per refused,
  * quarantined or flagged event), sorted by outcome then reason: the one ordering every
  * store reports.
+ *
+ * **Example** (The hub's reasons, counted per outcome)
+ *
+ * ```ts
+ * import { verdictReasons } from "causalog/sync-ports"
+ *
+ * export const reasons = verdictReasons([
+ *   { outcome: "Refused", reason: "author mismatch" },
+ *   { outcome: "Quarantined", reason: "older than last sync", count: 2 },
+ *   { outcome: "Refused", reason: "author mismatch" },
+ * ])
+ * // [{ outcome: "Quarantined", reason: "older than last sync", count: 2 }, { outcome: "Refused", reason: "author mismatch", count: 2 }]
+ * ```
  *
  * @since 0.1.0
  * @experimental

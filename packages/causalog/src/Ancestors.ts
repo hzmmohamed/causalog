@@ -250,11 +250,21 @@ const makeGhost = (
  * an optional ghost). Building it reads nothing; running a step reads the
  * store through {@link EventStoreReader}.
  *
- * @example
+ * **Example** (The book of a returned loan, two steps back)
+ *
  * ```ts
- * const comment = yield* store.getById(commentId, "Comment")
- * const org = yield* withAncestors(registry, comment).follow.parent.follow.org.fetch
+ * import { Effect } from "effect"
+ * import { EventStore } from "causalog"
+ * import { withAncestors } from "causalog/store/authoring"
+ * import { library } from "./library.js"
+ *
+ * export const bookOf = (returned: string) =>
+ *   Effect.gen(function* () {
+ *     const event = yield* (yield* EventStore.for(library)).getById(returned, "BookReturned")
+ *     return yield* withAncestors(library, event).follow.loan.follow.book.fetch // the BookAdded event
+ *   }) // EventStore and EventStoreReader: a store layer (`Memory.layer(library)`) provides them
  * ```
+ *
  * @since 0.1.0
  * @experimental
  */
