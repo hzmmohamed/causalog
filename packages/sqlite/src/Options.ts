@@ -5,6 +5,13 @@ import type { RetentionOptions } from "causalog/store"
 // field path and literal is a bound parameter, never text spliced into the
 // query.
 
+/**
+ * What `Sqlite.layer` and `Sqlite.layerDurableObject` take: the table's name, the most parameters a statement
+ * binds, and the retention options.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface SqliteStoreOptions extends RetentionOptions {
 	readonly tableName?: string
 	/**

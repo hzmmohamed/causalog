@@ -16,10 +16,20 @@ import { makeMigrations } from "./Migrate.js"
 import { POSTGRES_LAYOUT_VERSION, describeLayout, quoteIdentifier } from "./Schema.js"
 import type { PostgresStoreOptions } from "./Options.js"
 
-/** The store options that decide its layout (the rest are runtime options). */
+/**
+ * The store options that decide its layout (the rest are runtime options).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type LayoutOptions = Pick<PostgresStoreOptions, "tableName" | "schema" | "payloadIndexes" | "syncQueue">
 
-/** What a database holds of a store, as `Postgres.layout` finds it. */
+/**
+ * What a database holds of a store, as `Postgres.layout` finds it.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface StoredLayout {
 	readonly table: string
 	/** The recorded layout version; 0 when the store has no layout record (a fresh database). */
@@ -28,7 +38,12 @@ export interface StoredLayout {
 	readonly ddlHash: string | undefined
 }
 
-/** What `Postgres.migrate` did. */
+/**
+ * What `Postgres.migrate` did.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface Migrated extends StoredLayout {
 	/** The layout the store was at before: 0 for a fresh database. */
 	readonly from: number

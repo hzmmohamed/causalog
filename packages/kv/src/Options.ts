@@ -2,6 +2,12 @@
 import type { RetentionOptions } from "causalog/store"
 import type { Backing, Metric } from "./Layers.js"
 
+/**
+ * What `Kv.layer` takes: the backing, the prefix of the store's keys, a metrics callback and the retention options.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface KvStoreOptions extends RetentionOptions {
 	/** The backing the store reads and writes (`Kv.Backing.memory()`, or an application's own `Kv.Backing`). */
 	readonly backing: Backing
