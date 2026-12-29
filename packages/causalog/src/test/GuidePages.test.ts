@@ -162,7 +162,7 @@ const retiredWordsOf = (cell: string): Array<string> =>
 		.filter((w) => w.length > 0)
 
 describe("#617: the guide pages", () => {
-	it.fails("#617: the refusals page names every expected error", () => {
+	it("#617: the refusals page names every expected error", () => {
 		const catalogue = readFileSync(join(root, "api", "errors.md"), "utf8")
 		const expected = [...catalogue.matchAll(/^\| `([A-Za-z0-9]+)` \| expected \|/gm)].map((m) => m[1]!)
 		expect(expected.length).toBeGreaterThanOrEqual(63)
@@ -184,7 +184,7 @@ describe("#617: the guide pages", () => {
 		expect(sidebarLinks().has("/guide/errors"), "the guide's sidebar links /guide/errors").toBe(true)
 	})
 
-	it.fails(
+	it(
 		"#617: the imports page has a row for every entry point",
 		() => {
 			// Every published package's subpaths but `./package.json`. A pattern subpath (the type-only `./types/*`)
@@ -260,7 +260,7 @@ describe("#617: the guide pages", () => {
 		WALK_TIMEOUT
 	)
 
-	it.fails("#617: the glossary holds every decided term", () => {
+	it("#617: the glossary holds every decided term", () => {
 		const decision = readFileSync(join(root, "docs", "decisions", "2026-12-domains-and-vocabulary.md"), "utf8")
 		const vocabulary = tablesOf(decision).find(
 			(t) => t.header[0] === "Term" && t.header[1] === "Meaning" && /retired/i.test(t.header[2] ?? "")
@@ -284,7 +284,7 @@ describe("#617: the guide pages", () => {
 		expect(sidebarLinks().has("/guide/glossary"), "the guide's sidebar links /guide/glossary").toBe(true)
 	})
 
-	it.fails(
+	it(
 		"#617: no public name uses a retired word",
 		() => {
 			// The matcher reports planted names and spares a retired word inside another word, so an empty result

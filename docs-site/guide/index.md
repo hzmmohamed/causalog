@@ -43,4 +43,6 @@ says how to scaffold it from a clone until then.
 
 Every name the guide uses comes from the library's root entry (`causalog`), except the memory store
 (`causalog/memory`) and the separate packages for the Api, the tests, Postgres and Alchemy. Words such as
-*requirement*, *rule* and *domain* mean what the [first-principles page](/first-principles) says they mean.
+*requirement*, *rule* and *domain* mean what the [first-principles page](/first-principles) says they mean. The
+[glossary](./glossary) lists every such word, [Imports](./imports) where each name comes from, and
+[Refusals and errors](./errors) every error and what to do about it.

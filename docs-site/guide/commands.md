@@ -152,6 +152,8 @@ requirements read) fails with `AppendConflicted`, whose message names the reads 
 member's id where a book's is expected does not compile. It still checks the input when it runs, as a server does
 with a client's: an input that does not decode (an id that names no event of its tag, a missing field) fails with
 `InputInvalid`, whose `path` is the field and whose message names the command and what the field should be.
+[Refusals and errors](./errors) lists every error a command, a query or a store can fail with, by what the caller
+does about it.
 
 Every command runs as an **actor**: who is acting and how they proved it. `Commands.run` requires one, so a
 program that forgets it does not compile; there is no implicit anonymous. A server's request context builds it per

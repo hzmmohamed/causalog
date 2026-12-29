@@ -104,4 +104,6 @@ Three words name where a store, a read and an answer stand:
 - The **head** is the store's latest position. `Queries.run` without `upTo` answers at the head, and a watch's
   first answer is at the head when it starts.
 
+The [glossary](./glossary) holds these words with the rest of the library's vocabulary.
+
 Next: [verify the model](./verify).

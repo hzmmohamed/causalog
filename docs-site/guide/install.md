@@ -54,7 +54,7 @@ does not install. Deploying with Alchemy adds its own packages, named on [its pa
 | `create-causalog` | The project templates: the guide's end state on Postgres, memory or SQLite, and an empty model | [below](#start-from-the-template) |
 
 Every package's exported API is listed in the [reference](/reference/), generated from the repository's API
-reports on every build.
+reports on every build. [Imports](./imports) lists each package's entry points and which names come from each.
 
 ## Start from the template
 
