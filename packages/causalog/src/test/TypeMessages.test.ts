@@ -4,6 +4,7 @@
  * directory so that `causalog` resolves to the package itself, and the test reads each diagnostic's text and line.
  */
 import { spawnSync } from "node:child_process"
+import { randomUUID } from "node:crypto"
 import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
@@ -23,26 +24,32 @@ interface Diagnostic {
 
 /** Compiles the snippets once, as one project, and returns each file's diagnostics. */
 const compile = (name: string, files: Record<string, string>): Record<string, ReadonlyArray<Diagnostic>> => {
-	const dir = join(pkg, "build", name)
-	rmSync(dir, { recursive: true, force: true })
-	mkdirSync(dir, { recursive: true })
-	for (const [file, source] of Object.entries(files)) writeFileSync(join(dir, file), source)
-	const tsconfig = {
-		compilerOptions: {
-			strict: true,
-			noEmit: true,
-			module: "NodeNext",
-			moduleResolution: "NodeNext",
-			target: "ES2022",
-			lib: ["ES2022", "DOM"],
-			types: ["node"],
-			customConditions: ["@causalog/source"],
-			skipLibCheck: true,
-		},
-		include: Object.keys(files),
-	}
-	writeFileSync(join(dir, "tsconfig.json"), JSON.stringify(tsconfig, null, "\t"))
-	const run = spawnSync(tsgo, ["-p", "tsconfig.json", "--pretty", "false"], { cwd: dir, encoding: "utf8" })
+	// A directory of this run alone, removed after it, so runs in parallel in one checkout cannot collide.
+	const dir = join(pkg, "build", `${name}-${process.pid}-${randomUUID().slice(0, 8)}`)
+	const run = (() => {
+		try {
+			mkdirSync(dir, { recursive: true })
+			for (const [file, source] of Object.entries(files)) writeFileSync(join(dir, file), source)
+			const tsconfig = {
+				compilerOptions: {
+					strict: true,
+					noEmit: true,
+					module: "NodeNext",
+					moduleResolution: "NodeNext",
+					target: "ES2022",
+					lib: ["ES2022", "DOM"],
+					types: ["node"],
+					customConditions: ["@causalog/source"],
+					skipLibCheck: true,
+				},
+				include: Object.keys(files),
+			}
+			writeFileSync(join(dir, "tsconfig.json"), JSON.stringify(tsconfig, null, "\t"))
+			return spawnSync(tsgo, ["-p", "tsconfig.json", "--pretty", "false"], { cwd: dir, encoding: "utf8" })
+		} finally {
+			rmSync(dir, { recursive: true, force: true })
+		}
+	})()
 	if (run.error) throw run.error
 	if (run.stderr.trim() !== "") throw new Error(`tsgo wrote to stderr: ${run.stderr}`)
 	const found: Record<string, Array<{ line: number; code: string; lines: Array<string> }>> = {}
@@ -197,7 +204,7 @@ describe("#371: type errors aimed at what the user wrote", () => {
 
 			const compose = diagnostics["compose.ts"]!
 			expect(compose).toHaveLength(1)
-			expect(compose[0]!.text).toContain("nope")
+			expect(compose[0]!.text).toMatch(/\\?["']nope\\?["']/)
 			expect(compose[0]!.text).not.toContain("ChainTypeError")
 			expect(compose[0]!.text).not.toContain("__error")
 
@@ -215,12 +222,12 @@ describe("#371: type errors aimed at what the user wrote", () => {
 			const first = diagnostics["outside-first.ts"]!
 			expect(first).toHaveLength(1)
 			expect(first[0]!.line).toBe(lineOf(snippets["outside-first.ts"], `tag: "MemberRegistered",`))
-			expect(first[0]!.firstLine).toContain("MemberRegistered")
+			expect(first[0]!.firstLine).toMatch(/\\?["']MemberRegistered\\?["']/)
 
 			const second = diagnostics["outside-second.ts"]!
 			expect(second).toHaveLength(1)
 			expect(second[0]!.line).toBe(lineOf(snippets["outside-second.ts"], `tag: "BookAdded",`))
-			expect(second[0]!.firstLine).toContain("BookAdded")
+			expect(second[0]!.firstLine).toMatch(/\\?["']BookAdded\\?["']/)
 		},
 		60_000
 	)
@@ -234,7 +241,7 @@ describe("#371: type errors aimed at what the user wrote", () => {
 
 			const foreign = diagnostics["foreign.ts"]!
 			expect(foreign).toHaveLength(1)
-			expect(foreign[0]!.text).toContain("MemberRegistered")
+			expect(foreign[0]!.text).toMatch(/\\?["']MemberRegistered\\?["']/)
 		},
 		60_000
 	)
