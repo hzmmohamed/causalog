@@ -38,6 +38,9 @@ const guides: DefaultTheme.SidebarItem = {
 		{ text: "Reducers and query patterns", link: "/guide/query-language" },
 		{ text: "Command line", link: "/guide/cli" },
 		{ text: "Cost per deploy target", link: "/guide/cost" },
+		{ text: "Refusals and errors", link: "/guide/errors" },
+		{ text: "Imports", link: "/guide/imports" },
+		{ text: "Glossary", link: "/guide/glossary" },
 	],
 }
 
