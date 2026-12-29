@@ -149,7 +149,12 @@ const retiredTable = (glossary: string): Table => {
 	return { header: found[0]!.header, rows: found.flatMap((t) => t.rows) }
 }
 
-/** The retired words a first cell lists: split at commas, semicolons, slashes and " or ", marks stripped. */
+/**
+ * The retired words a first cell lists: split at commas, semicolons, slashes and " or ", marks stripped. Each item
+ * keeps its whole text, and the matcher takes all of its words as one phrase. So a cell "`group` (the registry's
+ * label)" retires group in that sense only: it matches a name only if the name holds the whole phrase, and
+ * `Combine.GroupWrite` does not. A bare "group" would match it.
+ */
 const retiredWordsOf = (cell: string): Array<string> =>
 	cell
 		.split(/,|;|\/|\bor\b/)
@@ -182,8 +187,11 @@ describe("#617: the guide pages", () => {
 	it.fails(
 		"#617: the imports page has a row for every entry point",
 		() => {
-			// Every published package's subpaths, `./package.json` and the type-only patterns (`./types/*`) aside.
+			// Every published package's subpaths but `./package.json`. A pattern subpath (the type-only `./types/*`)
+			// is an entry too: its row says internal, and one row may name all of them; it has no members, so its row
+			// writes no names. The count of the other subpaths is 33 on main.
 			const entries: Array<{ readonly pkg: string; readonly entry: string; readonly specifier: string }> = []
+			const patterns: Array<string> = []
 			for (const dir of readdirSync(join(root, "packages"), { withFileTypes: true })) {
 				const file = join(root, "packages", dir.name, "package.json")
 				if (!dir.isDirectory() || !existsSync(file)) continue
@@ -194,7 +202,11 @@ describe("#617: the guide pages", () => {
 				}
 				if (pkg.private === true || pkg.exports === undefined) continue
 				for (const entry of Object.keys(pkg.exports)) {
-					if (entry === "./package.json" || entry.includes("*")) continue
+					if (entry === "./package.json") continue
+					if (entry.includes("*")) {
+						patterns.push(pkg.name + entry.slice(1))
+						continue
+					}
 					entries.push({ pkg: pkg.name, entry, specifier: pkg.name + entry.slice(1) })
 				}
 			}
@@ -211,6 +223,13 @@ describe("#617: the guide pages", () => {
 			const unmarked: Array<string> = []
 			const notMembers: Array<string> = []
 			let names = 0
+			const saysInternal = (r: ReadonlyArray<string>): boolean =>
+				/\binternal\b/i.test(r.join(" | ").replace(/`[^`]*`/g, ""))
+			for (const specifier of patterns) {
+				const rows = tables.flatMap((t) => t.rows.filter((r) => r.some((cell) => backticked(cell).includes(specifier))))
+				if (rows.length === 0) missing.push(specifier)
+				else if (!rows.some(saysInternal)) unmarked.push(specifier)
+			}
 			for (const { pkg, entry, specifier } of entries) {
 				const rows = tables.flatMap((t) =>
 					t.rows.filter((r) => r.some((cell) => backticked(cell).includes(specifier))).map((r) => ({ t, r }))
@@ -219,11 +238,7 @@ describe("#617: the guide pages", () => {
 					missing.push(specifier)
 					continue
 				}
-				if (
-					internalEntry(pkg, entry) &&
-					!rows.some(({ r }) => /\binternal\b/i.test(r.join(" | ").replace(/`[^`]*`/g, "")))
-				)
-					unmarked.push(specifier)
+				if (internalEntry(pkg, entry) && !rows.some(({ r }) => saysInternal(r))) unmarked.push(specifier)
 				const own = namesOf(pkg, entry)
 				for (const { t, r } of rows) {
 					const column = t.header.findIndex((h) => /\bnames?\b/i.test(h))
