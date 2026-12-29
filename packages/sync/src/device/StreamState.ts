@@ -31,6 +31,9 @@
  * them.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @experimental
  */
 import {
 	Array as Arr,
@@ -53,12 +56,20 @@ import type { StreamStateKV } from "causalog/sync-ports"
 import type { ReplicationStreamDescriptor, StreamKey } from "./ReplicationStream.js"
 import type { RemoteCounts, RunStats } from "./Replicator.js"
 
-/** How many transferring runs to keep per selection. */
+/**
+ * How many transferring runs to keep per selection.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const RUN_HISTORY_LIMIT = 20
 
 /**
  * One run that moved events. Its `duration` is a `Duration`, stored as
  * `durationMs`, in milliseconds, the form every device has stored.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const RunRecordSchema = S.Struct({
 	at: S.DateTimeUtcFromString,
@@ -68,18 +79,40 @@ export const RunRecordSchema = S.Struct({
 	duration: S.DurationFromMillis,
 }).pipe(S.encodeKeys({ duration: "durationMs" }))
 
+/**
+ * One run that moved events, as {@link RunRecordSchema} decodes it.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type RunRecord = typeof RunRecordSchema.Type
 
-/** What is known about one seed: when it last agreed with the remote, and at what size. */
+/**
+ * What is known about one seed: when it last agreed with the remote, and at what size.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const SeedWatermarkSchema = S.Struct({
 	convergedAt: S.DateTimeUtcFromString,
 	/** The remote's cardinality for this seed at `convergedAt` — what the probe compares against. */
 	remoteCount: S.Number,
 })
 
+/**
+ * One seed's watermark, as {@link SeedWatermarkSchema} decodes it.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type SeedWatermark = typeof SeedWatermarkSchema.Type
 
-/** The per-selection record: observability only. The watermark lives per seed. */
+/**
+ * The per-selection record: observability only. The watermark lives per seed.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const StreamStateSchema = S.Struct({
 	key: S.String,
 	lastProbeAt: S.optional(S.DateTimeUtcFromString),
@@ -87,8 +120,20 @@ export const StreamStateSchema = S.Struct({
 	runs: S.Array(RunRecordSchema),
 })
 
+/**
+ * A selection's record, as {@link StreamStateSchema} decodes it.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type StreamState = typeof StreamStateSchema.Type
 
+/**
+ * The record of a selection nothing is known about yet: no probe, no runs.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const emptyStreamState = (key: StreamKey): StreamState => ({
 	key,
 	runs: [],
@@ -97,6 +142,9 @@ export const emptyStreamState = (key: StreamKey): StreamState => ({
 /**
  * One selection as the store currently sees it: its own record, plus the
  * watermarks of whichever of its seeds have converged at least once.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface SelectionState {
 	readonly key: StreamKey
@@ -117,10 +165,18 @@ export interface SelectionState {
  *
  * The one state in which an unreachable remote has to be fatal: there is no
  * closure to fall back on. Anything short of it is a device that can work.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const isCold = (state: SelectionState): boolean => HashMap.isEmpty(state.converged)
 
-/** The seeds that have never converged — what a `stale` selection may be missing. */
+/**
+ * The seeds that have never converged — what a `stale` selection may be missing.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const unconfirmedSeeds = (state: SelectionState): ReadonlyArray<string> =>
 	Arr.filter(state.seedKeys, (key) => !HashMap.has(state.converged, key))
 
@@ -129,6 +185,9 @@ export const unconfirmedSeeds = (state: SelectionState): ReadonlyArray<string> =
  *
  * The honest "as of" for a selection served stale: nothing it holds is known to be
  * newer than this.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const oldestSeedConvergedAt = (state: SelectionState): Option.Option<DateTime.Utc> =>
 	Arr.reduce(HashMap.toValues(state.converged), Option.none<DateTime.Utc>(), (oldest, watermark) =>
@@ -143,6 +202,9 @@ export const oldestSeedConvergedAt = (state: SelectionState): Option.Option<Date
 /**
  * When the WHOLE selection last agreed with the remote — only defined once every
  * seed has converged, since a selection with an unconfirmed seed never has.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const convergedAt = (state: SelectionState): Option.Option<DateTime.Utc> =>
 	Arr.isReadonlyArrayEmpty(unconfirmedSeeds(state)) ? oldestSeedConvergedAt(state) : Option.none()
@@ -153,6 +215,9 @@ export const convergedAt = (state: SelectionState): Option.Option<DateTime.Utc> 
  *
  * Correctness never depends on this — a stale answer costs one probe, and an
  * unconfirmed seed reports "not fresh", which is the right fallback.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const isFresh = (state: SelectionState, now: DateTime.Utc, ttl: Duration.Input): boolean =>
 	Option.match(convergedAt(state), {
@@ -165,6 +230,9 @@ export const isFresh = (state: SelectionState, now: DateTime.Utc, ttl: Duration.
  * The counts to probe against. `undefined` when no seed is known, which the
  * probe reads as stale; a seed absent from a partial record reads as grown,
  * so a selection with an unconfirmed seed always runs.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const recordedCounts = (state: SelectionState): RemoteCounts | undefined =>
 	isCold(state)
@@ -177,6 +245,12 @@ export const recordedCounts = (state: SelectionState): RemoteCounts | undefined 
 // The service
 // ============================================================================
 
+/**
+ * Where the device keeps each selection's record and its seeds' watermarks.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface StreamStateStoreService {
 	/**
 	 * The selection's state as this store knows it. Never absent: a selection nothing is
@@ -229,6 +303,12 @@ export interface StreamStateStoreService {
 	readonly clear: Effect.Effect<void>
 }
 
+/**
+ * The stream state store, as {@link layerMemory} or {@link layerKv} provides it.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export class StreamStateStore extends Context.Service<StreamStateStore, StreamStateStoreService>()(
 	"causalog/StreamStateStore"
 ) {}
@@ -454,6 +534,9 @@ const makeKVStreamStateStore = (kv: StreamStateKV) =>
  * a device that keeps no replication state across restarts (each restart
  * then probes every selection once, and a selection that converged before
  * reads as cold until it runs again).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const layerMemory: Layer.Layer<StreamStateStore> = Layer.effect(StreamStateStore, makeMemoryStreamStateStore)
 
@@ -462,6 +545,9 @@ export const layerMemory: Layer.Layer<StreamStateStore> = Layer.effect(StreamSta
  * the `Replicator`: `@causalog/kv`'s `streamStateBacking(backing)` adapts a
  * key-value store's backing to it, so the state lives beside the events it
  * describes.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const layerKv = (kv: StreamStateKV): Layer.Layer<StreamStateStore> =>
 	Layer.effect(StreamStateStore, makeKVStreamStateStore(kv))

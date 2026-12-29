@@ -30,6 +30,9 @@ export interface PersistedEvent {
  * An ordered sequence of events forming a causal subgraph: parents before
  * children, every internal backlink pointing at an earlier event. `chainId` is
  * made by the device and names the chain's result.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface EventChain {
 	readonly chainId: string

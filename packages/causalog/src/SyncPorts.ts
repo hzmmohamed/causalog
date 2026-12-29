@@ -48,6 +48,9 @@ import type { PositionFromAnotherInstance } from "./Position.js"
  * The hub's own check, or the application's (`Admission.make`'s `checks`,
  * `Admission.refused`), refused an event of the chain, or the parent it
  * follows: `eventId` names the event, `reason` says why. Final.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class ChainRefused extends /*#__PURE__*/ S.TaggedError<ChainRefused>()("ChainRefused", {
 	chainId: S.String.check(S.isUUID()),
@@ -71,6 +74,9 @@ export type ChainMalformation = typeof ChainMalformation.Type
  * how ({@link ChainMalformation}), and `eventIndex`, `eventId` and
  * `backlinkKey` name the backlink when one is at fault. The device built it
  * wrong; final.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class ChainMalformed extends /*#__PURE__*/ S.TaggedError<ChainMalformed>()("ChainMalformed", {
 	chainId: S.String.check(S.isUUID()),
@@ -83,6 +89,9 @@ export class ChainMalformed extends /*#__PURE__*/ S.TaggedError<ChainMalformed>(
 /**
  * The chain depends on another chain of the batch (`dependsOnChainId`) that
  * the hub refused: final, like the chain it depends on.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class DependencyRefused extends /*#__PURE__*/ S.TaggedError<DependencyRefused>()("DependencyRefused", {
 	chainId: S.String.check(S.isUUID()),
@@ -93,6 +102,9 @@ export class DependencyRefused extends /*#__PURE__*/ S.TaggedError<DependencyRef
  * The chain depends on another chain of the batch (`dependsOnChainId`) the
  * hub has not processed yet: send it again, after `retryAfterMs` when the
  * hub gives it.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class DependencyPending extends /*#__PURE__*/ S.TaggedError<DependencyPending>()("DependencyPending", {
 	chainId: S.String.check(S.isUUID()),
@@ -105,6 +117,9 @@ export class DependencyPending extends /*#__PURE__*/ S.TaggedError<DependencyPen
  * registry the hub recorded for the device knows the deprecation
  * (`docs/architecture/evolution.md` §2 rule 4): `tag` and `eventId` name it.
  * The whole chain is refused, before its events are judged. Final.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class DeprecatedEventSubmitted extends /*#__PURE__*/ S.TaggedError<DeprecatedEventSubmitted>()(
 	"DeprecatedEventSubmitted",
@@ -121,6 +136,9 @@ export class DeprecatedEventSubmitted extends /*#__PURE__*/ S.TaggedError<Deprec
  * principal of its kind. "Who recorded it" is an authentication check, not
  * authorization's `Forbidden`: the device's events claim another author.
  * Final.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class AuthorMismatched extends /*#__PURE__*/ S.TaggedError<AuthorMismatched>()("AuthorMismatched", {
 	chainId: S.String.check(S.isUUID()),
@@ -137,6 +155,9 @@ export class AuthorMismatched extends /*#__PURE__*/ S.TaggedError<AuthorMismatch
  * Admission (DR-E): an event of the chain is of a tag the hub's registry
  * gives authoring class `"hub"` (the default): only the hub writes it, so a
  * device's submission holding one is refused. Final.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class AuthoringClassRefused extends /*#__PURE__*/ S.TaggedError<AuthoringClassRefused>()("AuthoringClassRefused", {
 	chainId: S.String.check(S.isUUID()),
@@ -164,6 +185,9 @@ export class ParentUnavailable extends /*#__PURE__*/ S.TaggedError<ParentUnavail
  * One chain is larger than a batch may be, so no batch can carry it: a chain
  * is never split. The client's verdict (never sent by the server), and final:
  * the chain is parked like a refused one instead of being retried forever.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class ChainTooLarge extends /*#__PURE__*/ S.TaggedError<ChainTooLarge>()("ChainTooLarge", {
 	chainId: S.String.check(S.isUUID()),
@@ -171,10 +195,20 @@ export class ChainTooLarge extends /*#__PURE__*/ S.TaggedError<ChainTooLarge>()(
 	maxBytes: S.Number,
 }) {}
 
-/** Admission's budgets (`docs/architecture/threat-model.md` §3, DR-22), by name. */
+/**
+ * Admission's budgets (`docs/architecture/threat-model.md` §3, DR-22), by name.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const AdmissionBudgetSchema = /*#__PURE__*/ S.Literals(["bytes", "chainEvents", "chainDepth", "parkedEvents"])
 
-/** One of admission's budgets: bytes a request, events a chain, depth inside a chain, parked events. */
+/**
+ * One of admission's budgets: bytes a request, events a chain, depth inside a chain, parked events.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type AdmissionBudget = typeof AdmissionBudgetSchema.Type
 
 /**
@@ -184,6 +218,9 @@ export type AdmissionBudget = typeof AdmissionBudgetSchema.Type
  * events). `bytes` and `chains` are the batch's. Nothing was persisted. A
  * client splits the batch and sends the halves; a batch of one chain is
  * {@link ChainTooLarge}.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class BatchTooLarge extends /*#__PURE__*/ S.TaggedError<BatchTooLarge>()("BatchTooLarge", {
 	bytes: S.Number,
@@ -213,12 +250,18 @@ export type SyncError = ChainError | ChainTooLarge | HubUnreachable
 /**
  * A `FetchByFilter` named no filter: the hub serves no "everything" page. The
  * caller's mistake; final.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class FetchFilterMissing extends /*#__PURE__*/ S.TaggedError<FetchFilterMissing>()("FetchFilterMissing", {}) {}
 
 /**
  * The device speaks a protocol version older than the hub still answers:
  * `minimum` is the oldest it does ("update required"). Final for that build.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class ProtocolTooOld extends /*#__PURE__*/ S.TaggedError<ProtocolTooOld>()("ProtocolTooOld", {
 	minimum: S.Number,
@@ -227,6 +270,9 @@ export class ProtocolTooOld extends /*#__PURE__*/ S.TaggedError<ProtocolTooOld>(
 /**
  * The device speaks a protocol version newer than the hub knows: `maximum` is
  * the newest the hub does. Hubs deploy first, so this is a deployment fault.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class ProtocolTooNew extends /*#__PURE__*/ S.TaggedError<ProtocolTooNew>()("ProtocolTooNew", {
 	maximum: S.Number,
@@ -247,6 +293,9 @@ export const ProtocolVersionErrorSchema = /*#__PURE__*/ S.Union([ProtocolTooOld,
  * Deliberately carries no detail about *why* — a caller that cannot present a
  * valid token learns nothing useful from the distinction between "malformed"
  * and "expired", and an unauthenticated peer should not be told which.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class SyncAuthDenied extends /*#__PURE__*/ S.TaggedError<SyncAuthDenied>()("SyncAuthDenied", {}) {}
 
@@ -269,6 +318,12 @@ export const HandshakeRequestSchema = /*#__PURE__*/ S.Struct({
 	description: "Opens a sync session: protocol version, registry fingerprint and revisions, id format",
 })
 
+/**
+ * A device's handshake, as {@link HandshakeRequestSchema} decodes it.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type HandshakeRequest = typeof HandshakeRequestSchema.Type
 
 /**
@@ -526,6 +581,9 @@ export const SeedFilterSchema = /*#__PURE__*/ S.Struct({
 /**
  * A seed filter as code builds it: {@link SeedFilterSchema}'s encoded shape
  * (ids as plain strings).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type StreamSeed = typeof SeedFilterSchema.Encoded
 
@@ -577,6 +635,9 @@ export type FetchByFilterResult = typeof FetchByFilterResponseSchema.Type
  * verdict about a chain, this is the absence of any verdict. Folding one into
  * the other is how a server outage used to park a day of fieldwork as if the
  * hub had refused it.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class HubUnreachable extends /*#__PURE__*/ Data.TaggedError("HubUnreachable")<{
 	readonly message: string
@@ -604,6 +665,9 @@ export type HubFetchError = EventNotFound | StorageFailure | HubCallError
  * Lives here, with the store contract, because a store's
  * `SyncInbox.replicateFromRemote` fetches through it and stores must not load
  * the sync modules.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface HubService {
 	/** Opens a session (`Handshake`): the hub's version window, instance and clock. */
@@ -656,7 +720,12 @@ export interface SubmitReplies {
 	readonly watermark?: HubWatermark | undefined
 }
 
-/** The hub port ({@link HubService}). */
+/**
+ * The hub port ({@link HubService}).
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export class Hub extends /*#__PURE__*/ Context.Service<Hub, HubService>()("causalog/Hub") {}
 
 // ============================================================================
@@ -786,6 +855,9 @@ export const verdictReasons = (
 /**
  * One event tag's share of a store, by sync state. The seven counts partition
  * the tag's events: every event is exactly one of them.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface LocalTagStats {
 	readonly tag: string
@@ -860,6 +932,9 @@ export type SyncOutcome =
  * chains, and the record of what became of those sent. A store's layer
  * provides it when the store keeps such a queue (Postgres only through
  * `Postgres.layerQueue`).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class SyncQueue extends /*#__PURE__*/ Context.Service<
 	SyncQueue,
@@ -924,7 +999,12 @@ export interface ReplicatedInsertOptions {
 	readonly authored?: ReadonlyMap<string, AuthoredSyncState> | undefined
 }
 
-/** The inbound side: events received from a remote, checked before they are held. */
+/**
+ * The inbound side: events received from a remote, checked before they are held.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export class SyncInbox extends /*#__PURE__*/ Context.Service<
 	SyncInbox,
 	{
@@ -998,6 +1078,9 @@ export class SyncInbox extends /*#__PURE__*/ Context.Service<
  * The store keeps, per synced event, the hub sequence of the commit token it
  * was acknowledged with (`SyncOutcome`'s `token`), and one watermark: the
  * hub instance and the highest backup-safe sequence it declared.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class SyncWatermark extends /*#__PURE__*/ Context.Service<
 	SyncWatermark,
@@ -1023,7 +1106,12 @@ export class SyncWatermark extends /*#__PURE__*/ Context.Service<
 	}
 >()("causalog/SyncWatermark") {}
 
-/** What the store holds by sync state. */
+/**
+ * What the store holds by sync state.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export class SyncStatus extends /*#__PURE__*/ Context.Service<
 	SyncStatus,
 	{
@@ -1086,6 +1174,9 @@ export interface DeviceRecord {
  * hub runs on keeps it beside its events (a table of its own on the SQL
  * stores, its own keys on the key-value store); every store layer that
  * provides {@link SyncInbox} provides it.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class DeviceLedger extends /*#__PURE__*/ Context.Service<
 	DeviceLedger,
@@ -1126,6 +1217,9 @@ export class DeviceLedger extends /*#__PURE__*/ Context.Service<
  * An event admission quarantined (`docs/architecture/threat-model.md`
  * §3): the event as the device pushed it, why it was held back, which device
  * pushed it and when the hub received it.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface QuarantinedEvent {
 	/** The event exactly as pushed; its `persistedAt` is `receivedAt`. */
@@ -1144,6 +1238,9 @@ export interface QuarantinedEvent {
  * stores it in the log as a new arrival; rejecting one records a rejection;
  * both release it from here (`Quarantine` of `@causalog/sync/hub`). Every
  * store layer that provides {@link SyncInbox} provides it.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class QuarantineStore extends /*#__PURE__*/ Context.Service<
 	QuarantineStore,

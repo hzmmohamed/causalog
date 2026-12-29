@@ -43,6 +43,9 @@
  * event is judged, the submission is held to its {@link Budgets}.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @experimental
  */
 import { Effect } from "effect"
 
@@ -56,7 +59,12 @@ import type { AdmissionBudget } from "../protocol/SyncProtocol.js"
 import type { DateTime } from "effect"
 import type { Position } from "causalog/store"
 
-/** What a hub function sees of a stored event: its id, tag and causal past. */
+/**
+ * What a hub function sees of a stored event: its id, tag and causal past.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface ReadableNode {
 	readonly id: string
 	readonly tag: string
@@ -66,17 +74,30 @@ export interface ReadableNode {
 /**
  * An actor's read standing at one position: the events it could read there.
  * `includes` answers for one held event.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface Standing {
 	readonly includes: (node: ReadableNode) => Effect.Effect<boolean, StorageFailure>
 }
 
-/** A {@link Standing} from a predicate over the event. */
+/**
+ * A {@link Standing} from a predicate over the event.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const standing = (includes: (node: ReadableNode) => boolean): Standing => ({
 	includes: (node) => Effect.succeed(includes(node)),
 })
 
-/** The standing that includes every event. */
+/**
+ * The standing that includes every event.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const everything: Standing = standing(() => true)
 
 /**
@@ -84,6 +105,9 @@ export const everything: Standing = standing(() => true)
  * id), as of the position `asOf`. `Anchor` is the anchor's id type: in
  * {@link make}'s `relations`, the id of the tag the declaring tag's `at`
  * backlink names.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type Relation<Actor, Anchor extends string = string> = (
 	actor: Actor,
@@ -91,7 +115,12 @@ export type Relation<Actor, Anchor extends string = string> = (
 	asOf: Position
 ) => Effect.Effect<boolean, StorageFailure>
 
-/** What the actor could read as of the position `asOf`. */
+/**
+ * What the actor could read as of the position `asOf`.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type StandingOf<Actor> = (actor: Actor, asOf: Position) => Effect.Effect<Standing, StorageFailure>
 
 // ============================================================================
@@ -103,6 +132,9 @@ export type StandingOf<Actor> = (actor: Actor, asOf: Position) => Effect.Effect<
  * apart until a hub command accepts or rejects it (`Quarantined`), or not
  * stored (`Refused`), each with why. A refusal by one of the hub's own
  * checks carries the chain error it answers with.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type Verdict =
 	| { readonly _tag: "Admitted" }
@@ -118,7 +150,12 @@ export type Verdict =
 	  }
 	| Refusal
 
-/** A refused event's verdict. */
+/**
+ * A refused event's verdict.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Refusal {
 	readonly _tag: "Refused"
 	readonly reason: string
@@ -130,20 +167,43 @@ export interface Refusal {
 /**
  * The verdict as the device is answered: a quarantined event with an
  * {@link Verdict} `answer` is answered as that refusal.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const answered = (verdict: Verdict): Verdict =>
 	verdict._tag === "Quarantined" && verdict.answer !== undefined ? verdict.answer : verdict
 
-/** The verdict that stores the event. */
+/**
+ * The verdict that stores the event.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const admitted: Verdict = { _tag: "Admitted" }
 
-/** The verdict that holds the event in the hub's quarantine, for `reason`. */
+/**
+ * The verdict that holds the event in the hub's quarantine, for `reason`.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const quarantined = (reason: string): Verdict => ({ _tag: "Quarantined", reason })
 
-/** The verdict that refuses the event, for `reason`. */
+/**
+ * The verdict that refuses the event, for `reason`.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const refused = (reason: string, error?: ChainError): Verdict => ({ _tag: "Refused", reason, error })
 
-/** A pushed event as admission's checks see it: its content, and where it sits in its chain. */
+/**
+ * A pushed event as admission's checks see it: its content, and where it sits in its chain.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface SubmittedEvent {
 	readonly id: string
 	readonly tag: string
@@ -160,6 +220,9 @@ export interface SubmittedEvent {
  * What a check judges an event in: the authenticated `actor`, the pushing
  * device's `origin`, the position `asOf` the device is judged as of (its
  * last acknowledged one) and the ids of every event of the submission.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface CheckContext<Actor> {
 	readonly actor: Actor
@@ -172,6 +235,9 @@ export interface CheckContext<Actor> {
  * One admission check: a verdict settles the event (later checks do not
  * run); `undefined` passes it on to the next check. A failure is the hub's
  * own (a read it could not make): the chain is answered retryable.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type Check<Actor> = (
 	event: SubmittedEvent,
@@ -194,6 +260,9 @@ export type Check<Actor> = (
  * every event the checks admit, and may hold it (a verdict) or not
  * (`undefined`). So no event skips a check by following a parent that the
  * clock alone holds.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const judge = <Actor>(
 	checks: ReadonlyArray<Check<Actor>>,
@@ -257,14 +326,27 @@ export const judge = <Actor>(
  * (`docs/architecture/threat-model.md` §5), and an event its checks admitted
  * that backlinks one. Such an event is released (accepted) once the hub's
  * clock passes its claimed time (`Quarantine.releaseDue`).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const CLOCK_AHEAD = "ClockAhead"
 
-/** Whether `verdict` holds its event for {@link CLOCK_AHEAD}. */
+/**
+ * Whether `verdict` holds its event for {@link CLOCK_AHEAD}.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const isClockAhead = (verdict: Verdict): boolean =>
 	verdict._tag === "Quarantined" && verdict.reason === CLOCK_AHEAD
 
-/** The reason an event is quarantined with when it backlinks a quarantined event. */
+/**
+ * The reason an event is quarantined with when it backlinks a quarantined event.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const parentQuarantined = (parentId: string): string => `parent ${parentId} is quarantined`
 
 // ============================================================================
@@ -285,6 +367,9 @@ export const parentQuarantined = (parentId: string): string => `parent ${parentI
  *   (neither stored nor quarantined) and that is not in the submission.
  *   Events whose parents are held, quarantined or sent alongside are not
  *   parked, so a day of a device's offline readings never counts against it.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface Budgets {
 	readonly chainEvents: number
@@ -292,14 +377,24 @@ export interface Budgets {
 	readonly parkedEvents: number
 }
 
-/** DR-22's defaults: 2,000 events a chain, 64 deep inside a chain, 10,000 parked events. */
+/**
+ * DR-22's defaults: 2,000 events a chain, 64 deep inside a chain, 10,000 parked events.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const defaultBudgets: Budgets = {
 	chainEvents: ADMISSION_BUDGETS.chainEvents,
 	chainDepth: ADMISSION_BUDGETS.chainDepth,
 	parkedEvents: ADMISSION_BUDGETS.parkedEvents,
 }
 
-/** What a submission is over: the budget, its limit, the count, and the chain that counts (none for `parkedEvents`). */
+/**
+ * What a submission is over: the budget, its limit, the count, and the chain that counts (none for `parkedEvents`).
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface OverBudget {
 	readonly budget: AdmissionBudget
 	readonly limit: number
@@ -311,6 +406,9 @@ export interface OverBudget {
  * The first chain-shaped budget a chain is over (`chainEvents`, then
  * `chainDepth`), if any. An event's depth is the length of the longest path
  * of in-chain backlinks from it (0 for an event with no parent in the chain).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const chainOverBudget = (
 	chain: {
@@ -338,7 +436,12 @@ export const chainOverBudget = (
 		: undefined
 }
 
-/** The application's functions admission judges by, with the registry they are for. */
+/**
+ * The application's functions admission judges by, with the registry they are for.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface Admission<Actor> {
 	readonly registry: Registry.Any
 	/**
@@ -386,6 +489,9 @@ type DeclaredRelations<Events> = {
  * each write relation its `"device"` tags declare, by name, judging the id of
  * the tag its `at` backlink names. A registry typed without its literal (a
  * `Registry.Any`) takes any names.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type RelationsOf<Events, Actor> = string extends keyof Events
 	? { readonly [name: string]: Relation<Actor> }
@@ -398,7 +504,12 @@ type RelationsOption<Events, Actor> = string extends keyof Events
 		? { readonly relations?: { readonly [name: string]: never } }
 		: { readonly relations: RelationsOf<Events, Actor> }
 
-/** The options of {@link make} for a registry whose events are `Events`. */
+/**
+ * The options of {@link make} for a registry whose events are `Events`.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type MakeOptions<Actor, Events> = RelationsOption<Events, Actor> & {
 	readonly standing: StandingOf<Actor>
 	readonly checks?: ReadonlyArray<Check<Actor>>
@@ -424,6 +535,9 @@ export type MakeOptions<Actor, Events> = RelationsOption<Events, Actor> & {
  * (`standing: (actor: Actor.Value<App>, asOf) => …`), or given after the
  * registry's type (`make<typeof registry, Actor.Value<App>>(registry, …)`);
  * `make<Actor.Value<App>>(…)` does not compile.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const make = <R extends Registry.Any, Actor = LibraryActor.Value>(
 	registry: R,

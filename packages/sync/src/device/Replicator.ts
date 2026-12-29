@@ -37,6 +37,9 @@
  * watermark.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @experimental
  */
 import {
 	Context,
@@ -66,6 +69,9 @@ import type { EventNotFound, StorageFailure } from "causalog"
  *
  * Kept distinct from the two below so consumers can branch on it — this is the
  * one a UI renders as "offline", and the only one a retry is likely to fix.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class ReplicationUnavailable extends S.TaggedError<ReplicationUnavailable>()(
 	"ReplicationUnavailable",
@@ -84,6 +90,9 @@ export class ReplicationUnavailable extends S.TaggedError<ReplicationUnavailable
  *
  * This is the network trust boundary failing, not a transient fault: the remote
  * is serving something other than what it claims. Never retried: stop the stream.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class ReplicatedEventRejected extends S.TaggedError<ReplicatedEventRejected>()(
 	"ReplicatedEventRejected",
@@ -113,6 +122,9 @@ export class ReplicatedEventRejected extends S.TaggedError<ReplicatedEventReject
  * a state you *act* on: waiting never fixes it, and a device that degrades to
  * "working offline" here will sit there indefinitely while its session is dead.
  * So this must never take the degraded path.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class ReplicationDenied extends S.TaggedError<ReplicationDenied>()("ReplicationDenied", {
 	streamKey: S.String,
@@ -126,6 +138,9 @@ export class ReplicationDenied extends S.TaggedError<ReplicationDenied>()("Repli
  * give me" needs a wildcard the RPC surface does not offer — `FetchByFilter`
  * requires at least one filter. Unfiltered descriptors are still legal; they are
  * how the residual *push* stream is expressed.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class ReplicationUnsupported extends S.TaggedError<ReplicationUnsupported>()(
 	"ReplicationUnsupported",
@@ -135,6 +150,12 @@ export class ReplicationUnsupported extends S.TaggedError<ReplicationUnsupported
 	}
 ) {}
 
+/**
+ * What a {@link ReplicatorService} run or probe can fail with.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type ReplicationError =
 	| ReplicationUnavailable
 	| ReplicationDenied
@@ -146,9 +167,20 @@ export type ReplicationError =
 // Results
 // ============================================================================
 
-/** Per-seed remote cardinality, keyed by the seed's content address. */
+/**
+ * Per-seed remote cardinality, keyed by the seed's content address.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type RemoteCounts = Readonly<Record<string, number>>
 
+/**
+ * What one {@link ReplicatorService.run} moved, and the counts it converged on.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface RunStats {
 	readonly streamKey: StreamKey
 	readonly seedsSeen: number
@@ -195,6 +227,12 @@ const transportFailure =
 // Replicator
 // ============================================================================
 
+/**
+ * The replicator: probes a selection's remote for change, and runs it to convergence.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface ReplicatorService {
 	/**
 	 * Has the remote **changed** since the counts recorded at last
@@ -245,10 +283,22 @@ export interface ReplicatorService {
 	) => Effect.Effect<RunStats, ReplicationError>
 }
 
+/**
+ * The replicator, as {@link layer} provides it.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export class Replicator extends Context.Service<Replicator, ReplicatorService>()(
 	"causalog/Replicator"
 ) {}
 
+/**
+ * Builds the replicator over the device's inbox, its hub and its stream state.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const make = Effect.gen(function* () {
 	const inbox = yield* SyncInbox
 	const source = yield* Hub
@@ -497,5 +547,8 @@ export const make = Effect.gen(function* () {
  * {@link StreamStateStore} in context: the state store is where it resumes each
  * seed's pull and records its runs, probes and watermarks
  * (`StreamState.layerMemory`, `StreamState.layerKv(backing)`).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const layer = Layer.effect(Replicator, make)

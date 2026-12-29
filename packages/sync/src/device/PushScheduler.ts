@@ -37,6 +37,9 @@
  * cycle, so new work a selector ranks first waits behind at most one submit.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @experimental
  */
 import { Context, DateTime, Duration, Effect, Layer, Match, Option, Ref, Stream } from "effect"
 
@@ -60,6 +63,9 @@ import type { Registry, StorageFailure } from "causalog"
  * under ancestors, and `occurredAt > T` is not (an event at T+1 routinely
  * backlinks one at T−5h). It is safe here only because the unsynced-ancestor
  * closure in `getPendingChains` repairs whatever the selector cuts.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type PushWindow =
 	| { readonly _tag: "All" }
@@ -86,15 +92,42 @@ export type PushWindow =
 			readonly to: DateTime.Utc
 	  }
 
+/**
+ * The window that takes every pending event, whatever its age.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const allWindow: PushWindow = { _tag: "All" }
+
+/**
+ * The window of chains with an event that occurred within `age` of now.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const since = (age: Duration.Duration): PushWindow => ({
 	_tag: "Since",
 	age,
 })
+
+/**
+ * The window of chains whose earliest event occurred more than `age` ago.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const olderThan = (age: Duration.Duration): PushWindow => ({
 	_tag: "OlderThan",
 	age,
 })
+
+/**
+ * The window of chains with an event that occurred from `from` to `to`.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const between = (from: DateTime.Utc, to: DateTime.Utc): PushWindow => ({
 	_tag: "Between",
 	from,
@@ -110,6 +143,9 @@ export const between = (from: DateTime.Utc, to: DateTime.Utc): PushWindow => ({
  * pending ancestors, without which the hub could store none of them), within
  * `window`, pushed before every selector of a lower `priority` and before the
  * residual.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface PushSelector {
 	/** Names the selector in logs, on the sync screen and in {@link PushBatch.source}. */
@@ -121,9 +157,20 @@ export interface PushSelector {
 	readonly window?: PushWindow
 }
 
-/** A one-shot request ({@link PushSchedulerService.requestSync}): a selector with no priority. */
+/**
+ * A one-shot request ({@link PushSchedulerService.requestSync}): a selector with no priority.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type PushRequest = Omit<PushSelector, "priority">
 
+/**
+ * What {@link make} starts with: the standing selectors and the residual's floor.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface PushSchedulerConfig {
 	/** The standing selectors; replaced by {@link PushSchedulerService.setSelectors}. */
 	readonly selectors: ReadonlyArray<PushSelector>
@@ -138,12 +185,28 @@ export interface PushSchedulerConfig {
 	readonly deadline?: Duration.Duration | undefined
 }
 
+/**
+ * No selectors and no floor: the residual pushes everything, oldest first.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const defaultConfig: PushSchedulerConfig = { selectors: [] }
 
-/** Which rung a batch came from: for logs and the sync screen. */
+/**
+ * Which rung a batch came from: for logs and the sync screen.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type PushTier = "REQUESTED" | "SELECTOR" | "RESIDUAL"
 
-/** What the worker submits, plus where it came from. */
+/**
+ * What the worker submits, plus where it came from.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface PushBatch {
 	readonly tier: PushTier
 	/** The selector's or request's name; `residual` for the bottom rung. */
@@ -155,6 +218,12 @@ export interface PushBatch {
 // Service
 // ============================================================================
 
+/**
+ * The push scheduler: which pending chains go next, by request, selector and residual.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface PushSchedulerService {
 	/** Replace the standing selectors. The ladder is state: this is the normal path. */
 	readonly setSelectors: (selectors: ReadonlyArray<PushSelector>) => Effect.Effect<void>
@@ -202,6 +271,12 @@ export interface PushSchedulerService {
 	) => Effect.Effect<ReadonlyArray<EventChain>, StorageFailure>
 }
 
+/**
+ * The push scheduler, as {@link layer} provides it.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export class PushScheduler extends Context.Service<PushScheduler, PushSchedulerService>()(
 	"causalog/PushScheduler"
 ) {}
@@ -244,6 +319,12 @@ interface Candidate {
 const byPriority = (selectors: ReadonlyArray<PushSelector>): ReadonlyArray<PushSelector> =>
 	[...selectors].sort((a, b) => b.priority - a.priority)
 
+/**
+ * Builds the push scheduler for the device `origin`, over its store's sync queue.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const make = (
 	origin: string,
 	config: PushSchedulerConfig = defaultConfig
@@ -336,6 +417,12 @@ export const make = (
 		}
 	})
 
+/**
+ * {@link make} as a layer.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const layer = (
 	origin: string,
 	config: PushSchedulerConfig = defaultConfig

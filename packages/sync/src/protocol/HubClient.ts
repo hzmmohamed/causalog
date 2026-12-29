@@ -3,6 +3,9 @@
  * uses to talk to its hub across the network.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @experimental
  */
 import { Effect, Layer, Schema } from "effect"
 
@@ -50,6 +53,9 @@ type ChainOutcome =
  *   ({@link HubUnreachable}: counts against no event); after an answer,
  *   the chains not sent get a retryable verdict (not evidence against them)
  *   and the answered ones keep theirs, so their acks are not lost.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const submitWithinBytes = <E>(options: {
 	readonly chains: ReadonlyArray<EventChain>
@@ -167,7 +173,12 @@ const classify = <E>(
 		? (error as Exclude<E, RpcClientError.RpcClientError | AuthenticationUnavailable>)
 		: new HubUnreachable({ message: String(error), cause: error })
 
-/** What {@link rpc} needs besides the client. */
+/**
+ * What {@link rpc} needs besides the client.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface RpcHubOptions {
 	/** The device every `SubmitBatch` names as its `origin` (DR-25). */
 	readonly origin: string
@@ -182,6 +193,9 @@ export interface RpcHubOptions {
  * `submit` sends the chains in batches within `maxBytes`
  * ({@link submitWithinBytes}), halving a batch the hub refuses as too large; an
  * answer that does not decode counts as no answer.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const rpc = (
 	client: RpcClient.FromGroup<typeof EventSyncRpcs, RpcClientError.RpcClientError>,
@@ -222,7 +236,12 @@ export const rpc = (
 	fetchAliases: (after) => client.FetchAliases({ after }).pipe(Effect.mapError(classify)),
 })
 
-/** {@link rpc} as a layer. */
+/**
+ * {@link rpc} as a layer.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const layerRpc = (
 	client: RpcClient.FromGroup<typeof EventSyncRpcs, RpcClientError.RpcClientError>,
 	options: RpcHubOptions

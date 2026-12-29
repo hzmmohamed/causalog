@@ -30,6 +30,9 @@
  * so two descriptors built from equal parameters share it.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @experimental
  */
 import { Data, Schema as S } from "effect"
 
@@ -71,6 +74,9 @@ const canonicalizeSeed = (seed: StreamSeed): StreamSeed => ({
  * Deliberately per *seed* rather than per selection: seeds are counted
  * independently by the liveness probe, so adding one seed to a selection must not
  * invalidate the recorded counts of the others.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const deriveSeedKey = (seed: StreamSeed): string => hashCanonical(canonicalizeSeed(seed))
 
@@ -78,6 +84,9 @@ export const deriveSeedKey = (seed: StreamSeed): string => hashCanonical(canonic
  * Derive the content address of a selection. Seeds are a *set*, so they are sorted
  * by their own canonical form before hashing — `[a, b]` and `[b, a]` name the
  * same selection and must produce the same key.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const deriveStreamKey = (name: string, seeds: ReadonlyArray<StreamSeed>): StreamKey => {
 	const canonical = seeds
@@ -89,6 +98,9 @@ export const deriveStreamKey = (name: string, seeds: ReadonlyArray<StreamSeed>):
 
 /**
  * A selection's content address. Stable across stores, processes, and time.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type StreamKey = string & { readonly StreamKey: unique symbol }
 
@@ -101,6 +113,9 @@ export type StreamKey = string & { readonly StreamKey: unique symbol }
  *
  * `Data.Class` gives it ergonomic `Equal`/`Hash`, but nothing indexes on that:
  * everything keys on {@link ReplicationStreamDescriptor.key}.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class ReplicationStreamDescriptor extends Data.Class<{
 	/** Human-readable selection name — diagnostics and logs only. */
@@ -115,7 +130,12 @@ export class ReplicationStreamDescriptor extends Data.Class<{
 	}
 }
 
-/** What part of a filter the wire cannot carry. */
+/**
+ * What part of a filter the wire cannot carry.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type SelectionPart = "role path" | "ids" | "and" | "occurredAt"
 
 const PART_WHY: Record<SelectionPart, string> = {
@@ -133,6 +153,9 @@ const PART_WHY: Record<SelectionPart, string> = {
  * fetch more than it names. Write the leaf path-free
  * (`tracesTo(id, { anyRole: … })`), as an `or` of leaves, or fetch known events
  * by id.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class SelectionNotCarried extends S.TaggedError<SelectionNotCarried>()("SelectionNotCarried", {
 	/** The selection's name. */
@@ -156,6 +179,9 @@ export class SelectionNotCarried extends S.TaggedError<SelectionNotCarried>()("S
  * A leaf the wire cannot carry exactly is refused ({@link SelectionNotCarried}),
  * never widened: one by `ids`, one with a role path, one with an `occurredAt`
  * window.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const seedOf = (filter: LineageEventFilter<Registry.Any>, selection = "seed"): StreamSeed => {
 	const refuse = (part: SelectionPart) => {
@@ -211,6 +237,9 @@ const descriptorOf = (
  *   Filter.tag("BookLoaned").tracesTo(p.member, { anyRole: "MemberRegistered" })
  * )
  * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const make =
 	<P, Reg extends Registry.Any = Registry.Any>(name: string, build: (params: P) => FilterExpr<Reg>) =>
@@ -230,6 +259,9 @@ export const make =
  * ```ts
  * export const allPending = ReplicationStream.constant("allPending", [])
  * ```
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const constant = <Reg extends Registry.Any = Registry.Any>(
 	name: string,
@@ -241,5 +273,8 @@ export const constant = <Reg extends Registry.Any = Registry.Any>(
  *
  * The residual stream is the one selection whose closure step is a no-op, because
  * nothing was excluded for the closure to repair.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const isUnfiltered = (d: ReplicationStreamDescriptor): boolean => d.seeds.length === 0

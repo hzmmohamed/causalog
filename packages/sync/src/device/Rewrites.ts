@@ -34,6 +34,9 @@
  * alias-map version then equals the hub's and a second run does nothing.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @experimental
  */
 import { Effect, Option } from "effect"
 
@@ -50,7 +53,12 @@ import type { EventNotFound, ReadFailure, StorageFailure } from "causalog"
 
 import { handshakeRequest } from "../protocol/SyncProtocol.js"
 
-/** A transform the device can run itself, by its name, with the key its derived salts come from. */
+/**
+ * A transform the device can run itself, by its name, with the key its derived salts come from.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface RegisteredTransform {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the registry and tags vary per transform
 	readonly transform: Rewrite.Transform<any, any>
@@ -58,7 +66,12 @@ export interface RegisteredTransform {
 	readonly rewriteKey?: Uint8Array
 }
 
-/** Options of {@link follow}. */
+/**
+ * Options of {@link follow}.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface FollowOptions {
 	/** The transforms this device runs itself, matched to the hub's rewrites by name. */
 	readonly transforms?: ReadonlyArray<RegisteredTransform>
@@ -66,10 +79,20 @@ export interface FollowOptions {
 	readonly origin?: string
 }
 
-/** How the device applied one rewrite: its own plan, or the hub's events. */
+/**
+ * How the device applied one rewrite: its own plan, or the hub's events.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type FollowedBy = "transform" | "hub"
 
-/** What {@link follow} did. */
+/**
+ * What {@link follow} did.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface FollowResult {
 	/** The hub's alias-map version, as its handshake announced it (0 from a hub before version 4). */
 	readonly hubVersion: number
@@ -82,7 +105,12 @@ export interface FollowResult {
 	}>
 }
 
-/** What {@link follow} can fail with. */
+/**
+ * What {@link follow} can fail with.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type FollowError =
 	| HubCallError
 	| ReadFailure
@@ -95,7 +123,12 @@ export type FollowError =
 const agrees = (plan: Rewrite.RewritePlan, hub: WireRewrite, held: ReadonlySet<string>): boolean =>
 	hub.aliases.every(([oldId, newId]) => !held.has(oldId) || (plan.aliases.get(oldId) ?? oldId) === newId)
 
-/** Catches the device's store up with the hub's history rewrites (see the module's comment). */
+/**
+ * Catches the device's store up with the hub's history rewrites (see the module's comment).
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const follow = (
 	options: FollowOptions = {}
 ): Effect.Effect<FollowResult, FollowError, Hub | AliasTable | EventStoreReader> =>

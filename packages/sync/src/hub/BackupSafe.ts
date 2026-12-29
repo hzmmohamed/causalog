@@ -8,6 +8,9 @@
  * ```
  *
  * @module
+ *
+ * @since 0.1.0
+ * @experimental
  */
 import { Effect, Option } from "effect"
 
@@ -21,12 +24,18 @@ import type { Position } from "causalog/store"
  * How a hub declares its backup-safe watermark: from the store's head (an
  * instance-less store position, as hub commit tokens are) to a position at or
  * below it. A position past the head is read as the head.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type BackupSafe = (head: Position) => Effect.Effect<Position, StorageFailure>
 
 /**
  * The head itself: every acknowledged event is in every backup. For a hub
  * whose store is never restored (memory, tests).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const atHead: BackupSafe = (head) => Effect.succeed(head)
 
@@ -34,6 +43,9 @@ export const atHead: BackupSafe = (head) => Effect.succeed(head)
  * The head minus `events` sequence numbers (never below 0): for a store whose
  * backups lag its head by at most that many events (the point-in-time-recovery
  * window, sized by the host).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const behind =
 	(options: { readonly events: number }): BackupSafe =>

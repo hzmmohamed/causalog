@@ -159,7 +159,7 @@ describe("the examples and tags of @causalog/sync", () => {
 		TIMEOUT
 	)
 
-	it.fails(
+	it(
 		"#620: every name of @causalog/sync says since when and how settled it is",
 		() => {
 			const all = members()

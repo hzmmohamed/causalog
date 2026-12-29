@@ -35,6 +35,9 @@
  * ```
  *
  * @module
+ *
+ * @since 0.1.0
+ * @experimental
  */
 import { Layer } from "effect"
 
@@ -46,6 +49,9 @@ import type { HubOptions, HubStore, TrustedHubOptions } from "./SyncServer.js"
 /**
  * The hub: the sync RPC handlers and the `SyncServer` behind them, judging
  * its devices by `options` (see the module's comment).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const layerHub = <App = unknown>(options: HubOptions<App>) =>
 	handlersLayer.pipe(Layer.provideMerge(serverLayer(options)))
@@ -57,6 +63,9 @@ export const layerHub = <App = unknown>(options: HubOptions<App>) =>
  * hub declares its head without saying so), and checks claimed times
  * against its clock as {@link layerHub} does (`clockAhead`, 5 minutes unless
  * given; `false` for none).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const layerHubTrusted = (options: TrustedHubOptions) =>
 	handlersLayer.pipe(Layer.provideMerge(Layer.effect(SyncServer, makeServer(options))))

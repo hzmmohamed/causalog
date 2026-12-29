@@ -28,6 +28,9 @@
  * `submitWithinBytes`, is `HubClient.ts`'s.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @experimental
  */
 import { Cause, Clock, Context, DateTime, Duration, Effect, Fiber, Layer, Option, Ref, SubscriptionRef } from "effect"
 
@@ -56,6 +59,9 @@ import type { PushBatch } from "./PushScheduler.js"
 
 /**
  * Configuration for the sync worker loop.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface WorkerConfig {
 	/**
@@ -92,6 +98,9 @@ export interface WorkerConfig {
 
 /**
  * Default worker configuration.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const defaultConfig: WorkerConfig = {
 	batchSize: 100,
@@ -108,6 +117,9 @@ export const defaultConfig: WorkerConfig = {
  * be free to disagree with it. Times are instants of the Effect clock; this
  * is device-local bookkeeping about attempts, never compared with event
  * `occurredAt`.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface SyncHealth {
 	/** Last time the hub gave any answer, ack or rejection. */
@@ -129,9 +141,20 @@ export interface SyncHealth {
 	readonly failureKind: SyncFailureKind | undefined
 }
 
-/** What {@link SyncHealth.failureKind} names. */
+/**
+ * What {@link SyncHealth.failureKind} names.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type SyncFailureKind = "UNREACHABLE" | "STORAGE_FAILED"
 
+/**
+ * The health of a device that has not tried the hub yet: no contact, no failure.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const initialSyncHealth: SyncHealth = {
 	lastContactAt: Option.none(),
 	failingSince: Option.none(),
@@ -158,6 +181,9 @@ const healthContacted = (now: DateTime.Utc): SyncHealth => ({
 /**
  * Sync worker service interface.
  * The worker runs automatically; only config updates are exposed.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface PushWorkerService {
 	/**
@@ -179,6 +205,9 @@ export interface PushWorkerService {
 
 /**
  * Context tag for the sync worker service.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class PushWorker extends Context.Service<PushWorker, PushWorkerService>()(
 	"causalog/SyncWorker"
@@ -196,6 +225,9 @@ const CONTACT_RESOLUTION_MS = 10_000
  * schedule of every failure the worker waits out: no answer, a storage
  * failure, and a cycle whose every chain the hub asked to retry without
  * saying when.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const backoffFor = (failures: number): Duration.Duration =>
 	Duration.millis(Math.min(30_000, 2_000 * 2 ** Math.min(Math.max(failures, 1) - 1, 4)))
@@ -204,7 +236,12 @@ export const backoffFor = (failures: number): Duration.Duration =>
 // One push cycle, and a bounded drain
 // ============================================================================
 
-/** What one push cycle did. */
+/**
+ * What one push cycle did.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type PushCycle =
 	/** Nothing anywhere is eligible right now. */
 	| { readonly _tag: "Idle" }
@@ -254,6 +291,9 @@ const failureMessage = (error: HubCallError | StorageFailure): string =>
  * How much one cycle may send, and the hub's chain budgets when the device
  * learned them from its handshake (version 9, #350; DR-22's defaults when
  * absent).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type PushBudget = Pick<WorkerConfig, "batchSize" | "maxEventsPerBatch"> & {
 	readonly chainBudgets?: ChainBudgets | undefined
@@ -336,6 +376,9 @@ const outcomesOf = (chain: EventChain, reply: ChainReply | undefined): ChainOutc
  * The one cycle both the in-app worker and the background drain run, so the
  * two cannot disagree about what "sent" means: which events get marked, and
  * which verdicts count against them.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const pushOnce = (
 	budget: PushBudget
@@ -441,7 +484,12 @@ const recordWatermark = (watermark: HubWatermark): Effect.Effect<number, Storage
 		Option.isSome(store) ? store.value.recordWatermark(watermark) : Effect.succeed(0)
 	)
 
-/** What {@link handshake} learned: the hub's answer, and how many events are pending again. */
+/**
+ * What {@link handshake} learned: the hub's answer, and how many events are pending again.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface HandshakeResult {
 	readonly response: HandshakeResponse
 	/** Synced events offered again because the hub is a new instance (a restore). */
@@ -455,6 +503,9 @@ export interface HandshakeResult {
  * recorded pending again, so the next push offers it and the hub takes what
  * it lacks. A hub that declares no watermark (protocol version 3) records
  * nothing.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const handshake = (
 	request: HandshakeRequest
@@ -475,9 +526,18 @@ export const handshake = (
  * Why a drain stopped: nothing eligible (`DONE`), no answer from the hub,
  * the device's store failed, the hub asked for every chain to be sent again
  * later (`RETRY_LATER`), or the deadline passed.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type DrainStop = "DONE" | "UNREACHABLE" | "STORAGE_FAILED" | "RETRY_LATER" | "DEADLINE"
 
+/**
+ * What {@link drainPending} did: its cycles, the chains the hub acknowledged, and why it stopped.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface DrainResult {
 	readonly cycles: number
 	readonly acked: number
@@ -497,6 +557,9 @@ export interface DrainResult {
  *
  * The deadline is checked BEFORE each cycle, so a drain overruns it by at most
  * one submit: size the budget to what fits in the margin.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const drainPending = (
 	options: PushBudget & {
@@ -567,6 +630,9 @@ export const drainPending = (
  * `None` from the scheduler means nothing anywhere is eligible right now — not
  * that nothing is pending. With background backlog sync off, a device can idle
  * with work in hand until the deadline window opens.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const layer = (
 	initialConfig: WorkerConfig = defaultConfig

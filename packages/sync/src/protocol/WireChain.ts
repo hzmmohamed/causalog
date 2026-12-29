@@ -10,6 +10,9 @@
  * decode to exactly those types.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @experimental
  */
 import { Schema as S } from "effect"
 import { EventIdSchema } from "causalog/store/authoring"
@@ -27,6 +30,9 @@ import type { EventChain, PersistedEvent } from "causalog/sync-ports"
  *
  * **No ancestor closure.** It used to carry one, which the receiver recomputed
  * anyway: upload bytes spent on an answer the other side refused to use.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const WireEventSchema = S.Struct({
 	id: EventIdSchema,
@@ -48,6 +54,9 @@ export const WireEventSchema = S.Struct({
  * - external backlinks reference events outside the chain (the hub must hold them);
  * - `chainId` is made by the device and names the chain's result;
  * - `origin` names the device that made the chain (DR-25: `deviceId` until version 3).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const WireChainSchema = S.Struct({
 	chainId: S.String.check(S.isUUID()),
@@ -71,7 +80,12 @@ void sameChain
 // Checks
 // ============================================================================
 
-/** A backlink to an event outside the chain; the hub checks it against its store. */
+/**
+ * A backlink to an event outside the chain; the hub checks it against its store.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface ExternalBacklink {
 	/** The id of the event within this chain that has the external backlink. */
 	readonly eventId: string
@@ -81,7 +95,12 @@ export interface ExternalBacklink {
 	readonly targetId: string
 }
 
-/** The result of {@link validateInternal}. */
+/**
+ * The result of {@link validateInternal}.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type ValidationResult =
 	| { readonly _tag: "Valid" }
 	| {
@@ -93,10 +112,20 @@ export type ValidationResult =
 			readonly reason: string
 	  }
 
-/** The ids of the chain's own events. */
+/**
+ * The ids of the chain's own events.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const internalIds = (chain: EventChain): Set<string> => new Set(chain.events.map((e) => e.id))
 
-/** The backlinks to events outside the chain, which the hub must check against its store. */
+/**
+ * The backlinks to events outside the chain, which the hub must check against its store.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const externalBacklinks = (chain: EventChain): ExternalBacklink[] => {
 	const internal = internalIds(chain)
 	const externals: ExternalBacklink[] = []
@@ -112,6 +141,9 @@ export const externalBacklinks = (chain: EventChain): ExternalBacklink[] => {
  * Checks that every backlink to an event of the chain points to an earlier one
  * (so the chain has no cycle). Backlinks out of the chain are the store's to
  * check.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const validateInternal = (chain: EventChain): ValidationResult => {
 	const seen = new Set<string>()

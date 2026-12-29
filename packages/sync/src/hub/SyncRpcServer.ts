@@ -3,6 +3,9 @@
  * Provide this layer to an RpcServer to serve the sync protocol.
  *
  * @module
+ *
+ * @since 0.1.0
+ * @experimental
  */
 import { Context, DateTime, Effect, Layer, Result, Option } from "effect"
 
@@ -33,6 +36,9 @@ import type { Position } from "causalog/store"
  * is authorized or persisted: admission's byte budget (DR-22). Defaults to
  * `ADMISSION_BUDGETS.bytes` (8 MiB; devices send at most `SYNC_MAX_BATCH_BYTES`,
  * 4 MiB); the host may provide another.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const SyncMaxBatchBytes = Context.Reference<number>("causalog/SyncMaxBatchBytes", {
 	defaultValue: () => ADMISSION_BUDGETS.bytes,
@@ -42,6 +48,9 @@ export const SyncMaxBatchBytes = Context.Reference<number>("causalog/SyncMaxBatc
  * The prefix of the attributes the hub puts on a `SubmitBatch` span
  * (`<prefix>.chains`, `.events`, `.bytes`, `.outcome`, `.acked`, `.failed`,
  * `.protocol`): `causalog.sync` by default (DR-25); the host may provide another.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const SyncSpanPrefix = Context.Reference<string>("causalog/SyncSpanPrefix", {
 	defaultValue: () => "causalog.sync",
@@ -53,6 +62,9 @@ export const SyncSpanPrefix = Context.Reference<string>("causalog/SyncSpanPrefix
  * from a backup changes, so devices see a restore as a new instance and offer
  * again what the hub may have lost. A host may provide its own; it must
  * then change it whenever the store is restored.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const SyncHubInstance = Context.Reference<string | undefined>("causalog/SyncHubInstance", {
 	defaultValue: () => undefined,
@@ -65,6 +77,9 @@ export const SyncHubInstance = Context.Reference<string | undefined>("causalog/S
  * token when an event was admitted and the first refusal's error when one
  * was refused; refused for good, every event `refused`; not processed now
  * (a retryable error), no verdicts.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const chainResult = ({ chain, result }: ChainOutcome): ChainResult => {
 	if (Result.isSuccess(result)) {
@@ -248,5 +263,8 @@ const handlers = EventSyncRpcs.toLayer(
  * The sync RPC handlers, with the hub half of the protocol version check
  * (`SyncProtocolMiddleware`). The host provides the authentication middleware
  * (`SyncRpcMiddleware.layerAuthentication()` with its `Authentication` provider, or its own).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const layer = Layer.merge(handlers, layerProtocol)
