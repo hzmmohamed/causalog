@@ -292,17 +292,12 @@ describe("the member list (scripts/api-members.ts)", () => {
 			expect(header.length).toBe(1)
 			expect(header[0]!.diagnostics).toEqual([])
 
-			// A fragment that does not: the block in Registry.define's comment.
-			const registry = "packages/causalog/src/RegistryDefine.ts"
-			const lines = readFileSync(join(root, registry), "utf8").split("\n")
-			const defineAt = lines.findIndex((line) => line.startsWith("export const define =")) + 1
-			let commentAt = defineAt - 1
-			while (commentAt > 0 && !lines[commentAt - 1]!.startsWith("/**")) commentAt--
-			const define = blocks.filter(
-				(b) => fromRoot(b.file) === registry && b.line > commentAt && b.line < defineAt
-			)
-			expect(define.length).toBe(1)
-			expect(define[0]!.diagnostics.length).toBeGreaterThanOrEqual(1)
+			// A fragment that does not: the fixture's block that names what it never declares.
+			const fragmentFile = "scripts/fixtures/api-members/src/Fragment.ts"
+			const fixtureBlocks = apiMembers(["--root", "scripts/fixtures/api-members", "--examples", "--json"]).blocks ?? []
+			const fragment = fixtureBlocks.filter((b) => fromRoot(b.file) === fragmentFile)
+			expect(fragment.length).toBe(1)
+			expect(fragment[0]!.diagnostics.length).toBeGreaterThanOrEqual(1)
 		},
 		60_000
 	)
