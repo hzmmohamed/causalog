@@ -26,8 +26,10 @@ pnpm install
 pnpm build                  # every package's dist: typecheck, the docs examples, the template and the dist checks read it
 pnpm typecheck && pnpm lint && pnpm test
 pnpm api-report:check       # the public API did not change by accident; `pnpm api-report` rewrites api/*.api.md
+pnpm api-members --examples # every public member (namespaces' and the kit's included) and the blocks in their comments
 pnpm error-catalogue:check  # api/errors.md matches the error definitions
-pnpm docs:examples          # every `ts example` block of the docs site and the package READMEs type-checks
+pnpm docs:examples          # every `ts example` block of the docs site and the package READMEs type-checks, and every
+                            # member's example in the packages' comments (against the source)
 pnpm docs:build             # the site, with its reference pages, llms.txt and .md pages
 pnpm plan-graph             # after editing docs/plans/2026-12-11-rebuild-plan.md
 pnpm dist-smoke && pnpm create-smoke  # the built packages, once at the end of the work
@@ -58,7 +60,8 @@ So a test run needs no build, before or after an edit.
 
 - **A change that ships adds a changeset** (`.changeset/*.md`) naming each package it bumps.
 - **The public API is what the reports in `api/` list.** A change to an export changes its report in the same
-  pull request; `api/budget.json` caps each entry's size.
+  pull request. The reports list every namespace member (`Sync.layerHub`) and the kit's (`kit.Command.make`);
+  `api/budget.json` caps each package's declarations (`total`), its members (`members`) and each entry's size.
 - **Docs code is checked.** A page of the docs site includes code from `examples/` with `<<<`, or writes a block
   as ` ```ts example ` (a whole module, type-checked by `pnpm docs:examples`); a `ts` block that is neither fails
   that check. Write output and pseudo-code as `text`. A package README's ` ```ts example ` blocks are checked
