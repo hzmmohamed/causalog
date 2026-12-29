@@ -122,17 +122,21 @@ const tagsIn = (doc: ts.JSDoc | undefined): ReadonlyArray<Tag> =>
 	}))
 
 /**
- * The tags of a member's own comment: the one immediately above its declaration, never the module header. A
- * namespace that is a module (`export * as Registry from "./Registry.js"`) is declared by its file (line 1): its own
- * comment is that file's header.
+ * The tags of a member's own comment: the last `/** … *\/` above its declaration, with nothing but line comments
+ * (`// eslint-disable-next-line …`) between them, as api-members finds it. A module's header, a blank line above a
+ * declaration with no comment of its own, is nobody's; the first declaration of a file with no header owns the
+ * comment it starts with. A namespace that is a module (`export * as Registry from "./Registry.js"`) is declared by
+ * its file (line 1): its own comment is that file's header.
  */
 const tagsOf = (m: Member): ReadonlyArray<Tag> => {
 	const sf = sourceOf(m.file)
-	const header = headerOf(sf)
+	if (m.kind === "namespace" && m.line === 1) return tagsIn(headerOf(sf))
 	const node = nodeAt(sf, m.line)
-	if (node === undefined) return m.line === 1 ? tagsIn(header) : []
+	if (node === undefined) return []
 	const own = ts.getJSDocCommentsAndTags(node).filter(ts.isJSDoc).at(-1)
-	return own === header ? [] : tagsIn(own)
+	if (own === undefined) return []
+	const between = sf.text.slice(own.end, node.getStart(sf)).split("\n")
+	return between.slice(1, -1).every((line) => /^\s*\/\//.test(line)) ? tagsIn(own) : []
 }
 
 describe("examples and tags on the core's root entry and its kit (#618)", () => {
