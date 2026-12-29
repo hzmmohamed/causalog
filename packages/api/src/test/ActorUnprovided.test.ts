@@ -10,9 +10,11 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 import { describe, expect, it } from "@effect/vitest"
+import { Cause, Effect, Exit } from "effect"
 import { Memory } from "causalog/memory"
 
 import { Api } from "../index.js"
+import { internalOf } from "../Internal.js"
 import { AddBook, JoinLibrary, library, libraryRegistry, Titles } from "./fixture.js"
 
 const pkg = join(import.meta.dirname, "..", "..")
@@ -183,6 +185,61 @@ describe("#371: an actor nothing provides", () => {
 		"#371: an Api whose actor is provided by a layer or by its request context compiles",
 		() => {
 			expect(compilation()["provided.ts"]).toEqual([])
+		},
+		60_000
+	)
+})
+
+/** The plan and run-plan handlers of `name` in `api` (what `Api.layerMcp`'s confirmation flow calls), run over a memory store. */
+const planRoutes = (api: Api.Any, name: string) => {
+	const handlers = internalOf(api)
+	const run = (effect: Effect.Effect<unknown, unknown, unknown>) =>
+		Effect.runPromiseExit(effect.pipe(Effect.provide(Memory.layer(libraryRegistry))) as Effect.Effect<unknown, unknown>)
+	return {
+		plan: run(handlers.planners[name]!({}, undefined as never) as never),
+		runPlan: run(
+			handlers.planRunners[name]!({ input: {}, plan: { events: [], requirements: [] } }, undefined as never) as never
+		),
+	}
+}
+
+/** The text of a failed exit's cause; a success fails the test. */
+const causeOf = (exit: Exit.Exit<unknown, unknown>): string => {
+	expect(Exit.isFailure(exit)).toBe(true)
+	return Exit.isFailure(exit) ? Cause.pretty(exit.cause) : ""
+}
+
+describe("an actor nothing provides, beyond the criteria", () => {
+	it("a plan and a run of a plan with no actor die in words that name the command, with debug only", async () => {
+		const expose = { commands: [AddBook, JoinLibrary] } as const
+		const withDetail = planRoutes(Api.make(library, { expose, debug: true }), "JoinLibrary")
+		for (const exit of [await withDetail.plan, await withDetail.runPlan]) {
+			const text = causeOf(exit)
+			expect(text).toContain("JoinLibrary")
+			expect(text).toContain("Api.withAuthentication")
+			expect(text).toContain("Api.withRequestContext")
+			expect(text).not.toContain("Service not found")
+		}
+
+		const quiet = planRoutes(Api.make(library, { expose }), "JoinLibrary")
+		for (const exit of [await quiet.plan, await quiet.runPlan]) {
+			const text = causeOf(exit)
+			for (const detail of ["JoinLibrary", "Service not found", "causalog/Actor"]) expect(text).not.toContain(detail)
+		}
+	})
+
+	it(
+		"a services layer that provides no store is refused naming what it lacks",
+		() => {
+			const found = compile("actor-unprovided-store", {
+				"no-store.ts": `${header}
+const books = Api.make(library, { expose: { commands: [AddBook] } })
+export const web = Api.toWebHandler(books, Layer.empty)
+`,
+			})["no-store.ts"]!
+			expect(found).toHaveLength(1)
+			expect(found[0]!.text).toContain("EventStore")
+			expect(found[0]!.text).not.toContain("'any'")
 		},
 		60_000
 	)

@@ -447,8 +447,9 @@ type MappingCheck<Required, OtherRequired, Mapping> = [
 
 /**
  * What an event's `tag` may be: `Tag` when the chain accepts it, otherwise
- * `Tag` and a refusal it lacks, so the error sits on the `tag` the caller
- * wrote (a command's `handle` gets a chain of its `emits`). A union, not a
+ * `Tag` and a refusal it lacks (a command's `handle` gets a chain of its
+ * `emits`). For an event written as an object the error sits on the `tag` the
+ * caller wrote; for one a callback returns, on that callback. A union, not a
  * conditional on `Emits`, so that a chain of fewer tags is still assignable to
  * one of every tag (a handler written against `DraftEventChain<Reg>`).
  */

@@ -13,9 +13,11 @@ Type errors aimed at what you wrote (#371).
   require, or a `concat` of unsatisfied chains is refused with a property whose name is the message and whose value
   is the name at fault (`{ readonly "node name already defined in this chain": "a" }`), as a command's refusals
   are. `ChainTypeError` leaves `causalog/store`.
-- **A tag outside `emits` is refused where it is written.** The chain `handle` gets takes only the command's
-  `emits`, so the error sits on the `tag:` line and names the tag on its first line. A chain built outside the
-  handler is still refused when `handle` returns it.
+- **A tag outside `emits` is refused at the `add` that writes it.** The chain `handle` gets takes only the
+  command's `emits`. An event written as an object (`.add("m", { tag: "MemberRegistered", … })`) is refused on its
+  `tag:` line, with the tag on the message's first line; one written as a callback (`.add((ctx) => ({ tag, … }))`)
+  is refused at that callback, the tag named further down the message. A chain built outside the handler is still
+  refused when `handle` returns it.
 - **`Api.InputOf`, `Api.SuccessOf`, `Api.FailureOf`** (`@causalog/api`) name what a client sends a command and
   what it answers, by the command's definition: `Api.FailureOf<typeof LoanBook>` is its refusals and the surface's
   errors. A client call's types print their members, not the model.

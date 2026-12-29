@@ -457,7 +457,7 @@ export const layer = <A extends Any, const O extends LayerOptions = {}>(
  * The exposed commands of `A` whose handlers read the actor, when its request
  * context does not provide it; `never` when none does or it does.
  */
-export type ActorReaders<A extends Any> = 0 extends 1 & Services<A>
+type ActorReaders<A extends Any> = 0 extends 1 & Services<A>
 	? never // `Api.Any`: its services are not known
 	: Actor.Actor extends Services<A>
 	? {
@@ -475,13 +475,13 @@ export type ActorReaders<A extends Any> = 0 extends 1 & Services<A>
  * `A`'s request context nor `L` provides it, a type whose one property names
  * the commands and the two ways to provide one, so the error says so.
  */
-export type ServicesFor<A extends Any, L, O extends LayerOptions> = [ActorReaders<A>] extends [never]
+type ServicesFor<A extends Any, L, O extends LayerOptions> = [ActorReaders<A>] extends [never]
 	? ProvidesServices<A, L, O>
 	: L extends Layer.Layer<infer ROut, any, any>
 		? [Actor.Actor] extends [ROut]
 			? ProvidesServices<A, L, O>
 			: {
-					readonly "commands that read the actor, which nothing provides (serve with Api.withAuthentication or Api.withRequestContext, or provide Actor.layer)": ActorReaders<A>
+					readonly "commands reading an actor nothing provides (use Api.withAuthentication, Api.withRequestContext or Actor.layer)": ActorReaders<A>
 				}
 		: ProvidesServices<A, L, O>
 
@@ -498,7 +498,7 @@ type LayerError<L> = L extends Layer.Layer<any, infer E, any> ? E : never
  * `Api.withAuthentication` or `Api.withRequestContext`, no `Actor.layer` in
  * `services`), it does not compile, and the error names the commands.
  */
-export const toWebHandler = <A extends Any, L extends Layer.Layer<any, any, never>, const O extends LayerOptions = {}>(
+export const toWebHandler = <A extends Any, L extends Layer.Layer<never, unknown, never>, const O extends LayerOptions = {}>(
 	api: A,
 	services: ServicesFor<A, L, O>,
 	options?: O
