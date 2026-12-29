@@ -360,6 +360,17 @@ const interpret = (
  * Random, well-formed history plans of `registry` (see the module comment for
  * what well-formed means). Shrinks to shorter plans and earlier parents.
  *
+ * **Example** (Sampling history plans of the library)
+ *
+ * ```ts
+ * import * as fc from "fast-check"
+ * import { History } from "@causalog/testing/internal"
+ * import { library } from "./library.js"
+ *
+ * const plans = fc.sample(History.arbitrary(library, { maxEvents: 10 }), { numRuns: 3, seed: 1 })
+ * for (const plan of plans) console.log(plan.events.map((event) => event.tag))
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -388,6 +399,17 @@ export const arbitrary = (
 
 /**
  * The name of plan event `index`'s node in its realised chain.
+ *
+ * **Example** (Finding a plan event in its chain)
+ *
+ * ```ts
+ * import { History } from "@causalog/testing/internal"
+ *
+ * declare const realised: History.RealisedChain
+ *
+ * // The chain names its nodes by their index in the plan.
+ * for (const index of realised.events) console.log(History.nodeName(index))
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -464,6 +486,22 @@ const payloadDrawer = (registry: HistoryRegistry) => {
  * `occurredAt` is the logical time in seconds after 2026-01-01. Deterministic:
  * the same plan realises to the same chains.
  *
+ * **Example** (Turning a plan into event chains)
+ *
+ * ```ts
+ * import { History } from "@causalog/testing/internal"
+ * import { library } from "./library.js"
+ *
+ * const plan: History.HistoryPlan = {
+ *   events: [
+ *     { tag: "BookAdded", parents: {}, payloadSeed: 1, time: 0 },
+ *     { tag: "MemberRegistered", parents: {}, payloadSeed: 2, time: 0 },
+ *     { tag: "BookLoaned", parents: { book: 0, member: 1 }, payloadSeed: 3, time: 1 },
+ *   ],
+ * }
+ * for (const { events, chain } of History.realise(library, plan)) console.log(events, chain)
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -508,6 +546,20 @@ export interface DraftedEvent {
  * `occurredAt` from its logical time), by plan index: for appending a plan's
  * events in another grouping or order than its chains (each parent first).
  *
+ * **Example** (The payload and time of each planned event)
+ *
+ * ```ts
+ * import { History } from "@causalog/testing/internal"
+ * import { library } from "./library.js"
+ *
+ * declare const plan: History.HistoryPlan
+ *
+ * // One entry per plan event, to append in an order of your own (parents first).
+ * for (const draft of History.draftsOf(library, plan)) {
+ *   console.log(draft.tag, draft.payload, draft.occurredAt, draft.parents)
+ * }
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -524,6 +576,23 @@ export const draftsOf = (registry: HistoryRegistry, plan: HistoryPlan): Readonly
 /**
  * Appends realised chains in order and returns each plan event's id, by plan
  * index. Fails as the store's `append` fails.
+ *
+ * **Example** (Appending a plan to the memory store)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Memory } from "causalog/memory"
+ * import { History } from "@causalog/testing/internal"
+ * import { library } from "./library.js"
+ *
+ * declare const plan: History.HistoryPlan
+ *
+ * const program = History.append(History.realise(library, plan)).pipe(
+ *   // The id of plan event `i` is `ids[i]`.
+ *   Effect.tap((ids) => Effect.log(ids)),
+ *   Effect.provide(Memory.layer(library))
+ * )
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -571,6 +640,19 @@ export type Acceptance =
  * refusal is `Refused` (the rejection fallback); any other failure is a bug in
  * the generator or the store and throws.
  *
+ * **Example** (Whether the store takes a plan)
+ *
+ * ```ts
+ * import { History } from "@causalog/testing/internal"
+ * import { library } from "./library.js"
+ *
+ * declare const plan: History.HistoryPlan
+ *
+ * const acceptance = History.tryAppend(library, plan)
+ * if (acceptance._tag === "Accepted") console.log(acceptance.ids)
+ * else console.log(acceptance.error.message)
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -590,6 +672,21 @@ export const tryAppend = (registry: HistoryRegistry, plan: HistoryPlan): Accepta
  * fallback for any path agreement construction misses. `stats()` reports
  * the discard rate so far. Shrinking goes through the same filter, so a shrunk
  * plan is one the store takes too.
+ *
+ * **Example** (A property over the plans the store takes)
+ *
+ * ```ts
+ * import * as fc from "fast-check"
+ * import { History } from "@causalog/testing/internal"
+ * import { library } from "./library.js"
+ *
+ * const { arbitrary, stats } = History.accepted(library, { maxEvents: 10 })
+ * fc.assert(
+ *   fc.property(arbitrary, (plan) => plan.events.length <= 10),
+ *   { numRuns: 20 }
+ * )
+ * console.log(stats().rate) // the share of generated plans the store refused
+ * ```
  *
  * @since 0.1.0
  * @experimental

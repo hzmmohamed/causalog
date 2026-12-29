@@ -62,6 +62,18 @@ export interface LawQuery {
 /**
  * A query of the law (typed by the query's parameters).
  *
+ * **Example** (A query that must answer the same after a rewrite)
+ *
+ * ```ts
+ * import { Rewrite as RewriteLaw } from "@causalog/testing/internal"
+ * import { EverLoaned } from "./library.js"
+ *
+ * // One run per book the history holds, with the ids of the original store.
+ * const lent = RewriteLaw.query(EverLoaned, (events) =>
+ *   events.filter((event) => event.tag === "BookAdded").map((event) => ({ book: event.id as never }))
+ * )
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -117,6 +129,22 @@ const paramsOf = (events: ReadonlyArray<HeldEvent>) => (q: LawQuery) => Rewrite.
 /**
  * The law on one history plan (see the module comment).
  *
+ * **Example** (Checking a transform on one history)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { History, Rewrite as RewriteLaw } from "@causalog/testing/internal"
+ *
+ * declare const options: RewriteLaw.LawOptions
+ * declare const plan: History.HistoryPlan
+ *
+ * const program = Effect.gen(function* () {
+ *   const outcome = yield* Effect.scoped(RewriteLaw.check(options, plan))
+ *   if (outcome._tag === "Broken") console.log(outcome.reason)
+ *   else console.log(`${outcome.changed} events changed, ${outcome.aliases} ids with them`)
+ * })
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -165,6 +193,21 @@ export const check = (options: LawOptions, plan: History.HistoryPlan): Effect.Ef
  * The law as a fast-check property over the memory store's accepted plans of
  * {@link History.arbitrary}: throws, naming the reason, on the first history
  * it does not hold for.
+ *
+ * **Example** (A transform that renames every member)
+ *
+ * ```ts
+ * import * as fc from "fast-check"
+ * import { Rewrite } from "causalog"
+ * import { Rewrite as RewriteLaw } from "@causalog/testing/internal"
+ * import { EverLoaned, Filter, library, Query } from "./library.js"
+ *
+ * const rename = Rewrite.transform("MarkNames", { registry: library, tags: ["MemberRegistered"], map: (e) => ({ payload: { name: `${e.payload.name}!` } }) })
+ * const names = Query.make("Names", { description: "Every name.", params: {}, sources: () => Filter.tag("MemberRegistered"), fold: (f) => f.list((e) => e.payload.name), bound: { events: 100 } })
+ * // `EverLoaned` reads no name, so it must answer the same; `Names` must be caught.
+ * const holds = [RewriteLaw.query(EverLoaned, (held) => held.filter((e) => e.tag === "BookAdded").map((e) => ({ book: e.id as never })))]
+ * fc.assert(RewriteLaw.property({ registry: library, transform: rename, holds, detects: RewriteLaw.query(names, () => [{}]) }))
+ * ```
  *
  * @since 0.1.0
  * @experimental

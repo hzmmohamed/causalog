@@ -102,6 +102,27 @@ const bindOf = (i: number) => `s${i}.`
  * original with each kept command as small as the passes make it; when no
  * candidate keeps the failure, it is the original, replayed.
  *
+ * **Example** (Making a broken rule's history smaller)
+ *
+ * ```ts
+ * import { Actor } from "causalog"
+ * import { Effect } from "effect"
+ * import { Rules, Shrink } from "@causalog/testing/internal"
+ * import { Library, OneOpenLoanPerBook, setup } from "./library.js"
+ *
+ * const asTest = Actor.provide(Actor.system("test"))
+ * const setupAs = asTest(setup)
+ *
+ * const program = Effect.gen(function* () {
+ *   const { results } = yield* Rules.evaluate(Library, { setup: setupAs })
+ *   for (const { rule, verdict } of results) {
+ *     if (verdict._tag !== "Broken") continue
+ *     const shrunk = yield* Shrink.counterexample(Library, rule, verdict.counterexample, { setup: setupAs })
+ *     console.log(`${shrunk.from} commands down to ${shrunk.counterexample.history.length}`)
+ *   }
+ * }).pipe(asTest)
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */

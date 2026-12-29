@@ -152,6 +152,23 @@ export class FilterUnpinned extends Data.TaggedError("FilterUnpinned")<{
 /**
  * One lint finding as a line of text.
  *
+ * **Example** (Printing the lint findings)
+ *
+ * ```ts
+ * import { Actor } from "causalog"
+ * import { Effect } from "effect"
+ * import { Rules } from "@causalog/testing/internal"
+ * import { Library, setup } from "./library.js"
+ *
+ * const asTest = Actor.provide(Actor.system("test"))
+ * const setupAs = asTest(setup)
+ *
+ * const program = Effect.gen(function* () {
+ *   const findings = yield* Rules.lint(Library, { setup: setupAs })
+ *   for (const finding of findings) console.log(Rules.describeUnpinned(finding))
+ * }).pipe(asTest)
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -308,6 +325,25 @@ const lintOf = (model: RuleModel, footprints: Footprints): ReadonlyArray<Unpinne
  * all) and its always and stable rules, from their footprints alone: no
  * history is generated. Commands are probed over `options.footprintSetup`'s
  * store (by default `options.setup`'s).
+ *
+ * **Example** (Commands that can break a rule without a pin)
+ *
+ * ```ts
+ * import { Actor } from "causalog"
+ * import { Effect } from "effect"
+ * import { Rules } from "@causalog/testing/internal"
+ * import { footprintSetup, Library, setup } from "./library.js"
+ *
+ * const asTest = Actor.provide(Actor.system("test"))
+ * const setupAs = asTest(setup)
+ * const footprintSetupAs = asTest(footprintSetup)
+ *
+ * const program = Effect.gen(function* () {
+ *   // No history is generated: the footprints alone decide.
+ *   const findings = yield* Rules.lint(Library, { setup: setupAs, footprintSetup: footprintSetupAs })
+ *   console.log(findings.map((finding) => `${finding.command} / ${finding.rule}`))
+ * }).pipe(asTest)
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -511,6 +547,21 @@ const checkView = (tracker: Tracker, view: HistoryView, downSets: ReadonlyArray<
  * `undefined` when it holds there. A sometimes rule is `undefined`.
  * `downSets` caps the down-sets enumerated for a stable rule (default 10 000).
  *
+ * **Example** (Checking the rules on one store)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Rules } from "@causalog/testing/internal"
+ * import { footprintSetup, Library, library } from "./library.js"
+ *
+ * const program = Effect.gen(function* () {
+ *   yield* footprintSetup // a book, a member and one loan
+ *   const failures = yield* Rules.failuresHere(Library.rules, library)
+ *   // One entry per rule, `undefined` where it holds.
+ *   console.log(failures)
+ * })
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -535,6 +586,22 @@ export const failuresHere = (
 /**
  * A rule's query answer at `params` on the store in context (its sources folded in `(occurredAt, id)` order).
  *
+ * **Example** (The answer a rule judges)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Rules } from "@causalog/testing/internal"
+ * import { LoanBook, OneOpenLoanPerBook, setup } from "./library.js"
+ * import { Commands } from "causalog"
+ *
+ * const program = Effect.gen(function* () {
+ *   const { book, member } = yield* setup
+ *   yield* Commands.run(LoanBook, { book, member, day: "2026-12-14" })
+ *   // The loans and returns of the book, as `OneOpenLoanPerBook` reads them.
+ *   console.log(yield* Rules.answerHere(OneOpenLoanPerBook, { book }))
+ * })
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -550,6 +617,25 @@ export const answerHere = (rule: AnyRule, params: unknown): Effect.Effect<unknow
  * Checks every rule of `model` over the explored histories and reports each
  * one's verdict, with the lint's findings and the commands skipped; never
  * fails (see {@link check}).
+ *
+ * **Example** (Every verdict, without failing)
+ *
+ * ```ts
+ * import { Actor } from "causalog"
+ * import { Effect } from "effect"
+ * import { Rules } from "@causalog/testing/internal"
+ * import { footprintSetup, Library, setup } from "./library.js"
+ *
+ * const asTest = Actor.provide(Actor.system("test"))
+ * const setupAs = asTest(setup)
+ * const footprintSetupAs = asTest(footprintSetup)
+ *
+ * const program = Effect.gen(function* () {
+ *   const report = yield* Rules.evaluate(Library, { setup: setupAs, footprintSetup: footprintSetupAs, depth: 2 })
+ *   for (const { rule, verdict } of report.results) console.log(rule, verdict._tag)
+ *   console.log(report.skipped) // commands that cannot affect a rule
+ * }).pipe(asTest)
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -621,6 +707,25 @@ const evaluateWith = (model: RuleModel, options: CheckOptions, footprints: Footp
  * and with {@link RuleBroken} (the first rule, in the model's order, that is
  * broken or not reached) when any rule fails.
  *
+ * **Example** (Failing a test on a broken rule)
+ *
+ * ```ts
+ * import { Actor } from "causalog"
+ * import { Effect } from "effect"
+ * import { Rules } from "@causalog/testing/internal"
+ * import { footprintSetup, Library, setup } from "./library.js"
+ *
+ * const asTest = Actor.provide(Actor.system("test"))
+ * const setupAs = asTest(setup)
+ * const footprintSetupAs = asTest(footprintSetup)
+ *
+ * // Fails with `RuleBroken`, naming the shortest history, or with `FilterUnpinned`.
+ * const program = Effect.gen(function* () {
+ *   const report = yield* Rules.check(Library, { setup: setupAs, footprintSetup: footprintSetupAs, depth: 3 })
+ *   console.log(report.text)
+ * }).pipe(asTest)
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -655,6 +760,17 @@ const showHistory = (history: ReadonlyArray<Explore.Step>): string =>
  * passed, `✗` failed) and, for a failure or a reached sometimes rule, the
  * shortest history (an event-id input as `#n`, as `Explore.report` prints
  * it), the parameters and the answers.
+ *
+ * **Example** (Printing a report)
+ *
+ * ```ts
+ * import { Rules } from "@causalog/testing/internal"
+ *
+ * declare const report: Rules.RulesReport
+ *
+ * // The text `evaluate` puts in `report.text`.
+ * console.log(Rules.describe(report))
+ * ```
  *
  * @since 0.1.0
  * @experimental

@@ -272,6 +272,18 @@ export const EPOCH = Date.UTC(2026, 0, 1)
  * `lag` commands back. A position is a sequence number here;
  * this is the one line that changes if it stops being one.
  *
+ * **Example** (The position a stale command decides against)
+ *
+ * ```ts
+ * import { Explore } from "@causalog/testing/internal"
+ *
+ * // The store's position after the setup and after each of two commands.
+ * const positions = [2, 3, 4]
+ *
+ * // One command back: a concurrent writer that has not seen the latest one.
+ * console.log(Explore.snapshotAt(positions, 1)) // 3
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -333,6 +345,20 @@ const snapshotStore = (
 /**
  * A clock that stands still at logical time `time` (shared with `Replicas.ts`).
  *
+ * **Example** (Recording a fact at a chosen logical time)
+ *
+ * ```ts
+ * import { Clock, Effect } from "effect"
+ * import { Commands } from "causalog"
+ * import { Explore } from "@causalog/testing/internal"
+ * import { MemberRegistered } from "./library.js"
+ *
+ * // `occurredAt` is one second after `Explore.EPOCH`, on every run.
+ * const program = Commands.run(MemberRegistered, { name: "Mary" }).pipe(
+ *   Effect.provideService(Clock.Clock, Explore.fixedClock(1))
+ * )
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -378,6 +404,20 @@ const REDRAW_STRIDE = 1_000_003
 
 /**
  * A command's inputs: its event-id fields and its base inputs (shared with `Replicas.ts`).
+ *
+ * **Example** (The inputs the explorer tries for a command)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Explore } from "@causalog/testing/internal"
+ * import { LoanBook } from "./library.js"
+ *
+ * const program = Effect.gen(function* () {
+ *   const loan = yield* Explore.modelOf(LoanBook, { values: { day: ["2026-12-14", "2026-12-15"] } })
+ *   // `book` and `member` are ids, filled from the store; `day` takes each value given.
+ *   console.log(loan.ids, loan.bases)
+ * })
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -485,6 +525,22 @@ interface Effects {
 /**
  * Runs one command on the store in context, its context captured at
  * `snapshot` and its clock standing at `time` (shared with `Replicas.ts`).
+ *
+ * **Example** (Deciding a command against a given snapshot)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Explore } from "@causalog/testing/internal"
+ * import { LoanBook, setup } from "./library.js"
+ *
+ * const program = Effect.gen(function* () {
+ *   const { book, member } = yield* setup
+ *   // Decides as of sequence number 2, the store right after the setup, at logical time 1.
+ *   const decision = { model: { command: LoanBook }, input: { book, member, day: "2026-12-14" }, snapshot: 2 }
+ *   const { outcome } = yield* Explore.runDecision(decision, 1)
+ *   console.log(outcome._tag)
+ * })
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -687,6 +743,24 @@ const searchSpace = (model: ModelCommands, options: ExploreOptions) =>
  * Explores every sequence of up to `depth` commands of `registry` on a fresh
  * memory store per sequence (see the module comment).
  *
+ * **Example** (Exploring every sequence of up to two commands)
+ *
+ * ```ts
+ * import { Actor } from "causalog"
+ * import { Effect } from "effect"
+ * import { Explore } from "@causalog/testing/internal"
+ * import { Library, setup } from "./library.js"
+ *
+ * const asTest = Actor.provide(Actor.system("test"))
+ * const setupAs = asTest(setup)
+ *
+ * const program = Effect.gen(function* () {
+ *   const explored = yield* Explore.run(Library, { setup: setupAs, depth: 2, commands: ["LoanBook", "ReturnBook"] })
+ *   console.log(explored.sequences.length, explored.truncated)
+ *   console.log(Explore.report(explored))
+ * }).pipe(asTest)
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -777,6 +851,26 @@ export const run = (model: ModelCommands, options: ExploreOptions = {}): Effect.
  * the same). Then runs `then` on that store. The rules checker reads
  * each history this way.
  *
+ * **Example** (Reading the store an explored sequence leaves)
+ *
+ * ```ts
+ * import { Actor } from "causalog"
+ * import { Effect, Stream } from "effect"
+ * import { Explore } from "@causalog/testing/internal"
+ * import { EventStore } from "causalog"
+ * import { Filter, Library, setup } from "./library.js"
+ *
+ * const asTest = Actor.provide(Actor.system("test"))
+ * const setupAs = asTest(setup)
+ *
+ * const program = Effect.gen(function* () {
+ *   const explored = yield* Explore.run(Library, { setup: setupAs, depth: 2 })
+ *   const last = explored.sequences.at(-1) ?? []
+ *   const loans = Effect.flatMap(Effect.service(EventStore), (store) => store.queryEncoded(Filter.tag("BookLoaned")).pipe(Stream.runCollect))
+ *   console.log(yield* Explore.replay(Library, last, loans, { setup: setupAs }))
+ * }).pipe(asTest)
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -824,6 +918,24 @@ const generator = (seed: number) => {
  * seed. Each prefix of a walk is a sequence of the result, once; `truncated`
  * is false, and the outcomes table says what the walks reached, not what is
  * reachable.
+ *
+ * **Example** (Random walks deeper than a search reaches)
+ *
+ * ```ts
+ * import { Actor } from "causalog"
+ * import { Effect } from "effect"
+ * import { Explore } from "@causalog/testing/internal"
+ * import { Library, setup } from "./library.js"
+ *
+ * const asTest = Actor.provide(Actor.system("test"))
+ * const setupAs = asTest(setup)
+ *
+ * const program = Effect.gen(function* () {
+ *   // The same seed draws the same walks.
+ *   const walked = yield* Explore.walk(Library, { setup: setupAs, seed: 42, walks: 20, depth: 8 })
+ *   console.log(Explore.report(walked))
+ * }).pipe(asTest)
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -928,6 +1040,23 @@ const outcomesOf = (
 /**
  * One step as the report prints it: the command, its input with event ids as `#pick`, and its lag.
  *
+ * **Example** (Printing the commands of a sequence)
+ *
+ * ```ts
+ * import { Actor } from "causalog"
+ * import { Effect } from "effect"
+ * import { Explore } from "@causalog/testing/internal"
+ * import { Library, setup } from "./library.js"
+ *
+ * const asTest = Actor.provide(Actor.system("test"))
+ * const setupAs = asTest(setup)
+ *
+ * const program = Effect.gen(function* () {
+ *   const explored = yield* Explore.run(Library, { setup: setupAs, depth: 2 })
+ *   for (const step of explored.sequences.at(-1) ?? []) console.log(Explore.formatStep(step), step.outcome._tag)
+ * }).pipe(asTest)
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -948,6 +1077,24 @@ export const formatStep = (step: Step): string => {
  * order), and a conflict when one was reached. A row no sequence reached says
  * `unreachable` after an exhaustive search, `not reached` after a truncated
  * one or a walk.
+ *
+ * **Example** (Which events and refusals the model can reach)
+ *
+ * ```ts
+ * import { Actor } from "causalog"
+ * import { Effect } from "effect"
+ * import { Explore } from "@causalog/testing/internal"
+ * import { Library, setup } from "./library.js"
+ *
+ * const asTest = Actor.provide(Actor.system("test"))
+ * const setupAs = asTest(setup)
+ *
+ * const program = Effect.gen(function* () {
+ *   const explored = yield* Explore.run(Library, { setup: setupAs, depth: 3 })
+ *   // Per command, the shortest sequence reaching each event and refusal it declares.
+ *   console.log(Explore.report(explored))
+ * }).pipe(asTest)
+ * ```
  *
  * @since 0.1.0
  * @experimental
