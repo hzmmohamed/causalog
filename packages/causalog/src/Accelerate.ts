@@ -84,13 +84,17 @@ export interface Accelerator<A = unknown> {
  *   sources: ({ book }) => Filter.tag("BookLoaned").tracesTo(book, { via: "book" }),
  *   fold: (f) => f.reduce(0, (n: number) => n + 1),
  *   bound: { events: 10_000 },
- *   // SQLite's SQL (`ctx.dialect` says which); on a store without SQL, or with `{ explain: true }`, the fold answers.
+ *   // SQLite only: Postgres has no `json_extract`, so a query run on both stores writes a statement per
+ *   // `ctx.dialect`. On a store without SQL, or with `{ explain: true }`, the fold answers.
  *   accelerate: Accelerate.sql((ctx) =>
  *     Effect.gen(function* () {
  *       const sql = yield* SqlClient.SqlClient
  *       const [row] = yield* sql.unsafe<{ readonly n: number }>(
  *         `SELECT count(*) AS n FROM ${ctx.table} WHERE tag = 'BookLoaned' AND json_extract(backlinks, '$.book') = ?
- *          AND sequence_number <= json_extract(?, '$.seq')`, // as of the run's frontier, `ctx.upTo`
+ *          AND sequence_number <= json_extract(?, '$.seq')`,
+ *         // The frontier: this reads the position's internal encoding (`$.seq`), which may change; no public
+ *         // function gives a position's sequence number yet. `ctx.params` is untyped here, so the cast is not
+ *         // the guide's way of naming ids: it only reads the parameter back.
  *         [(ctx.params as { readonly book: string }).book, ctx.upTo]
  *       )
  *       return row?.n ?? 0

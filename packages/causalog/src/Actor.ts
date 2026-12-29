@@ -12,7 +12,7 @@
  * {@link Actor}: a command run without one reads `EventStore | Actor` in its
  * requirements. The application declares its actor as a class
  * ({@link Service}), a typed view of that one slot, and a command's `handle`
- * reads it through the class (`Courier.app`, `Courier.actor`). `Commands.run`
+ * reads it through the class (`Librarian.app`, `Librarian.actor`). `Commands.run`
  * always requires it: there is no implicit anonymous, so running a command
  * without an actor does not compile. The pipeline removes it from the
  * environment of requirements, which never read the actor. {@link provide} and
@@ -24,21 +24,37 @@
  * code (a job, a projector, a migration), which no transport can produce (a
  * decoded actor is never a system actor); {@link test} in fixtures.
  *
- * **Example** (Reading the application's actor in a program)
+ * **Example** (Reading the librarian in a command's handle)
  *
  * ```ts
  * import { Effect, Option, Schema as S } from "effect"
- * import { Actor } from "causalog"
+ * import { Actor, Commands, EventStore } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { Command, library } from "./library.js"
  *
  * class Librarian extends Actor.Service<Librarian>()("Librarian", { app: S.Struct({ desk: S.String }) }) {}
  *
  * // `app` is there for a person and a break-glass member, not for an anonymous or system actor.
  * const desk = Effect.map(Librarian.app, Option.match({ onNone: () => "no desk", onSome: (app) => app.desk }))
  *
- * Effect.runPromise(desk.pipe(Librarian.provide(Actor.test({ app: { desk: "Main hall" } })))).then(console.log)
- * // Main hall
- * Effect.runPromise(desk.pipe(Actor.asSystem("nightly-archive"))).then(console.log)
- * // no desk
+ * const RegisterAtDesk = Command.make("RegisterAtDesk", {
+ *   description: "Registers a member under their name and the desk that registered them.",
+ *   offline: true,
+ *   input: { name: S.String },
+ *   emits: ["MemberRegistered"],
+ *   handle: (input, chain) =>
+ *     Effect.map(desk, (at) => chain.add("member", { tag: "MemberRegistered", payload: { name: `${input.name}, ${at}` }, backlinks: {} })),
+ * })
+ *
+ * const register = Effect.gen(function* () {
+ *   const { ids } = yield* Commands.run(RegisterAtDesk, { name: "Mary" })
+ *   const store = yield* EventStore.for(library)
+ *   return (yield* store.getById(ids.member)).payload
+ * })
+ *
+ * const asLibrarian = Librarian.provide(Actor.test({ app: { desk: "Main hall" } }))
+ * Effect.runPromise(register.pipe(asLibrarian, Effect.provide(Memory.layer(library)))).then(console.log)
+ * // { name: 'Mary, Main hall' }
  * ```
  *
  * @module
@@ -226,10 +242,10 @@ export type AnyClass = {
  * - `appSchema`: the schema of `app`, which {@link Host}'s `schema` and
  *   `decode` read when given the class.
  *
- * As a key (`yield* Courier`, `Context.make(Courier, value)`), the class names
+ * As a key (`yield* Librarian`, `Context.make(Librarian, value)`), the class names
  * the slot itself ({@link Actor}), whatever the class. Only `app` and `actor`
  * require the class, so only a read through them is what `Model.make`'s
- * `actor` check sees: read the actor with `Courier.actor`, not `yield* Courier`.
+ * `actor` check sees: read the actor with `Librarian.actor`, not `yield* Librarian`.
  *
  * @since 0.1.0
  * @public

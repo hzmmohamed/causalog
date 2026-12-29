@@ -321,9 +321,9 @@ const skewFindings = <E, R>(model: Model, devices: NonNullable<CheckOptions<E, R
  *
  * // The deploy before this one also stored `BookWithdrawn`, which this registry no longer has.
  * const withdrawals = Registry.define({ Catalog: { BookWithdrawn: { payload: { isbn: S.String }, oneFactPer: ["isbn"] } } })
- * const previous = { registry: { description: { ...Registry.describe(library), ...Registry.describe(withdrawals) } } }
+ * const previous = { ...Registry.describe(library), ...Registry.describe(withdrawals) }
  *
- * const findings = Deployment.evolutionOf(previous.registry.description, Registry.describe(library))
+ * const findings = Deployment.evolutionOf(previous, Registry.describe(library))
  * console.log(findings.map((finding) => finding.incompatibility._tag)) // [ 'TagRemoved' ]
  * ```
  *

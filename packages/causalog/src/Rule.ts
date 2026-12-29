@@ -24,7 +24,7 @@
  *
  * Declarations only: `Model.make` checks them statically (the query's sources
  * and the `forEach` tag are in the registry, the parameter is bound), and
- * @causalog/testing's `laws/Rules.ts` checks them over the command explorer's histories.
+ * `@causalog/testing`'s `laws/Rules.ts` checks them over the command explorer's histories.
  * `underMerge` is read by the under-merge check (`laws/Replicas.ts`).
  *
  * Made from the kit, `const { Rule } = Model.kit(registry)`: `Rule.always(name, …)`.

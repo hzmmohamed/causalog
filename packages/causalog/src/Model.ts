@@ -31,7 +31,7 @@
  * Each rule is checked statically too: its query's sources (probed as a
  * query's are) and its `forEach` tag are in the registry, the parameter its
  * `forEach` id fills is bound, and no rule name is listed twice. Checking a
- * rule over histories is `laws/Rules.ts` in @causalog/testing.
+ * rule over histories is `laws/Rules.ts` in `@causalog/testing`.
  *
  * Imported as a namespace: `Model.kit(registry)`, `Model.make(name, …)`.
  *
@@ -214,8 +214,10 @@ export interface Kit<Reg extends AnyRegistry> extends Omit<QueryKit<Reg>, "Id"> 
 		 * **Example** (Requiring that a member never borrowed)
 		 *
 		 * ```ts
-		 * import { Schema as S } from "effect"
-		 * import { Command, Id, LoansOfMember, Requirement, refuse } from "./library.js"
+		 * import { Effect, Schema as S } from "effect"
+		 * import { Actor, Commands } from "causalog"
+		 * import { Memory } from "causalog/memory"
+		 * import { BookAdded, Command, Id, library, LoansOfMember, MemberRegistered, Requirement, refuse } from "./library.js"
 		 *
 		 * const NeverBorrowed = Requirement.make("NeverBorrowed", {
 		 *   over: LoansOfMember,
@@ -233,7 +235,20 @@ export interface Kit<Reg extends AnyRegistry> extends Omit<QueryKit<Reg>, "Id"> 
 		 *   handle: (input, chain) =>
 		 *     chain.add("loan", { tag: "BookLoaned", payload: { day: input.day }, backlinks: { book: input.book, member: input.member } }),
 		 * })
-		 * console.log(NeverBorrowed.name) // NeverBorrowed
+		 *
+		 * const program = Effect.gen(function* () {
+		 *   const emma = (yield* Commands.run(BookAdded, { title: "Emma", isbn: "978-0141439587" })).ids.bookAdded
+		 *   const persuasion = (yield* Commands.run(BookAdded, { title: "Persuasion", isbn: "978-0141439686" })).ids.bookAdded
+		 *   const member = (yield* Commands.run(MemberRegistered, { name: "Mary" })).ids.memberRegistered
+		 *   yield* Commands.run(FirstLoan, { book: emma, member, day: "2026-12-14" })
+		 *   // Mary has borrowed now: her second first loan is refused.
+		 *   return yield* Effect.flip(Commands.run(FirstLoan, { book: persuasion, member, day: "2026-12-15" }))
+		 * })
+		 *
+		 * Effect.runPromise(program.pipe(Actor.provide(Actor.test()), Effect.provide(Memory.layer(library)))).then((refusal) =>
+		 *   console.log(refusal._tag, refusal.message)
+		 * )
+		 * // BorrowedBefore This member has borrowed before.
 		 * ```
 		 *
 		 * @since 0.1.0
@@ -334,7 +349,7 @@ export interface Kit<Reg extends AnyRegistry> extends Omit<QueryKit<Reg>, "Id"> 
 	 */
 	readonly Rule: Rule.Kit<Reg>
 	/**
-	 * A requirement's refusal (`Requirement.refuse`): `otherwise: refuse("BookOnLoan", "The book is on loan.")`.
+	 * A requirement's refusal (`Requirement.refuse`): `otherwise: refuse("BookAlreadyLoaned", "This book is on loan.")`.
 	 *
 	 * **Example** (Refusing with a name a caller can catch)
 	 *
@@ -611,7 +626,7 @@ export interface Model<
 	readonly commands: Commands
 	/** The queries, as listed. Every one is exposed in 0.1. */
 	readonly queries: Queries
-	/** The rules, checked statically by {@link make}; over histories by @causalog/testing's `laws/Rules.ts`. */
+	/** The rules, checked statically by {@link make}; over histories by `@causalog/testing`'s `laws/Rules.ts`. */
 	readonly rules: Rules
 	/** The tags a copy of this model holds only as stubs (rule 1′). */
 	readonly horizonOnly: ReadonlyArray<string>

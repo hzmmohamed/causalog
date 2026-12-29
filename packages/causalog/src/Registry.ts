@@ -172,12 +172,9 @@ export type RegistryDescription = Readonly<Record<string, TagDescription>>
  * import { Registry } from "causalog"
  * import { library } from "./library.js"
  *
- * console.log(Registry.describe(library)["BookReturned"])
- * // {
- * //   revision: 0,
- * //   backlinks: { loan: { targets: [ 'BookLoaned' ], union: false, required: true } },
- * //   deprecation: null
- * // }
+ * const returned = Registry.describe(library)["BookReturned"]
+ * console.log(returned?.revision, returned?.backlinks["loan"]?.targets) // 0 [ 'BookLoaned' ]
+ * console.log(returned?.backlinks["loan"]?.required) // true
  * ```
  *
  * @since 0.1.0
