@@ -12,9 +12,11 @@
  * Reference: one page per entry section of each API report (internal entries included), written from the
  * member list (`api-members.ts`'s walk, in its order): per member a `##` section with the name in backticks, its
  * kind and declaring line, its signature in a `ts` block (a function's or a type's declaration as written, with
- * no body; a value's type from the checker, untruncated; a class's heritage, constructor and public members, so
- * an error shows its fields), then its own doc comment, `{@link}`s written as code and `<` escaped outside code
- * inside `::: v-pre`, so VitePress never reads a comment as HTML or Vue. The core's root page links the error
+ * no body; a const function as a function; a value's type from the checker as a node, untruncated and broken
+ * across lines; a class's heritage, constructor and public members, so an error shows its fields; a type the
+ * checker writes as `import("<path>")` named by the specifier a reader imports, never a path of this machine),
+ * then its own doc comment, `{@link}`s written as code and `<` escaped outside fenced and indented code, inside
+ * `::: v-pre`, so VitePress never reads a comment as HTML or Vue. The core's root page links the error
  * catalogue. The error catalogue and each spec are copied with a frontmatter title; links that point outside the
  * copied file (to the repository) are rewritten to GitHub, so the site's dead-link check stays strict for its own
  * pages. The folder is generated, so it is git-ignored.
@@ -101,6 +103,15 @@ const reportEntries = (): ReportEntry[] => {
 
 const printer = ts.createPrinter({ removeComments: true, newLine: ts.NewLineKind.LineFeed });
 const NO_TRUNCATION = ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseAliasDefinitionOutsideCurrentScope;
+/** The checker's type nodes: untruncated, and object types over several lines, so the printer breaks long types. */
+const NODE_FLAGS =
+	ts.NodeBuilderFlags.NoTruncation | ts.NodeBuilderFlags.UseAliasDefinedOutsideCurrentScope | ts.NodeBuilderFlags.MultilineObjectLiterals;
+
+/** A parameter as a declaration writes it: a default value makes it optional, and is not shown. */
+const declaredParameter = (p: ts.ParameterDeclaration): ts.ParameterDeclaration =>
+	p.initializer === undefined
+		? p
+		: ts.factory.updateParameterDeclaration(p, p.modifiers, p.dotDotDotToken, p.name, p.questionToken ?? ts.factory.createToken(ts.SyntaxKind.QuestionToken), p.type, undefined);
 
 const declareOnly = (modifiers: ts.NodeArray<ts.ModifierLike> | undefined): ts.ModifierLike[] => [
 	ts.factory.createModifier(ts.SyntaxKind.DeclareKeyword),
@@ -146,7 +157,7 @@ const classSignature = (checker: ts.TypeChecker, d: ts.ClassDeclaration): string
 		const symbol = d.name === undefined ? undefined : checker.getSymbolAtLocation(d.name);
 		const signatures = symbol === undefined ? [] : checker.getTypeOfSymbolAtLocation(symbol, d).getConstructSignatures();
 		for (const signature of signatures) {
-			const node = checker.signatureToSignatureDeclaration(signature, ts.SyntaxKind.Constructor, d, ts.NodeBuilderFlags.NoTruncation);
+			const node = checker.signatureToSignatureDeclaration(signature, ts.SyntaxKind.Constructor, d, NODE_FLAGS);
 			if (node !== undefined && ts.isConstructorDeclaration(node)) members.unshift(ts.factory.updateConstructorDeclaration(node, undefined, node.parameters, undefined));
 		}
 	}
@@ -155,13 +166,13 @@ const classSignature = (checker: ts.TypeChecker, d: ts.ClassDeclaration): string
 };
 
 const typeNodeOf = (checker: ts.TypeChecker, d: ts.Declaration): ts.TypeNode | undefined =>
-	checker.typeToTypeNode(checker.getTypeAtLocation(d), d, ts.NodeBuilderFlags.NoTruncation | ts.NodeBuilderFlags.UseAliasDefinedOutsideCurrentScope);
+	checker.typeToTypeNode(checker.getTypeAtLocation(d), d, NODE_FLAGS);
 
 const returnTypeNode = (checker: ts.TypeChecker, d: ts.SignatureDeclaration): ts.TypeNode | undefined => {
 	const signature = checker.getSignatureFromDeclaration(d);
 	return signature === undefined
 		? undefined
-		: checker.typeToTypeNode(checker.getReturnTypeOfSignature(signature), d, ts.NodeBuilderFlags.NoTruncation | ts.NodeBuilderFlags.UseAliasDefinedOutsideCurrentScope);
+		: checker.typeToTypeNode(checker.getReturnTypeOfSignature(signature), d, NODE_FLAGS);
 };
 
 /** A declaration's signature: what it is, written as a declaration with no body or initialiser. */
@@ -172,8 +183,35 @@ const signatureOf = (checker: ts.TypeChecker, d: ts.Declaration, name: string): 
 		return print(ts.factory.updateFunctionDeclaration(d, declareOnly(d.modifiers), d.asteriskToken, d.name, d.typeParameters, d.parameters, d.type ?? returnTypeNode(checker, d), undefined));
 	if (ts.isVariableDeclaration(d)) {
 		const keyword = ts.getCombinedNodeFlags(d) & ts.NodeFlags.Const ? "const" : "let";
-		const type = d.type !== undefined ? print(d.type) : checker.typeToString(checker.getTypeAtLocation(d.name), d, NO_TRUNCATION);
-		return `declare ${keyword} ${d.name.getText(sf)}: ${type}`;
+		const id = d.name.getText(sf);
+		if (d.type !== undefined) return `declare ${keyword} ${id}: ${print(d.type)}`;
+		const init = d.initializer;
+		// A const function, as a function: its parameters and return type as written, else the checker's.
+		if (init !== undefined && (ts.isArrowFunction(init) || ts.isFunctionExpression(init)))
+			return print(
+				ts.factory.createFunctionDeclaration(
+					[ts.factory.createModifier(ts.SyntaxKind.DeclareKeyword)],
+					undefined,
+					id,
+					init.typeParameters,
+					init.parameters.map(declaredParameter),
+					init.type ?? returnTypeNode(checker, init),
+					undefined,
+				),
+			);
+		const type = checker.getTypeAtLocation(d.name);
+		const calls = type.getCallSignatures();
+		if (calls.length > 0 && type.getProperties().length === 0)
+			return calls
+				.map((signature) => {
+					const node = checker.signatureToSignatureDeclaration(signature, ts.SyntaxKind.FunctionDeclaration, d, NODE_FLAGS);
+					return node !== undefined && ts.isFunctionDeclaration(node)
+						? print(ts.factory.updateFunctionDeclaration(node, [ts.factory.createModifier(ts.SyntaxKind.DeclareKeyword)], undefined, ts.factory.createIdentifier(id), node.typeParameters, node.parameters, node.type, undefined))
+						: `declare ${keyword} ${id}: ${checker.typeToString(type, d, NO_TRUNCATION)}`;
+				})
+				.join("\n");
+		const node = checker.typeToTypeNode(type, d, NODE_FLAGS);
+		return `declare ${keyword} ${id}: ${node === undefined ? checker.typeToString(type, d, NO_TRUNCATION) : print(node)}`;
 	}
 	if (ts.isClassDeclaration(d)) return classSignature(checker, d);
 	if (ts.isInterfaceDeclaration(d))
@@ -182,11 +220,66 @@ const signatureOf = (checker: ts.TypeChecker, d: ts.Declaration, name: string): 
 	if (ts.isEnumDeclaration(d)) return print(ts.factory.updateEnumDeclaration(d, withoutExport(d.modifiers), d.name, d.members));
 	if (ts.isPropertySignature(d) || ts.isMethodSignature(d)) {
 		if (d.type !== undefined || ts.isMethodSignature(d)) return print(d);
-		return `${name}: ${checker.typeToString(checker.getTypeAtLocation(d), d, NO_TRUNCATION)}`;
+		const node = checker.typeToTypeNode(checker.getTypeAtLocation(d), d, NODE_FLAGS);
+		return `${name}: ${node === undefined ? checker.typeToString(checker.getTypeAtLocation(d), d, NO_TRUNCATION) : print(node)}`;
 	}
 	if (ts.isSourceFile(d) || ts.isModuleDeclaration(d)) return undefined;
 	return print(d);
 };
+
+/**
+ * Where a workspace file is imported from: per file under `packages/<dir>/src`, the specifier of the entry whose
+ * report lists it (the root entry first, then public before internal), from `api/*.api.md`.
+ */
+const specifiers = (): Map<string, string> => {
+	const dirOf = new Map(
+		workspacePackages().map((dir) => [String((JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as { name?: string }).name), posix(relative(root, dir))] as const),
+	);
+	const found = new Map<string, { specifier: string; rank: number }>();
+	for (const f of readdirSync(join(root, "api")).filter((f) => f.endsWith(".api.md"))) {
+		const text = readFileSync(join(root, "api", f), "utf8");
+		const pkg = /^# API report: `([^`]+)`/m.exec(text)?.[1];
+		const dir = pkg === undefined ? undefined : dirOf.get(pkg);
+		if (pkg === undefined || dir === undefined) continue;
+		for (const part of text.split(/^(?=## )/m)) {
+			const subpath = /^## `(\.[^`]*)`/.exec(part)?.[1];
+			if (subpath === undefined) continue;
+			const rank = (subpath === "." ? 0 : 1) + (part.includes("internal (not public API") ? 2 : 0);
+			const specifier = subpath === "." ? pkg : `${pkg}/${subpath.slice(2)}`;
+			for (const row of part.matchAll(/^\| `[^`]+` \| [^|]+ \| `([^`]+)` \|/gm)) {
+				const file = posix(join(dir, row[1]!)).replace(/\.ts$/, "");
+				// A file re-exported from another package's entry is that package's own (`../causalog/src/…`).
+				if (!file.startsWith(`${dir}/`)) continue;
+				const best = found.get(file);
+				if (best === undefined || rank < best.rank) found.set(file, { specifier, rank });
+			}
+		}
+	}
+	return new Map([...found].map(([file, { specifier }]) => [file, specifier]));
+};
+
+let specifierOfFile: Map<string, string> | undefined;
+
+/**
+ * A signature with every `import("<absolute path>")` the checker writes replaced by what a reader imports: a
+ * workspace file by its package's entry (else the package's name), a dependency by its package's name.
+ */
+const withSpecifiers = (text: string): string =>
+	text.replace(/import\("([^"]+)"\)/g, (whole, path: string) => {
+		if (!path.startsWith("/")) return whole;
+		const modules = path.lastIndexOf("/node_modules/");
+		if (modules >= 0) {
+			const name = /^(@[^/]+\/[^/]+|[^/]+)/.exec(path.slice(modules + "/node_modules/".length))?.[1];
+			return name === undefined ? whole : `import("${name.startsWith("@types/") ? name.slice(7) : name}")`;
+		}
+		const rel = posix(relative(root, path)).replace(/\.d\.ts$|\.ts$/, "");
+		specifierOfFile ??= specifiers();
+		const own = specifierOfFile.get(rel);
+		if (own !== undefined) return `import("${own}")`;
+		const dir = /^packages\/[^/]+/.exec(rel)?.[0];
+		const name = dir === undefined ? undefined : (JSON.parse(readFileSync(join(root, dir, "package.json"), "utf8")) as { name?: string }).name;
+		return `import("${name ?? rel}")`;
+	});
 
 /** The signatures of a member: one per declaration; a function's implementation is left out when it has overloads. */
 const signaturesOf = (checker: ts.TypeChecker, m: Found): string[] => {
@@ -195,7 +288,8 @@ const signaturesOf = (checker: ts.TypeChecker, m: Found): string[] => {
 	for (const d of m.declarations) {
 		if (overloaded && ts.isFunctionDeclaration(d) && d.body !== undefined) continue;
 		const short = m.name.split(".").at(-1)!;
-		const text = signatureOf(checker, d, short);
+		const raw = signatureOf(checker, d, short);
+		const text = raw === undefined ? undefined : withSpecifiers(raw);
 		if (text !== undefined && !out.includes(text)) out.push(text);
 	}
 	return out;
@@ -231,33 +325,52 @@ const unstar = (comment: string): string => {
 	return lines.map((line, i) => (i === 0 ? line.trimStart() : line)).join("\n").trimEnd();
 };
 
-/** The lines of `text`, `f` applied to those outside fenced blocks (each with whether it opens or closes a fence). */
-const outsideFences = (text: string, f: (line: string) => string): string => {
+/**
+ * `text` with `f` applied to each paragraph of prose (its lines joined, so a code span may cross a line), and
+ * fenced and indented code blocks left as they are.
+ */
+const outsideFences = (text: string, f: (paragraph: string) => string): string => {
+	const out: string[] = [];
+	let prose: string[] = [];
+	const flush = () => {
+		if (prose.length > 0) out.push(f(prose.join("\n")));
+		prose = [];
+	};
 	let fence: string | undefined;
-	return text
-		.split("\n")
-		.map((line) => {
-			const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
-			if (fence !== undefined) {
-				if (m !== null && m[1]![0] === fence[0] && m[1]!.length >= fence.length && m[2]!.trim() === "") fence = undefined;
-				return line;
-			}
-			if (m !== null) {
-				fence = m[1]!;
-				return line;
-			}
-			return f(line);
-		})
-		.join("\n");
+	// An indented code block: four spaces (or a tab) in, after a blank line or another of its lines.
+	let indented = false;
+	let blank = true;
+	for (const line of text.split("\n")) {
+		const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+		if (fence !== undefined) {
+			if (m !== null && m[1]![0] === fence[0] && m[1]!.length >= fence.length && m[2]!.trim() === "") fence = undefined;
+			out.push(line);
+			continue;
+		}
+		const empty = line.trim() === "";
+		if (!empty && /^( {4}|\t)/.test(line) && (blank || indented)) indented = true;
+		else if (!empty) indented = false;
+		blank = empty;
+		if (indented || empty) {
+			flush();
+			out.push(line);
+		} else if (m !== null) {
+			flush();
+			fence = m[1]!;
+			out.push(line);
+		} else prose.push(line);
+	}
+	flush();
+	return out.join("\n");
 };
 
 /**
- * A line of a comment as VitePress reads it: `{@link X}` written as code, and outside code spans every `<` and `>`
+ * A paragraph of a comment as VitePress reads it: `{@link X}` written as code, and outside code spans every `<` and `>`
  * escaped, so a comment never opens an HTML element (Vue's compiler fails on one left open), and a line that
  * starts with `#` escaped, so a comment never adds a heading to the page.
  */
-const markdownLine = (line: string): string => {
-	const linked = line.replace(/\{@(?:link|linkcode|linkplain)\s+([^}|\s]+)(?:\s*\|\s*([^}]*)|\s+([^}]*))?\}/g, (_, target: string, a?: string, b?: string) => {
+const markdownLine = (paragraph: string): string => {
+	const linked = paragraph.replace(/\{@(?:link|linkcode|linkplain)\s+([^}|\s]+)(?:\s*\|\s*([^}]*)|\s+([^}]*))?\}/g, (_, target: string, a?: string, b?: string) => {
 		const text = (a ?? b)?.trim();
 		return text ? `${text} (\`${target}\`)` : `\`${target}\``;
 	});
@@ -265,7 +378,7 @@ const markdownLine = (line: string): string => {
 		.split(/(`+[^`]*`+)/)
 		.map((part, i) => (i % 2 === 1 ? part : part.replace(/&(?![a-z]+;|#\d+;)/gi, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")))
 		.join("");
-	return escaped.replace(/^(\s{0,3})#/, "$1\\#");
+	return escaped.replace(/^(\s{0,3})#/gm, "$1\\#");
 };
 
 /** The tags of a comment: `@since`, the stability word, `@param`, `@returns`, … ; and its text before them. */
@@ -319,7 +432,9 @@ const commentMarkdown = (comment: string): string => {
 		else if (t.tag === "throws") out.push(`**Throws** ${t.text}`);
 		else if (t.tag === "deprecated") out.push(`**Deprecated** ${t.text}`);
 		else if (t.tag === "see") out.push(`**See** ${t.text}`);
-		else if (t.tag === "example") out.push(`**Example**${/^\s*[^\n`]/.test(t.text) ? " " : "\n\n"}${t.text}`);
+		else if (t.tag === "example")
+			// TSDoc's `@example`: a title on its line, then a fenced block, or the code itself with no fence.
+			out.push(/```|~~~/.test(t.text) ? `**Example**${/^(```|~~~)/.test(t.text) ? "\n\n" : " "}${t.text}` : `**Example**\n\n\`\`\`ts\n${t.text}\n\`\`\``);
 		else if (t.tag === "remarks") out.push(t.text);
 	}
 	const facts = [

@@ -342,3 +342,39 @@ describe("the reference pages", () => {
 		180_000
 	)
 })
+
+describe("the reference's rendering", () => {
+	it(
+		"no signature names a path of the machine that built the site",
+		() => {
+			const leaked = [...reference()]
+				.filter(([file]) => file.endsWith(".md"))
+				.flatMap(([file, text]) => (text.includes('import("/') || text.includes(root) ? [file] : []))
+			expect(leaked).toEqual([])
+		},
+		180_000
+	)
+
+	it(
+		"a comment's indented code block stays code: its `=>` and `<` are not escaped",
+		() => {
+			const model = sectionOf(page("causalog.md"), "Model")
+			expect(model).toContain("    fold: (f) => f.count(),")
+			const registry = sectionOf(page("causalog-store.md"), "QueryRegistry")
+			expect(registry).toContain('    type P = QueryRegistry.ParamsOf<typeof queries, "OpenLoans">')
+			expect(`${model}\n${registry}`).not.toMatch(/^ {4}.*&(gt|lt);/m)
+		},
+		180_000
+	)
+
+	it(
+		"a value's type breaks across lines, and a const function shows as a function",
+		() => {
+			const schema = tsBlocks(sectionOf(page("causalog-sync.md"), "SyncProtocol.SubmitBatchResponseSchema"))[0]!
+			expect(schema.split("\n").length).toBeGreaterThan(5)
+			const define = tsBlocks(sectionOf(page("causalog.md"), "Registry.define"))[0]!
+			expect(define).toMatch(/^declare function define</)
+		},
+		180_000
+	)
+})
