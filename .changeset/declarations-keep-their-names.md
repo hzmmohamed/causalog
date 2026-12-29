@@ -29,7 +29,8 @@ Declarations that keep their names.
   `Sync.layerHub`) shows its comment and example.
 - **A types-only subpath per package, `<package>/types/<Module>`** (`causalog/types/Command`), is where a user's
   emitted declarations name a type that no entry exports by name (`import("causalog/types/Command").Make`). It has
-  no JavaScript; import from the package's entries as before. It is internal: not public API.
+  no JavaScript; import from the package's entries as before. It is internal: not public API. Every package has
+  it but `@causalog/alchemy`, whose subpaths are named after a cloud.
 - **An id typed through `import` is the same type as one typed through `require`.** The brand of `EventId` is
   keyed by a string (`"~causalog/EventId"`), not a `unique symbol` that the ESM and CommonJS declarations each
   declared, so an id passed from a `.mts` file to a `.cts` file's function is accepted.

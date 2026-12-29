@@ -50,15 +50,6 @@
 				"default": "./dist/Aws.cjs"
 			}
 		},
-		"./types/*": {
-			"@causalog/source": "./src/*.ts",
-			"import": {
-				"types": "./dist/*.d.ts"
-			},
-			"require": {
-				"types": "./dist/*.d.cts"
-			}
-		},
 		"./package.json": "./package.json"
 	},
 	"files": [
