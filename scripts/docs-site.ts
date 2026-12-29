@@ -13,8 +13,8 @@
  * member list (`api-members.ts`'s walk, in its order): per member a `##` section with the name in backticks, its
  * kind and declaring line, its signature in a `ts` block (a function's or a type's declaration as written, with
  * no body; a const function as a function; a value's type from the checker as a node, untruncated and broken
- * across lines; a class's heritage, constructor and public members, so an error shows its fields; a type the
- * checker writes as `import("<path>")` named by the specifier a reader imports, never a path of this machine),
+ * across lines; a class's heritage, constructor and public members, so an error shows its fields; types as the
+ * declaring module names them, so no signature holds a path of this machine),
  * then its own doc comment, `{@link}`s written as code and `<` escaped outside fenced and indented code, inside
  * `::: v-pre`, so VitePress never reads a comment as HTML or Vue. The core's root page links the error
  * catalogue. The error catalogue and each spec are copied with a frontmatter title; links that point outside the
@@ -227,60 +227,6 @@ const signatureOf = (checker: ts.TypeChecker, d: ts.Declaration, name: string): 
 	return print(d);
 };
 
-/**
- * Where a workspace file is imported from: per file under `packages/<dir>/src`, the specifier of the entry whose
- * report lists it (the root entry first, then public before internal), from `api/*.api.md`.
- */
-const specifiers = (): Map<string, string> => {
-	const dirOf = new Map(
-		workspacePackages().map((dir) => [String((JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as { name?: string }).name), posix(relative(root, dir))] as const),
-	);
-	const found = new Map<string, { specifier: string; rank: number }>();
-	for (const f of readdirSync(join(root, "api")).filter((f) => f.endsWith(".api.md"))) {
-		const text = readFileSync(join(root, "api", f), "utf8");
-		const pkg = /^# API report: `([^`]+)`/m.exec(text)?.[1];
-		const dir = pkg === undefined ? undefined : dirOf.get(pkg);
-		if (pkg === undefined || dir === undefined) continue;
-		for (const part of text.split(/^(?=## )/m)) {
-			const subpath = /^## `(\.[^`]*)`/.exec(part)?.[1];
-			if (subpath === undefined) continue;
-			const rank = (subpath === "." ? 0 : 1) + (part.includes("internal (not public API") ? 2 : 0);
-			const specifier = subpath === "." ? pkg : `${pkg}/${subpath.slice(2)}`;
-			for (const row of part.matchAll(/^\| `[^`]+` \| [^|]+ \| `([^`]+)` \|/gm)) {
-				const file = posix(join(dir, row[1]!)).replace(/\.ts$/, "");
-				// A file re-exported from another package's entry is that package's own (`../causalog/src/…`).
-				if (!file.startsWith(`${dir}/`)) continue;
-				const best = found.get(file);
-				if (best === undefined || rank < best.rank) found.set(file, { specifier, rank });
-			}
-		}
-	}
-	return new Map([...found].map(([file, { specifier }]) => [file, specifier]));
-};
-
-let specifierOfFile: Map<string, string> | undefined;
-
-/**
- * A signature with every `import("<absolute path>")` the checker writes replaced by what a reader imports: a
- * workspace file by its package's entry (else the package's name), a dependency by its package's name.
- */
-const withSpecifiers = (text: string): string =>
-	text.replace(/import\("([^"]+)"\)/g, (whole, path: string) => {
-		if (!path.startsWith("/")) return whole;
-		const modules = path.lastIndexOf("/node_modules/");
-		if (modules >= 0) {
-			const name = /^(@[^/]+\/[^/]+|[^/]+)/.exec(path.slice(modules + "/node_modules/".length))?.[1];
-			return name === undefined ? whole : `import("${name.startsWith("@types/") ? name.slice(7) : name}")`;
-		}
-		const rel = posix(relative(root, path)).replace(/\.d\.ts$|\.ts$/, "");
-		specifierOfFile ??= specifiers();
-		const own = specifierOfFile.get(rel);
-		if (own !== undefined) return `import("${own}")`;
-		const dir = /^packages\/[^/]+/.exec(rel)?.[0];
-		const name = dir === undefined ? undefined : (JSON.parse(readFileSync(join(root, dir, "package.json"), "utf8")) as { name?: string }).name;
-		return `import("${name ?? rel}")`;
-	});
-
 /** The signatures of a member: one per declaration; a function's implementation is left out when it has overloads. */
 const signaturesOf = (checker: ts.TypeChecker, m: Found): string[] => {
 	const overloaded = m.declarations.some((d) => ts.isFunctionDeclaration(d) && d.body === undefined);
@@ -288,8 +234,7 @@ const signaturesOf = (checker: ts.TypeChecker, m: Found): string[] => {
 	for (const d of m.declarations) {
 		if (overloaded && ts.isFunctionDeclaration(d) && d.body !== undefined) continue;
 		const short = m.name.split(".").at(-1)!;
-		const raw = signatureOf(checker, d, short);
-		const text = raw === undefined ? undefined : withSpecifiers(raw);
+		const text = signatureOf(checker, d, short);
 		if (text !== undefined && !out.includes(text)) out.push(text);
 	}
 	return out;
