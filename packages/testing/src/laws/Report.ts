@@ -114,6 +114,18 @@ export interface Report {
 /**
  * A line, with defaults: no detail, failing only when marked `✗`, nothing under it.
  *
+ * **Example** (A held rule and a broken one)
+ *
+ * ```ts
+ * import { Report } from "@causalog/testing/internal"
+ *
+ * const held = Report.line("✓", "OneOpenLoanPerBook", "held in 40 sequences")
+ * const broken = Report.line("✗", "OneOpenLoanPerBook", "needs coordination", {
+ *   fails: false,
+ *   more: ["two desks lent the same copy"],
+ * })
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -192,6 +204,19 @@ export type Summary = typeof Summary.Type
 /**
  * The report as a {@link Summary}.
  *
+ * **Example** (A gate reading the result)
+ *
+ * ```ts
+ * import { Report } from "@causalog/testing/internal"
+ *
+ * declare const report: Report.Report
+ *
+ * const summary = Report.summarise(report)
+ * if (!summary.passed) {
+ *   console.log(`${summary.failures} failing lines, ${summary.notDone} not done`)
+ * }
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -220,6 +245,20 @@ export const summarise = (report: Report): Summary => {
  * and scope, then one line per entry: mark, subject padded to the section's
  * widest, detail, and the indented lines under it), the verdict, and on a failing run the line that
  * replays it, last.
+ *
+ * **Example** (Printing a report)
+ *
+ * ```ts
+ * import { Report } from "@causalog/testing/internal"
+ *
+ * declare const report: Report.Report
+ *
+ * const text = Report.render({
+ *   ...report,
+ *   replay: "replay: seed 3, budget small",
+ * })
+ * console.log(text)
+ * ```
  *
  * @since 0.1.0
  * @experimental

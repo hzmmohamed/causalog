@@ -132,6 +132,20 @@ const NOW = DateTime.makeUnsafe(0)
 /**
  * Resolves `plan`'s events: realised as `History.realise` does, each id computed as the stores compute it.
  *
+ * **Example** (Ids of a planned history)
+ *
+ * ```ts
+ * import { History, StoreLaws } from "@causalog/testing/internal"
+ * import { library } from "./library.js"
+ *
+ * declare const plan: History.HistoryPlan
+ *
+ * const history = StoreLaws.resolve(library, plan)
+ * for (const event of history.events) {
+ *   console.log(event.tag, event.id)
+ * }
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -287,6 +301,23 @@ const describeFailure = (error: unknown): string =>
  * chain succeeds, returns the same ids, and the store holds exactly the plan's
  * events afterwards.
  *
+ * **Example** (Appending twice changes nothing)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { History, StoreLaws } from "@causalog/testing/internal"
+ * import { Memory } from "causalog/memory"
+ * import { library } from "./library.js"
+ *
+ * const layer: StoreLaws.StoreLayer = (registry) => Memory.layer(registry)
+ * declare const plan: History.HistoryPlan
+ *
+ * const program = Effect.gen(function* () {
+ *   yield* StoreLaws.idempotence(library, layer, plan)
+ *   console.log("idempotent")
+ * })
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -330,6 +361,26 @@ export const idempotence = <R>(
  * Every order `Orders.choose` picks for the plan, appended one event per
  * append on a fresh store, stores the plan's events with the plan's ids and
  * ancestor closures. Returns what it covered.
+ *
+ * **Example** (Every arrival order stores the same events)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { History, StoreLaws } from "@causalog/testing/internal"
+ * import { Memory } from "causalog/memory"
+ * import { library } from "./library.js"
+ *
+ * const layer: StoreLaws.StoreLayer = (registry) => Memory.layer(registry)
+ * declare const plan: History.HistoryPlan
+ *
+ * const program = Effect.gen(function* () {
+ *   const coverage = yield* StoreLaws.order(library, layer, plan, {
+ *     samples: 50,
+ *     seed: 1,
+ *   })
+ *   console.log(coverage._tag)
+ * })
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -393,6 +444,19 @@ export interface MissingParentOptions {
  * extension with one child moved to just before one of its parents. Empty
  * when the plan has no backlink (every order is then an extension).
  *
+ * **Example** (Orders where a child comes first)
+ *
+ * ```ts
+ * import { History, StoreLaws } from "@causalog/testing/internal"
+ *
+ * declare const plan: History.HistoryPlan
+ *
+ * const orders = StoreLaws.nonExtensions(plan, 3, 1)
+ * for (const order of orders) {
+ *   console.log(order.join(" "))
+ * }
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -428,6 +492,26 @@ export const nonExtensions = (plan: History.HistoryPlan, n: number, seed: number
  *   the same chain) fails with `CausalParentMissing` and the store stays empty.
  *
  * Returns how many orders it tried.
+ *
+ * **Example** (A child before its parent is refused)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { History, StoreLaws } from "@causalog/testing/internal"
+ * import { Memory } from "causalog/memory"
+ * import { library } from "./library.js"
+ *
+ * const layer: StoreLaws.StoreLayer = (registry) => Memory.layer(registry)
+ * declare const plan: History.HistoryPlan
+ *
+ * const program = Effect.gen(function* () {
+ *   const tried = yield* StoreLaws.missingParent(library, layer, plan, {
+ *     delivery: "chain",
+ *     orders: 5,
+ *   })
+ *   console.log(`${tried} orders refused`)
+ * })
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -545,6 +629,21 @@ type Expr = FilterExpr<Registry.Any, string>
 /**
  * The plan's events as `filterMatcher` sees them, one per id: encoded payload,
  * ancestor closure and `backlink_paths` built as the stores build them.
+ *
+ * **Example** (Applying a filter outside a store)
+ *
+ * ```ts
+ * import { History, StoreLaws } from "@causalog/testing/internal"
+ * import { filterMatcher } from "causalog/store/authoring"
+ * import { Filter, library } from "./library.js"
+ *
+ * declare const plan: History.HistoryPlan
+ *
+ * const history = StoreLaws.resolve(library, plan)
+ * const events = StoreLaws.matchables(library, history)
+ * const matches = filterMatcher(Filter.tag("BookLoaned"))
+ * console.log(events.filter(matches).map((event) => event.id))
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -682,6 +781,19 @@ const randomExpr = (registry: Registry.Any, rng: Rng, events: ReadonlyArray<Matc
 /**
  * An expression as plain JSON, for a violation's message.
  *
+ * **Example** (Printing a filter in a failure message)
+ *
+ * ```ts
+ * import { StoreLaws } from "@causalog/testing/internal"
+ * import { Filter } from "./library.js"
+ *
+ * const expr = Filter.or(
+ *   Filter.tag("BookAdded"),
+ *   Filter.tag("MemberRegistered")
+ * )
+ * console.log(JSON.stringify(StoreLaws.describeExpr(expr)))
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -799,6 +911,26 @@ const identities = (
  * - `"conformance"`: the same three answers equal the memory store's, given
  *   the same history.
  *
+ * **Example** (A store selects what the reference selects)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { History, StoreLaws } from "@causalog/testing/internal"
+ * import { Memory } from "causalog/memory"
+ * import { library } from "./library.js"
+ *
+ * const layer: StoreLaws.StoreLayer = (registry) => Memory.layer(registry)
+ * declare const plan: History.HistoryPlan
+ *
+ * const program = Effect.gen(function* () {
+ *   const covered = yield* StoreLaws.filters(library, layer, plan, "agreement", {
+ *     expressions: 8,
+ *     seed: 1,
+ *   })
+ *   console.log(`${covered.nonEmpty} of ${covered.expressions} selected events`)
+ * })
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -903,6 +1035,23 @@ export interface ConvergenceOptions {
  * receiving the other half with `insertReplicatedEvent`, as a peer sends it.
  * Both replicas then hold the same events, and those are the plan's, with
  * the plan's ids and ancestor closures.
+ *
+ * **Example** (Two replicas receiving each other's half)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { History, StoreLaws } from "@causalog/testing/internal"
+ * import { Memory } from "causalog/memory"
+ * import { library } from "./library.js"
+ *
+ * const layer: StoreLaws.StoreLayer = (registry) => Memory.layer(registry)
+ * declare const plan: History.HistoryPlan
+ *
+ * const program = Effect.gen(function* () {
+ *   yield* StoreLaws.convergence(library, layer, plan, { seed: 1 })
+ *   console.log("converged")
+ * })
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -1034,6 +1183,26 @@ interface Resume {
  *
  * Two cuts per plan: after every event (backlog only) and one drawn from
  * `seed` (backlog and tail). Returns what it covered.
+ *
+ * **Example** (Resuming a subscription without gaps)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { History, StoreLaws } from "@causalog/testing/internal"
+ * import { Memory } from "causalog/memory"
+ * import { library } from "./library.js"
+ *
+ * const layer: StoreLaws.StoreLayer = (registry) => Memory.layer(registry)
+ * declare const plan: History.HistoryPlan
+ *
+ * const program = Effect.gen(function* () {
+ *   const covered = yield* StoreLaws.positions(library, layer, plan, {
+ *     seed: 1,
+ *     timeout: "5 seconds",
+ *   })
+ *   console.log(`${covered.resumes} resumes, ${covered.live} before the tail`)
+ * })
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -1229,6 +1398,25 @@ const backlinkIds = (value: unknown): ReadonlyArray<string> =>
  * so the narrowed registry is one a build could have) are all held, as
  * written, those of the unknown tag encoded; and a read of the tags it knows
  * decodes every other event. Returns what it covered.
+ *
+ * **Example** (Reading old events under a new registry)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { History, StoreLaws } from "@causalog/testing/internal"
+ * import type { Registry } from "causalog"
+ * import { Memory } from "causalog/memory"
+ *
+ * declare const before: Registry.Any
+ * declare const after: Registry.Any
+ * declare const plan: History.HistoryPlan
+ * const layer: StoreLaws.StoreLayer = (registry) => Memory.layer(registry)
+ *
+ * const program = Effect.gen(function* () {
+ *   const covered = yield* StoreLaws.evolution(before, after, layer, plan)
+ *   console.log(`${covered.events} events read under the new registry`)
+ * })
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -1437,6 +1625,26 @@ export interface PruningCoverage {
  * allows after it nothing it refused before it. A refused deletion changes
  * nothing, so the law needs nothing of it.
  *
+ * **Example** (Deletion never allows what was refused)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { History, StoreLaws } from "@causalog/testing/internal"
+ * import type { EventStore } from "causalog"
+ * import { Memory } from "causalog/memory"
+ * import { library } from "./library.js"
+ *
+ * declare const plan: History.HistoryPlan
+ * declare const openBooks: Effect.Effect<ReadonlyArray<string>, never, EventStore>
+ * const layer: StoreLaws.PruningStoreLayer = (registry, options) =>
+ *   Memory.layer(registry, options)
+ *
+ * const program = StoreLaws.pruning(library, layer, plan, {
+ *   negatingTags: ["BookReturned"],
+ *   check: openBooks,
+ * })
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -1565,6 +1773,21 @@ export interface Tally {
 }
 
 /**
+ *
+ * **Example** (Counting over many histories)
+ *
+ * ```ts
+ * import { History, StoreLaws } from "@causalog/testing/internal"
+ *
+ * declare const plans: ReadonlyArray<History.HistoryPlan>
+ *
+ * const tally = StoreLaws.emptyTally()
+ * for (const plan of plans) {
+ *   StoreLaws.record(tally, plan, undefined, undefined)
+ * }
+ * console.log(tally.histories, tally.events)
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -1593,6 +1816,26 @@ export const emptyTally = (): Tally => ({
 
 /**
  * Adds one history's run to `tally`.
+ *
+ * **Example** (Adding one history's coverage)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { History, StoreLaws } from "@causalog/testing/internal"
+ * import { Memory } from "causalog/memory"
+ * import { library } from "./library.js"
+ *
+ * const layer: StoreLaws.StoreLayer = (registry) => Memory.layer(registry)
+ * declare const plan: History.HistoryPlan
+ *
+ * const tally = StoreLaws.emptyTally()
+ *
+ * const program = Effect.gen(function* () {
+ *   const coverage = yield* StoreLaws.order(library, layer, plan)
+ *   const tried = yield* StoreLaws.missingParent(library, layer, plan)
+ *   StoreLaws.record(tally, plan, coverage, tried)
+ * })
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -1647,6 +1890,16 @@ export const record = (
 
 /**
  * One line per law that ran.
+ *
+ * **Example** (Printing what the laws covered)
+ *
+ * ```ts
+ * import { StoreLaws } from "@causalog/testing/internal"
+ *
+ * declare const tally: StoreLaws.Tally
+ *
+ * console.log(StoreLaws.describeTally("memory", tally, { seed: 1 }))
+ * ```
  *
  * @since 0.1.0
  * @experimental

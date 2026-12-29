@@ -419,6 +419,25 @@ const insert = (wire: FetchEventResponse) =>
  * Builds `k` replicas of `registry`'s event registry, each with `setup` run at
  * logical time 0 (see the module comment). The stores live as long as the scope.
  *
+ * **Example** (Two desks lending one book apart)
+ *
+ * ```ts
+ * import { Actor } from "causalog"
+ * import { Effect } from "effect"
+ * import { Replicas } from "@causalog/testing/internal"
+ * import { Library, setup } from "./library.js"
+ *
+ * const seeded = setup.pipe(Actor.provide(Actor.system("library/test")))
+ *
+ * const program = Effect.gen(function* () {
+ *   const cluster = yield* Replicas.make(Library, { replicas: 2, setup: seeded })
+ *   yield* cluster.run(0, "bookAdded", { title: "Emma", isbn: "978-0141439587" })
+ *   yield* cluster.sync(0, 1)
+ *   const comparison = yield* cluster.compare
+ *   console.log(comparison.equal, comparison.sizes)
+ * }).pipe(Effect.scoped)
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -736,6 +755,25 @@ export class Diverged extends Data.TaggedError("Diverged")<{
 /**
  * One step as a line of text.
  *
+ * **Example** (Printing what happened to a cluster)
+ *
+ * ```ts
+ * import { Actor } from "causalog"
+ * import { Effect } from "effect"
+ * import { Replicas } from "@causalog/testing/internal"
+ * import { Library, setup } from "./library.js"
+ *
+ * const seeded = setup.pipe(Actor.provide(Actor.system("library/test")))
+ *
+ * const program = Effect.gen(function* () {
+ *   const cluster = yield* Replicas.make(Library, { setup: seeded })
+ *   yield* cluster.partition([[0, 1], [2]])
+ *   yield* cluster.sync(0, 2)
+ *   yield* cluster.heal
+ *   for (const step of cluster.steps) console.log(Replicas.describeStep(step))
+ * }).pipe(Effect.scoped)
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -790,6 +828,26 @@ const drawRun = (
  * of what the receiver lacks, in a random delivery order), heal, quiesce and
  * compare. Fails with {@link Diverged} on the first schedule whose replicas
  * differ.
+ *
+ * **Example** (Replicas agree after sampled schedules)
+ *
+ * ```ts
+ * import { Actor } from "causalog"
+ * import { Effect } from "effect"
+ * import { Replicas } from "@causalog/testing/internal"
+ * import { Library, setup } from "./library.js"
+ *
+ * const seeded = setup.pipe(Actor.provide(Actor.system("library/test")))
+ *
+ * const program = Effect.gen(function* () {
+ *   const report = yield* Replicas.converge(Library, {
+ *     setup: seeded,
+ *     schedules: 10,
+ *     seed: 1,
+ *   })
+ *   console.log(report.text)
+ * })
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -1170,6 +1228,24 @@ const search = (
  * them), is a contradiction. Never fails on a rule (see {@link checkUnderMerge});
  * fails with {@link Diverged} if replicas do not converge.
  *
+ * **Example** (Which rules survive a merge)
+ *
+ * ```ts
+ * import { Actor } from "causalog"
+ * import { Effect } from "effect"
+ * import { Replicas } from "@causalog/testing/internal"
+ * import { Library, setup } from "./library.js"
+ *
+ * const seeded = setup.pipe(Actor.provide(Actor.system("library/test")))
+ *
+ * const program = Effect.gen(function* () {
+ *   const report = yield* Replicas.classify(Library, { setup: seeded, seed: 1 })
+ *   for (const result of report.results) {
+ *     console.log(result.rule, result.classification)
+ *   }
+ * })
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
@@ -1224,6 +1300,24 @@ const commandsOf = (counterexample: MergeCounterexample): ReadonlyArray<string> 
 
 /**
  * {@link classify}, failing with {@link UnderMergeContradicted} on the first rule, in the model's order, whose classification contradicts its declarations.
+ *
+ * **Example** (Failing a test on a wrong declaration)
+ *
+ * ```ts
+ * import { Actor } from "causalog"
+ * import { Effect } from "effect"
+ * import { Replicas } from "@causalog/testing/internal"
+ * import { Library, setup } from "./library.js"
+ *
+ * const seeded = setup.pipe(Actor.provide(Actor.system("library/test")))
+ *
+ * const program = Replicas.checkUnderMerge(Library, { setup: seeded, seed: 1 }).pipe(
+ *   Effect.tap((report) => Effect.sync(() => console.log(report.text))),
+ *   Effect.catchTag("UnderMergeContradicted", (error) =>
+ *     Effect.die(new Error(`${error.rule}\n${error.message}`))
+ *   )
+ * )
+ * ```
  *
  * @since 0.1.0
  * @experimental
@@ -1394,6 +1488,24 @@ const mergeAnswer = (report: MergeReport): string => JSON.stringify(report.resul
  * the same counterexample. Fails with {@link Diverged} when a transport's
  * replicas do not converge, or when the two answers differ: then `answers`
  * holds both (each transport's reports as text) and `differences` says where.
+ *
+ * **Example** (Comparing in-process merge with sync)
+ *
+ * ```ts
+ * import { Actor } from "causalog"
+ * import { Effect } from "effect"
+ * import { Replicas } from "@causalog/testing/internal"
+ * import { SyncReplicas } from "@causalog/testing/sync"
+ * import { Library, setup } from "./library.js"
+ *
+ * const seeded = setup.pipe(Actor.provide(Actor.system("library/test")))
+ *
+ * const program = Effect.gen(function* () {
+ *   const transports = ["merge", SyncReplicas.transport()] as const
+ *   const agreement = yield* Replicas.agree(Library, transports, { setup: seeded, seed: 1 })
+ *   console.log(agreement.transports.join(" and "), "agree")
+ * })
+ * ```
  *
  * @since 0.1.0
  * @experimental
