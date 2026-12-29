@@ -45,6 +45,8 @@ import type { DateTime, Scope } from "effect"
  * bit-identical fact arrive at the same event, which is the correct outcome.
  * Stores do not re-read and compare stored content on collision; a mismatch
  * there would mean the hash itself is broken.
+ * @since 0.1.0
+ * @public
  */
 export type AppendResult<
 	Reg extends AnyRegistry,
@@ -86,6 +88,9 @@ export type AppendResult<
  * same way. `READ` is the projector runtime's:
  * the event decodes, but a read its handler made (an ancestor's `fetch`) hit a
  * row that does not, so the event is skipped under its own sequence.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type UndecodableReason = "UNKNOWN_TAG" | "NEWER_REVISION" | "PAYLOAD" | "READ"
 
@@ -99,6 +104,9 @@ export type UndecodableReason = "UNKNOWN_TAG" | "NEWER_REVISION" | "PAYLOAD" | "
  * `getById`, a ghost `fetch`) still fails, with the named defect
  * {@link StoredPayloadUndecodable}: a requirement read over a history with a
  * hole could pass a requirement it should fail.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class UndecodableEvent extends Data.TaggedClass("UndecodableEvent")<{
 	readonly sequenceNumber: number
@@ -121,10 +129,18 @@ export class UndecodableEvent extends Data.TaggedClass("UndecodableEvent")<{
  * Called, in stream order, for each stored row the read cannot decode; the
  * row is then left out of the stream and the read continues. Without it the
  * read fails with {@link StoredPayloadUndecodable} (a defect).
+ *
+ * @since 0.1.0
+ * @public
  */
 export type OnUndecodable = (event: UndecodableEvent) => Effect.Effect<void>
 
-/** Options of `query`: its bounds, and what to do with a row that does not decode. */
+/**
+ * Options of `query`: its bounds, and what to do with a row that does not decode.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface QueryOptions extends QueryBounds {
 	/** Report and skip rows that do not decode instead of failing the read. */
 	readonly onUndecodable?: OnUndecodable
@@ -142,6 +158,9 @@ export interface QueryOptions extends QueryBounds {
  * here, and a revised payload is NOT upcast: the reader decodes the part it
  * needs with its own (narrow) schema. Anything that transmits an existing
  * event to a peer or recomputes its id reads this form.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface EncodedEventNode<Tag extends string = string> {
 	readonly id: EventId<Tag>
@@ -164,6 +183,9 @@ export interface EncodedEventNode<Tag extends string = string> {
  * Derives one service from another a layer provides (v3's `Layer.project`):
  * the stores build `EventStore` once and expose `EventStoreReader` /
  * `EventStoreWriter` as views over the same instance.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const projectLayer = <A, E, R, I extends A, S, I2, S2>(
 	self: Layer.Layer<A, E, R>,
@@ -178,6 +200,9 @@ export const projectLayer = <A, E, R, I extends A, S, I2, S2>(
  * when that id is an alias: a history rewrite replaced its event with this one
  * (`AliasTable`, `docs/architecture/evolution.md` §5). Absent when the store
  * holds the id itself.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type Resolved<E> = E & { readonly aliasOf?: string | undefined }
 
@@ -185,6 +210,9 @@ export type Resolved<E> = E & { readonly aliasOf?: string | undefined }
  * `getById` of a store typed by `Reg`: by id alone, or by id and the tag the
  * caller expects. An id a rewrite replaced answers the event that replaced
  * it, with `aliasOf` ({@link Resolved}).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface GetById<Reg extends AnyRegistry = AnyRegistry> {
 	/** The stored event with this id, of any tag; fails {@link EventNotFound} when the store holds none. */
@@ -208,6 +236,9 @@ export interface GetById<Reg extends AnyRegistry = AnyRegistry> {
  * store does not hold as `Option.none()` instead of failing. It is a lookup by
  * id (and in the alias table), never a scan; an id a rewrite replaced answers
  * the event that replaced it, with `aliasOf` ({@link Resolved}).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface FindById<Reg extends AnyRegistry = AnyRegistry> {
 	/** The stored event with this id, of any tag, or `Option.none()` when the store holds none. */
@@ -278,6 +309,9 @@ export type ReadRegistry<Reg extends AnyRegistry, F> = AnyRegistry extends Reg
  * takes a registry type argument. `EventStore` provides it untyped
  * (`Reg` = {@link AnyRegistry}); `EventStore.for(registry)` gives the
  * same instance typed by `registry` (DR-03).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface EventStoreShape<Reg extends AnyRegistry = AnyRegistry> {
 	/** The registry the store was opened with: it decodes every read, and the store refuses tags it does not declare. */
@@ -517,6 +551,9 @@ const writerMembers = [
  * Read-only view of the EventStore: a `Pick` of its members.
  * Use this for consumers that only need to query/subscribe (e.g. projectors).
  * Each store's layer provides it from the same instance as `EventStore` (B9).
+ *
+ * @since 0.1.0
+ * @public
  */
 export class EventStoreReader extends Context.Service<EventStoreReader, EventStoreReaderShape>()(
 	"causalog/EventStoreReader"
@@ -533,6 +570,9 @@ export class EventStoreReader extends Context.Service<EventStoreReader, EventSto
  * Write-only view of the EventStore: a `Pick` of its members.
  * Use this for consumers that only need to append events (e.g. command handlers).
  * Each store's layer provides it from the same instance as `EventStore` (B9).
+ *
+ * @since 0.1.0
+ * @public
  */
 export class EventStoreWriter extends Context.Service<EventStoreWriter, EventStoreWriterShape>()(
 	"causalog/EventStoreWriter"
@@ -561,11 +601,21 @@ export const pickMembers = <S extends object, K extends keyof S>(
 export const coreOf = (store: EventStore["Service"]): EventStore["Service"] =>
 	pickMembers(store, coreMembers)
 
-/** The reader view of a store instance: its {@link readerMembers}, the same functions. */
+/**
+ * The reader view of a store instance: its {@link readerMembers}, the same functions.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const readerOf = (store: EventStore["Service"]): EventStoreReader["Service"] =>
 	pickMembers(store, readerMembers)
 
-/** The writer view of a store instance: its {@link writerMembers}, the same functions. */
+/**
+ * The writer view of a store instance: its {@link writerMembers}, the same functions.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const writerOf = (store: EventStore["Service"]): EventStoreWriter["Service"] =>
 	pickMembers(store, writerMembers)
 

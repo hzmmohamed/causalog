@@ -20,7 +20,12 @@ import type { AuthoredSyncState } from "./SyncPorts.js"
 /** The format a footer names: what `Import` reads, and what a later format must be told apart from. */
 export const segmentFormat = "causalog-segment/1"
 
-/** Events a segment holds when `Export.run` is given no `segmentSize` (operations.md §1). */
+/**
+ * Events a segment holds when `Export.run` is given no `segmentSize` (operations.md §1).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const defaultSegmentSize = 10_000
 
 /** The key of the segment holding positions `from` to `to`: `<from>-<to>.ndjson`. */

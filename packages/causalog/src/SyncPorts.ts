@@ -63,6 +63,9 @@ export class ChainRefused extends /*#__PURE__*/ S.TaggedError<ChainRefused>()("C
  * backlinks one later in the chain (`backlinkBeforeDefinition`), the
  * batch's chains depend on each other in a cycle (`dependencyCycle`), or a
  * second chain of the batch has the same id (`duplicateId`).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const ChainMalformation = /*#__PURE__*/ S.Literals(["backlinkBeforeDefinition", "dependencyCycle", "duplicateId"])
 
@@ -173,6 +176,9 @@ export class AuthoringClassRefused extends /*#__PURE__*/ S.TaggedError<Authoring
  * is no existence oracle; on the hub the first is not stored and the second
  * is quarantined. Final: the device marks the event refused and stops
  * offering it.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class ParentUnavailable extends /*#__PURE__*/ S.TaggedError<ParentUnavailable>()("ParentUnavailable", {
 	chainId: S.String.check(S.isUUID()),
@@ -234,6 +240,9 @@ export class BatchTooLarge extends /*#__PURE__*/ S.TaggedError<BatchTooLarge>()(
  * What became of a chain, when it was not stored: the hub's chain errors
  * ({@link ChainError}), the device's own {@link ChainTooLarge}, or
  * {@link HubUnreachable} for a chain the device could not send.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type SyncError = ChainError | ChainTooLarge | HubUnreachable
 
@@ -278,7 +287,12 @@ export class ProtocolTooNew extends /*#__PURE__*/ S.TaggedError<ProtocolTooNew>(
 	maximum: S.Number,
 }) {}
 
-/** Refusal of a protocol version outside the hub's window. */
+/**
+ * Refusal of a protocol version outside the hub's window.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const ProtocolVersionErrorSchema = /*#__PURE__*/ S.Union([ProtocolTooOld, ProtocolTooNew])
 
 /**
@@ -303,6 +317,9 @@ export class SyncAuthDenied extends /*#__PURE__*/ S.TaggedError<SyncAuthDenied>(
  * What a device opens a session with: the protocol version it speaks, its
  * registry's fingerprint and per-tag payload revisions, the id format version
  * it writes, and optionally its origin (a device or replica name).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const HandshakeRequestSchema = /*#__PURE__*/ S.Struct({
 	protocolVersion: S.Number,
@@ -330,6 +347,9 @@ export type HandshakeRequest = typeof HandshakeRequestSchema.Type
  * Admission's chain budgets as a hub announces them (version 9, #350;
  * DR-22): the most events in one chain, and the most in-chain ancestors on
  * any path to an event of a chain. A device splits what it sends by them.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const ChainBudgetsSchema = /*#__PURE__*/ S.Struct({
 	chainEvents: S.Number,
@@ -340,6 +360,12 @@ export const ChainBudgetsSchema = /*#__PURE__*/ S.Struct({
 	description: "The most events in one chain, and the most in-chain ancestors on any path to an event of it",
 })
 
+/**
+ * A hub's chain budgets, as its handshake gives them: the most events in one chain, and the most in-chain ancestors on any path to one of its events.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type ChainBudgets = typeof ChainBudgetsSchema.Type
 
 /**
@@ -349,6 +375,9 @@ export type ChainBudgets = typeof ChainBudgetsSchema.Type
  * (`AliasTable`). A device that holds fewer fetches the rest
  * (`FetchAliases`) and applies them before it continues; (version 5) its
  * backup-safe watermark; and (version 9) its chain budgets (#350).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const HandshakeResponseSchema = /*#__PURE__*/ S.Struct({
 	protocolVersion: S.Number,
@@ -374,9 +403,20 @@ export const HandshakeResponseSchema = /*#__PURE__*/ S.Struct({
 	description: "The negotiated protocol version, the hub's minimum, its instance id and clock",
 })
 
+/**
+ * The hub's answer to a handshake: the protocol version the session speaks, the oldest the hub answers, its instance id, its clock and its chain budgets.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type HandshakeResponse = typeof HandshakeResponseSchema.Type
 
-/** `FetchAliases` (version 4): the hub's rewrites after the first `after` (its alias-map version as the device holds it). */
+/**
+ * `FetchAliases` (version 4): the hub's rewrites after the first `after` (its alias-map version as the device holds it).
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const FetchAliasesRequestSchema = /*#__PURE__*/ S.Struct({
 	after: S.Number.check(S.isInt(), S.isGreaterThanOrEqualTo(0)),
 }).annotate({
@@ -385,9 +425,20 @@ export const FetchAliasesRequestSchema = /*#__PURE__*/ S.Struct({
 	description: "The hub's history rewrites after the first `after`",
 })
 
+/**
+ * A `FetchAliases` request: the hub's history rewrites after the alias-map version `after` names.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type FetchAliasesRequest = typeof FetchAliasesRequestSchema.Type
 
-/** One history rewrite as the hub serves it: its record and its aliases `[old, new]`. */
+/**
+ * One history rewrite as the hub serves it: its record and its aliases `[old, new]`.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const WireRewriteSchema = /*#__PURE__*/ S.Struct({
 	id: S.String,
 	transform: S.String,
@@ -395,9 +446,20 @@ export const WireRewriteSchema = /*#__PURE__*/ S.Struct({
 	aliases: S.Array(S.Tuple([EventIdSchema, EventIdSchema])),
 }).annotate({ identifier: "Rewrite", title: "Rewrite", description: "A history rewrite and its aliases" })
 
+/**
+ * One history rewrite as the hub serves it: its record and its aliases `[old, new]`.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type WireRewrite = typeof WireRewriteSchema.Type
 
-/** `FetchAliases`' answer: the hub's alias-map version and its rewrites after `after`, oldest first. */
+/**
+ * `FetchAliases`' answer: the hub's alias-map version and its rewrites after `after`, oldest first.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const FetchAliasesResponseSchema = /*#__PURE__*/ S.Struct({
 	version: S.Number,
 	rewrites: S.Array(WireRewriteSchema),
@@ -407,6 +469,12 @@ export const FetchAliasesResponseSchema = /*#__PURE__*/ S.Struct({
 	description: "The hub's alias-map version and the rewrites after the one asked from",
 })
 
+/**
+ * `FetchAliases`' answer: the hub's alias-map version and the rewrites after the one asked from, oldest first.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type FetchAliasesResponse = typeof FetchAliasesResponseSchema.Type
 
 /**
@@ -416,6 +484,9 @@ export type FetchAliasesResponse = typeof FetchAliasesResponseSchema.Type
  * carry a `flag` (protocol version 8): `"older than last sync"` when its
  * claimed time is older than the device's last acknowledged sync
  * (`docs/architecture/threat-model.md` §5).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const EventVerdictSchema = /*#__PURE__*/ S.Struct({
 	eventId: EventIdSchema,
@@ -428,12 +499,21 @@ export const EventVerdictSchema = /*#__PURE__*/ S.Struct({
 	description: "The hub's verdict on one pushed event: admitted, quarantined or refused",
 })
 
+/**
+ * The hub's verdict on one pushed event: admitted, quarantined or refused.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type EventVerdict = typeof EventVerdictSchema.Type
 
 /**
  * A hub commit token: the hub store's position after it stored the chain's
  * admitted events (the `CommitToken` shape of `Queries.ts`). The device keeps
  * it in place of its local one for those events.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const HubCommitTokenSchema = /*#__PURE__*/ S.Struct({
 	position: Position,
@@ -443,6 +523,12 @@ export const HubCommitTokenSchema = /*#__PURE__*/ S.Struct({
 	description: "The hub store's position after the chain's admitted events",
 })
 
+/**
+ * A hub commit token: the hub store's position after the chain's admitted events.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type HubCommitToken = typeof HubCommitTokenSchema.Type
 
 /**
@@ -452,6 +538,9 @@ export type HubCommitToken = typeof HubCommitTokenSchema.Type
  * deletes a synced event only when it was acknowledged at or below it, and
  * offers again every synced event above the last one it recorded when it sees
  * a new instance (a restore).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface HubWatermark {
 	readonly hubInstance: string
@@ -462,6 +551,9 @@ export interface HubWatermark {
  * The hub sequence a hub position (a commit token's, a watermark's) names, or
  * `undefined` when it does not decode. Hub positions are compared only within
  * one hub instance.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const hubSequenceOf = (position: Position): number | undefined => {
 	const envelope = decodePosition(position)
@@ -474,6 +566,9 @@ export const hubSequenceOf = (position: Position): number | undefined => {
  * and the store's failures, without the store's text. `StorageUnreachable`,
  * `StorageBusy` and `DependencyPending` are worth sending again; every other
  * is final. `ChainTooLarge` is the device's own verdict, never on the wire.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const ChainErrorSchema = /*#__PURE__*/ S.Union([
 	ChainRefused,
@@ -497,6 +592,12 @@ export const ChainErrorSchema = /*#__PURE__*/ S.Union([
 	EventNotFound,
 ])
 
+/**
+ * Why the hub refused a chain: one of the errors `ChainErrorSchema` lists.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type ChainError = typeof ChainErrorSchema.Type
 
 /**
@@ -506,6 +607,9 @@ export type ChainError = typeof ChainErrorSchema.Type
  * has every event `refused` (reason: the error's tag); a chain the hub could
  * not process now (a retryable error) has no verdicts: its events are neither
  * admitted nor refused, and the device sends them again.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const ChainResultSchema = /*#__PURE__*/ S.Struct({
 	chainId: S.String.check(S.isUUID()),
@@ -518,6 +622,12 @@ export const ChainResultSchema = /*#__PURE__*/ S.Struct({
 	description: "The hub's result for one chain: per-event verdicts, the hub commit token, or the chain's error",
 })
 
+/**
+ * The hub's result for one chain of a batch: per-event verdicts, the hub commit token, or the chain's error.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type ChainResult = typeof ChainResultSchema.Type
 
 /**
@@ -526,6 +636,9 @@ export type ChainResult = typeof ChainResultSchema.Type
  * too large to send, or one not sent), whose `error` may then be any
  * {@link SyncError}. Always names its chain: results are paired by `chainId`,
  * never by position.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type ChainReply = Omit<ChainResult, "error"> & { readonly error?: SyncError | undefined }
 
@@ -542,6 +655,9 @@ export type ChainReply = Omit<ChainResult, "error"> & { readonly error?: SyncErr
  * Where a caller needs the closure of a *result set* — to know what it is
  * missing before fetching — `FetchByFilter` answers that once for the whole
  * page rather than repeating it per event.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const FetchEventResponseSchema = /*#__PURE__*/ S.Struct({
 	id: EventIdSchema,
@@ -561,6 +677,12 @@ export const FetchEventResponseSchema = /*#__PURE__*/ S.Struct({
 	description: "Full event data from remote store",
 })
 
+/**
+ * One event as the hub serves it: its full content, as the store holds it.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type FetchEventResponse = typeof FetchEventResponseSchema.Type
 
 /**
@@ -568,6 +690,9 @@ export type FetchEventResponse = typeof FetchEventResponseSchema.Type
  * (`ReplicationStream.ts`) stores and hashes it: an event tag, a payload
  * predicate (a JSON Logic rule, or `true`), and tag-keyed lineage
  * reachability. The hub rebuilds the typed filter from it.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const SeedFilterSchema = /*#__PURE__*/ S.Struct({
 	eventTag: S.Trimmed.check(S.isNonEmpty()),
@@ -590,6 +715,9 @@ export type StreamSeed = typeof SeedFilterSchema.Encoded
 /**
  * A page of `FetchByFilter`: the events, how many match from the cursor on,
  * the next page's cursor, and the page's ancestor closure.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const FetchByFilterResponseSchema = /*#__PURE__*/ S.Struct({
 	events: S.Array(FetchEventResponseSchema),
@@ -621,6 +749,12 @@ export const FetchByFilterResponseSchema = /*#__PURE__*/ S.Struct({
 	description: "A page of events matching the filters, with the page's ancestor closure",
 })
 
+/**
+ * A page of the events matching the filters, with the page's ancestor closure.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type FetchByFilterResult = typeof FetchByFilterResponseSchema.Type
 
 // ============================================================================
@@ -647,6 +781,9 @@ export class HubUnreachable extends /*#__PURE__*/ Data.TaggedError("HubUnreachab
 /**
  * How any call to the hub may fail as a whole: the protocol version refused,
  * the caller not authenticated, or no answer at all.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type HubCallError = ProtocolTooOld | ProtocolTooNew | SyncAuthDenied | HubUnreachable
 
@@ -654,6 +791,9 @@ export type HubCallError = ProtocolTooOld | ProtocolTooNew | SyncAuthDenied | Hu
  * How reading one event from the hub (`FetchEvent`) fails: the hub does not
  * hold it, the hub's storage failed (without its text), or the call failed
  * as a whole ({@link HubCallError}).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type HubFetchError = EventNotFound | StorageFailure | HubCallError
 
@@ -714,6 +854,9 @@ export interface HubService {
  * What a `submit` answers: one reply per chain, in the order given, and the
  * hub's backup-safe watermark when the hub sent one (protocol version 5: the
  * last batch's).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface SubmitReplies {
 	readonly results: ReadonlyArray<ChainReply>
@@ -741,6 +884,9 @@ export class Hub extends /*#__PURE__*/ Context.Service<Hub, HubService>()("causa
  * its own attempt count of zero, and it unblocks the instant `P` resolves.
  * Recording the block on `C` would make an unrelated server hiccup look like a
  * hundred broken events.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface ParkedEvent {
 	readonly id: string
@@ -759,6 +905,9 @@ export interface ParkedEvent {
  * under ancestors, and `occurredAt > T` is not. A selector is the pairing, and it
  * is what a *unit of work* is made of — a survey's observations reach by lineage,
  * its GPS trail only by when it happened.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface SelectionSelector {
 	readonly selection: ReadonlyArray<LineageEventFilter<AnyRegistry>>
@@ -768,13 +917,23 @@ export interface SelectionSelector {
 	readonly to?: number
 }
 
-/** A named group of selectors — one row on a sync surface. */
+/**
+ * A named group of selectors — one row on a sync surface.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface SelectionProgressRequest {
 	readonly key: string
 	readonly selectors: ReadonlyArray<SelectionSelector>
 }
 
-/** How far a selection's locally authored events have gone to the hub. */
+/**
+ * How far a selection's locally authored events have gone to the hub.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface SelectionProgress {
 	/** Locally authored events in this bucket, sent or not. */
 	readonly total: number
@@ -793,6 +952,12 @@ export interface SelectionProgress {
 	readonly oldestPendingAt: number | null
 }
 
+/**
+ * What a device has sent and holds pending, per replication request (`buckets`), and for what matched no request (`unmatched`).
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface SelectionProgressResult {
 	readonly buckets: ReadonlyMap<string, SelectionProgress>
 	/**
@@ -812,6 +977,9 @@ export interface SelectionProgressResult {
 /**
  * Result of replicateFromRemote — indicates whether the event was fetched
  * from the remote store or already existed locally.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type ReplicationResult =
 	| { readonly _tag: "Fetched"; readonly event: FetchEventResponse }
@@ -821,6 +989,9 @@ export type ReplicationResult =
  * One reason the hub gave for refusing or quarantining a tag's events, or one
  * flag it put on admitted ones (`Flagged`: uploaded all the same, such as
  * `"older than last sync"`), with how many.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface VerdictReason {
 	readonly outcome: "Refused" | "Quarantined" | "Flagged"
@@ -832,6 +1003,9 @@ export interface VerdictReason {
  * The per-tag {@link VerdictReason}s of `verdicts` (one per refused,
  * quarantined or flagged event), sorted by outcome then reason: the one ordering every
  * store reports.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const verdictReasons = (
 	verdicts: Iterable<{
@@ -921,6 +1095,9 @@ export interface LocalTagStats {
  * never offered again; they stay stored here, marked (sync deletes nothing),
  * and `syncProgress` counts them with their reasons. A retryable answer is no
  * outcome: nothing is recorded and the events stay pending.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type SyncOutcome =
 	| { readonly _tag: "Synced"; readonly token?: HubCommitToken | undefined; readonly flag?: string | undefined }
@@ -983,6 +1160,9 @@ export class SyncQueue extends /*#__PURE__*/ Context.Service<
  * Where an event authored here stands with the hub (BK01: what an export carries and an import restores):
  * still to send (`pending`), acknowledged (`uploaded`, with the hub's `flag` when it put one), or refused or
  * quarantined at admission, with the hub's reason.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type AuthoredSyncState =
 	| { readonly state: "pending" }
@@ -990,7 +1170,12 @@ export type AuthoredSyncState =
 	| { readonly state: "refused"; readonly reason: string }
 	| { readonly state: "quarantined"; readonly reason: string }
 
-/** Options of `SyncInbox.insertReplicatedEvents`. */
+/**
+ * Options of `SyncInbox.insertReplicatedEvents`.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface ReplicatedInsertOptions {
 	/**
 	 * Events to hold as authored here, in the sync state given, not as received (`Import.run`, BK01). An
@@ -1133,6 +1318,9 @@ export class SyncStatus extends /*#__PURE__*/ Context.Service<
 /**
  * A device's registry as the hub knows it: its fingerprint and, per tag, the
  * index of its current payload revision (the handshake's `registry`).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface DeviceRegistry {
 	readonly fingerprint: string
@@ -1149,6 +1337,9 @@ export interface DeviceRegistry {
  * (`docs/architecture/threat-model.md` §3, "As of when"), and its deprecated
  * tags by the recorded registry: what the hub issued or recorded, which the
  * device cannot forge.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface DeviceRecord {
 	readonly origin: string
@@ -1260,6 +1451,9 @@ export class QuarantineStore extends /*#__PURE__*/ Context.Service<
  * The key-value surface `StreamState.layerKv` (`@causalog/sync/device`) reads and writes.
  * `@causalog/kv` adapts its backing to it (`streamStateBacking`), so a device
  * on the key-value store keeps replication state in the same backing.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface StreamStateKV {
 	readonly getString: (key: string) => Option.Option<string>

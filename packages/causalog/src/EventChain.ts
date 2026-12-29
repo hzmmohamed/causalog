@@ -16,6 +16,9 @@ import type { EventId } from "./EventHash.js"
  * One event of a chain: exactly the fields its id hashes over, plus the payload
  * revision it was encoded with (outside the id's preimage; absent for events
  * stored before it was recorded).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface PersistedEvent {
 	readonly id: EventId

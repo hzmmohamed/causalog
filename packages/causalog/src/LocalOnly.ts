@@ -16,6 +16,9 @@ import type { AnyRegistry } from "./EventRegistry.js"
  *
  * Upper bound: the set is a handful of tags (two today), checked by `Set.has`
  * per event, so the exclusion costs nothing on a 150k-event phone store.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface LocalOnlyOptions {
 	readonly localOnlyTags?: ReadonlyArray<string>
@@ -29,6 +32,9 @@ export interface LocalOnlyOptions {
  * events it meant to keep) or when any registry event backlinks a local-only
  * tag: a pushed child would carry a parent the hub never receives, and earn a
  * `ParentUnavailable` on every attempt.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const resolveLocalOnlyTags = (
 	registry: AnyRegistry,

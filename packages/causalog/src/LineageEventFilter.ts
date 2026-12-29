@@ -13,6 +13,9 @@ import type { TypedRulesLogic } from "json-logic-effect"
  * "MemberRegistered": { ids: [id3], via: "borrower" }
  * }
  * Several ids under one key mean "all of them". See {@link LineageIds}.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type GetLineageRecord<
 	Events extends Record<
@@ -38,6 +41,9 @@ export type GetLineageRecord<
  *   by more than one path (an account that is both actor and courier).
  *
  * Several ids mean "all of them", each through the same path.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type LineageIds<Id extends string = string> =
 	| ReadonlyArray<Id>
@@ -67,12 +73,23 @@ type GetLineageTags<
 		}[keyof Events[Tag]["backlinks"]]
 	: never
 
-/** A half-open `[from, to)` window on `occurredAt`; either end may be open. */
+/**
+ * A half-open `[from, to)` window on `occurredAt`; either end may be open.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface OccurredAtWindow {
 	readonly from?: DateTime.Utc
 	readonly to?: DateTime.Utc
 }
 
+/**
+ * One leaf of a filter: the events of one tag, narrowed by a payload predicate, by the ancestors they trace to, by an `occurredAt` window and by their ids. `Filter.tag(…)` builds one.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface LineageEventFilter<
 	Reg extends AnyRegistry,
 	Tag extends keyof Reg["events"] & string = keyof Reg["events"] & string,
@@ -184,6 +201,12 @@ const checkRolePaths = (
 	}
 }
 
+/**
+ * Builds one leaf of a filter on a registry's tag, checking its lineage's role paths and its payload predicate's operators. An application writes `Filter.tag(…)`, which calls it.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const makeLineageEventFilter = <
 	Reg extends AnyRegistry,
 	Tag extends keyof Reg["events"] & string,
@@ -222,6 +245,9 @@ export const makeLineageEventFilter = <
 /**
  * Leaves of either side, any of them (contract rule 3). An event matches when
  * it matches at least one part, each part evaluated on its own.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface FilterOr<
 	Reg extends AnyRegistry,
@@ -233,7 +259,12 @@ export interface FilterOr<
 	readonly eventTags: ReadonlyArray<Tag>
 }
 
-/** Every part at once: an event matches when it matches each part. */
+/**
+ * Every part at once: an event matches when it matches each part.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface FilterAnd<
 	Reg extends AnyRegistry,
 	Tag extends keyof Reg["events"] & string = keyof Reg["events"] & string,
@@ -249,20 +280,33 @@ export interface FilterAnd<
  * `or` / `and` of expressions (`Filter.or`, `Filter.and`). Every read, count,
  * subscription and context entry takes one. There is no `not` (DR-01):
  * absence is a query answer.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type FilterExpr<
 	Reg extends AnyRegistry,
 	Tag extends keyof Reg["events"] & string = keyof Reg["events"] & string,
 > = LineageEventFilter<Reg, Tag> | FilterOr<Reg, Tag> | FilterAnd<Reg, Tag>
 
-/** The tags an expression can select. */
+/**
+ * The tags an expression can select.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type TagsOfFilter<F> = F extends { readonly eventTag: infer Tag extends string }
 	? Tag
 	: F extends { readonly eventTags: ReadonlyArray<infer Tag extends string> }
 		? Tag
 		: never
 
-/** The registry an expression is typed by. */
+/**
+ * The registry an expression is typed by.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type RegistryOfFilter<F> =
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any -- infer requires any in conditional type
 	F extends LineageEventFilter<infer R, any>

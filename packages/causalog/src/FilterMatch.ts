@@ -7,7 +7,12 @@ import type { AnyRegistry } from "./EventRegistry.js"
 import type { FilterExpr, LineageEventFilter, OccurredAtWindow } from "./LineageEventFilter.js"
 import type { LineageCondition } from "./FilterLeaves.js"
 
-/** Compile a window once into a predicate over epoch millis. */
+/**
+ * Compile a window once into a predicate over epoch millis.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const windowContains = (
 	window: OccurredAtWindow | undefined
 ): ((occurredAtMs: number) => boolean) => {
@@ -22,6 +27,9 @@ export const windowContains = (
  * never "no match". A defect: the predicate is one no filter builder makes
  * (`makeLineageEventFilter` refuses it), so the code that built it is wrong.
  * `predicate` is the rule, `cause` what it threw.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class PredicateThrew extends Schema.TaggedError<PredicateThrew>()("PredicateThrew", {
 	predicate: Schema.Unknown,
@@ -37,6 +45,9 @@ export class PredicateThrew extends Schema.TaggedError<PredicateThrew>()("Predic
  * the predicate semantics the SQL stores share (DR-02, `json-logic-effect`'s
  * `matchesUnsafe`). Throws {@link PredicateThrew} when the
  * predicate throws.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const matchesPayload = (payload: unknown, predicate: unknown): boolean => {
 	if (predicate === true) return true
@@ -47,7 +58,12 @@ export const matchesPayload = (payload: unknown, predicate: unknown): boolean =>
 	}
 }
 
-/** The minimum a store must know about an event to match it. */
+/**
+ * The minimum a store must know about an event to match it.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface MatchableEvent {
 	/** The event's own id (a filter's `ids`). */
 	readonly id: string
@@ -159,6 +175,9 @@ const evaluate = (
  * {@link PredicateThrew}. `matcher.admitsWithoutPayload` answers
  * with every payload predicate taken as true, so a store can skip payload
  * reads for events no leaf could accept (with no `not`, it is a superset).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const filterMatcher = <Reg extends AnyRegistry>(expr: FilterExpr<Reg>) => {
 	const compiled = compile(expr as FilterExpr<AnyRegistry, string>)
@@ -172,4 +191,10 @@ export const filterMatcher = <Reg extends AnyRegistry>(expr: FilterExpr<Reg>) =>
 	return Object.assign(matches, { admitsWithoutPayload })
 }
 
+/**
+ * A predicate on stored events built from a filter, with `admitsWithoutPayload` to judge an event before its payload is read.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type FilterMatcher = ReturnType<typeof filterMatcher>

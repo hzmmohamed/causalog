@@ -55,6 +55,9 @@ type InputSlot<Tag extends string = string, Name extends string = string> = {
 
 /**
  * Type guard for NodeRef
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const isNodeRef = (value: unknown): value is NodeRef => {
 	return (
@@ -64,6 +67,9 @@ export const isNodeRef = (value: unknown): value is NodeRef => {
 
 /**
  * Type guard for InputSlot
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const isInputSlot = (value: unknown): value is InputSlot => {
 	return (
@@ -109,6 +115,9 @@ type BacklinkValue<Tag extends string> = EventId<Tag> | NodeRef<Tag> | InputSlot
  * optional backlink (`addBacklink` without `required: true`) stays optional
  * here too — a writer may omit the key entirely, exactly as `.add`'s
  * `ConstrainedBacklinks` allows.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type ChainBacklinks<
 	EReg extends AnyRegistry,
@@ -515,6 +524,8 @@ type EventOrFn<
  * // No slot is left: a command's handler returns it, or a store appends it
  * const result = yield* store.append(chain)
  * ```
+ * @since 0.1.0
+ * @public
  */
 export class DraftEventChain<
 	EReg extends AnyRegistry,
@@ -536,6 +547,9 @@ export class DraftEventChain<
 	 * passes the running actor's), each actor backlink of an added event is
 	 * pre-filled from the principal of its kind (`Registry.define`'s `actor`);
 	 * the type does not let `add` set one.
+	 *
+	 * @since 0.1.0
+	 * @public
 	 */
 	static make<EReg extends AnyRegistry>(
 		registry: EReg,
@@ -1193,11 +1207,17 @@ const idsOfChains = <
 export namespace DraftEventChain {
 	/**
 	 * The shape of the Defined type-parameter: maps node name -> event tag.
+	 *
+	 * @since 0.1.0
+	 * @public
 	 */
 	export type Defined = DefinedNodes
 
 	/**
 	 * The shape of the Required type-parameter: maps input-slot name -> event tag.
+	 *
+	 * @since 0.1.0
+	 * @public
 	 */
 	export type Required = RequiredInputs
 
@@ -1207,6 +1227,8 @@ export namespace DraftEventChain {
 	 * @example
 	 * type MyDefined = DraftEventChain.InferDefined<typeof myChain>
 	 * // => { org: "OrganizationCreated"; project: "ProjectCreated" }
+	 * @since 0.1.0
+	 * @public
 	 */
 	export type InferDefined<T> = DefinedOf<T>
 
@@ -1216,6 +1238,8 @@ export namespace DraftEventChain {
 	 * @example
 	 * type MyRequired = DraftEventChain.InferRequired<typeof myChain>
 	 * // => { projectId: "ProjectCreated" }
+	 * @since 0.1.0
+	 * @public
 	 */
 	export type InferRequired<T> = RequiredOf<T>
 
@@ -1226,6 +1250,8 @@ export namespace DraftEventChain {
 	 * @example
 	 * type Result = DraftEventChain.ExecutionResult<typeof myChain>
 	 * // => { readonly org: EventId<"OrganizationCreated">; ... }
+	 * @since 0.1.0
+	 * @public
 	 */
 	export type ExecutionResult<T> = {
 		readonly [K in keyof InferDefined<T> & string]: EventId<InferDefined<T>[K]>
@@ -1237,6 +1263,8 @@ export namespace DraftEventChain {
 	 * @example
 	 * type MyAppended = DraftEventChain.InferAppended<typeof myChain>
 	 * // => "AuditLogCreated" | "NotificationSent"
+	 * @since 0.1.0
+	 * @public
 	 */
 	export type InferAppended<T> = AppendedOf<T>
 
@@ -1244,9 +1272,17 @@ export namespace DraftEventChain {
 	 * Concatenates satisfied chains into one, in list order, keeping their
 	 * names (`names: "keep"`, the default) or renaming each chain's to
 	 * `"<index>:<name>"` (`names: "indexed"`); see `concatChains`.
+	 *
+	 * @since 0.1.0
+	 * @public
 	 */
 	export const concat = concatChains
 
-	/** Each chain's ids out of the `all` of an indexed `concat`'s append; see `idsOfChains`. */
+	/**
+	 * Each chain's ids out of the `all` of an indexed `concat`'s append; see `idsOfChains`.
+	 *
+	 * @since 0.1.0
+	 * @public
+	 */
 	export const idsPerChain = idsOfChains
 }

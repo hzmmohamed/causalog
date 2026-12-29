@@ -16,12 +16,23 @@ import type { EventChain, PersistedEvent } from "./EventChain.js"
 import type { FilterExpr } from "./LineageEventFilter.js"
 import type { AnyRegistry } from "./EventRegistry.js"
 
-/** A chain's event-time span, epoch ms. */
+/**
+ * A chain's event-time span, epoch ms.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface ChainBounds {
 	readonly first: number
 	readonly last: number
 }
 
+/**
+ * Which pending chains `selectPendingChains` selects, and how many.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface PendingChainsOptions {
 	/**
 	 * Select only the pending events this filter matches, and their pending
@@ -101,6 +112,9 @@ export const sliceChain = <E extends { readonly id: string; readonly backlinks: 
  * Shared by every store so the budget means the same thing everywhere; the KV
  * store applies the same rule to index entries before materialising, the
  * others apply it to chains they have already built.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const takeWithinBudget = <A>(
 	items: Iterable<A>,
@@ -131,10 +145,20 @@ const eventBounds = (events: ReadonlyArray<PersistedEvent>): ChainBounds =>
 		{ first: Number.POSITIVE_INFINITY, last: Number.NEGATIVE_INFINITY }
 	)
 
-/** A chain's event-time span. */
+/**
+ * A chain's event-time span.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const chainBounds = (chain: EventChain): ChainBounds => eventBounds(chain.events)
 
-/** Post-hoc selection, for stores that build every chain anyway. */
+/**
+ * Post-hoc selection, for stores that build every chain anyway.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const selectPendingChains = (
 	chains: ReadonlyArray<EventChain>,
 	options: PendingChainsOptions | undefined

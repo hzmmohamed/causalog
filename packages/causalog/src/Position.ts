@@ -15,6 +15,9 @@ import type { OnUndecodable } from "./EventStore.js"
  * store refuses a position another instance issued
  * ({@link PositionFromAnotherInstance}) rather than compare it. The numeric
  * view stays the `Sequenced` capability's (contract rule 2).
+ *
+ * @since 0.1.0
+ * @public
  */
 export const Position = Schema.String.pipe(Schema.brand("Position"))
 export type Position = typeof Position.Type
@@ -47,6 +50,9 @@ export const decodePosition = (position: Position): Option.Option<PositionEnvelo
  * within the instance that issued them; a store's instance id changes when it
  * is restored from a backup, so a position from before the restore is refused
  * here rather than silently compared.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class PositionFromAnotherInstance extends Schema.TaggedError<PositionFromAnotherInstance>()(
 	"PositionFromAnotherInstance",
@@ -69,6 +75,9 @@ export class PositionFromAnotherInstance extends Schema.TaggedError<PositionFrom
  * (`docs/architecture/queries.md` §4): a position this store has not reached,
  * so not one it issued (a forged token, or one from a store restored to an
  * earlier point). Refused at once, never waited on.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class PositionAhead extends Schema.TaggedError<PositionAhead>()("PositionAhead", {
 	/** The position the token names. */
@@ -107,6 +116,9 @@ export const positionAtOrBefore = (
  * store's positions; the relational projectors need it, because the
  * read-your-writes protocol depends on their integer checkpoints. Generic
  * consumers never build positions.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const sequencePosition = (seq: number): Position => encodePosition({ v: 1, kind: "seq", seq })
 
@@ -137,6 +149,9 @@ export const positionSequence = (
  * or before `upTo` (inclusive). `captureContext`'s `at` as `upTo` reads the
  * snapshot; an `AppendResult.position` as `from` reads what came after it.
  * A position another instance issued is refused (`PositionFromAnotherInstance`).
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface QueryBounds {
 	readonly from?: Position
@@ -164,9 +179,20 @@ export const sequenceBounds = (
 	)
 }
 
-/** Where a subscription starts. */
+/**
+ * Where a subscription starts.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type SubscribeFrom = Position | "beginning" | "now"
 
+/**
+ * A subscription's options: where it starts, the position it stops at (`until`), and what it does with an event it cannot decode.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface SubscribeOptions {
 	/**
 	 * Default `"beginning"`. A position another store instance issued, or one
@@ -187,7 +213,12 @@ export interface SubscribeOptions {
 	readonly onUndecodable?: OnUndecodable
 }
 
-/** One delivered event and the position after it. Save the position with your writes. */
+/**
+ * One delivered event and the position after it. Save the position with your writes.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface Delivered<N> {
 	readonly event: N
 	readonly position: Position

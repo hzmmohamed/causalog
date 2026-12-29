@@ -21,6 +21,8 @@
  * refuses while the store holds any ({@link UnknownTagsHeld}).
  *
  * @module
+ * @since 0.1.0
+ * @public
  */
 import { Context, Effect, FileSystem, Option, Path, Schema as S, Stream } from "effect"
 
@@ -39,13 +41,23 @@ import type { AuthoredSyncState } from "./SyncPorts.js"
 
 export { defaultSegmentSize }
 
-/** Where an export writes its segments: each segment's text under its key. */
+/**
+ * Where an export writes its segments: each segment's text under its key.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface SegmentSink<E = never> {
 	/** Stores `text` under `key`, replacing what was there. */
 	readonly write: (key: string, text: string) => Effect.Effect<void, E>
 }
 
-/** Options of {@link run}. */
+/**
+ * Options of {@link run}.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface ExportOptions<E = never> {
 	/** Where the segments go. */
 	readonly to: SegmentSink<E>
@@ -53,7 +65,12 @@ export interface ExportOptions<E = never> {
 	readonly segmentSize?: number | undefined
 }
 
-/** One segment an export wrote. */
+/**
+ * One segment an export wrote.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface SegmentWritten {
 	readonly key: string
 	/** The positions of its first and last events (0 and 0 for an empty store's one segment). */
@@ -64,7 +81,12 @@ export interface SegmentWritten {
 	readonly digest: string
 }
 
-/** What {@link run} answers: how many events it wrote, how many of them pending, and its segments in order. */
+/**
+ * What {@link run} answers: how many events it wrote, how many of them pending, and its segments in order.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface Exported {
 	readonly events: number
 	readonly pending: number
@@ -74,6 +96,9 @@ export interface Exported {
 /**
  * The store holds events of tags its registry does not declare: no read delivers them, so an export would
  * leave them out. Export with a registry that declares them. Final.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class UnknownTagsHeld extends S.TaggedError<UnknownTagsHeld>()("UnknownTagsHeld", {
 	tags: S.Array(S.Struct({ tag: S.String, count: S.Number })),
@@ -83,6 +108,9 @@ export class UnknownTagsHeld extends S.TaggedError<UnknownTagsHeld>()("UnknownTa
  * {@link toDirectory} was given a directory that already holds files: an older export's segments would
  * sit beside the new ones, and the import would refuse the mix. Export into an empty or absent directory.
  * Final for that directory.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class DestinationNotEmpty extends S.TaggedError<DestinationNotEmpty>()("DestinationNotEmpty", {
 	directory: S.String,
@@ -93,6 +121,9 @@ export class DestinationNotEmpty extends S.TaggedError<DestinationNotEmpty>()("D
  * Writes the log of `store` (a store layer's built context) to `options.to`, as segments in position
  * order. Fails with what the destination fails with, with the store's read failure, or with
  * {@link UnknownTagsHeld}.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const run = <E>(
 	store: Context.Context<EventStore>,
@@ -175,7 +206,12 @@ export const run = <E>(
 		return { events: written.reduce((n, segment) => n + segment.count, 0), pending, segments: written }
 	})
 
-/** A destination in memory: `segments` holds each segment's text by its key. */
+/**
+ * A destination in memory: `segments` holds each segment's text by its key.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const toMemory = (): { readonly to: SegmentSink; readonly segments: ReadonlyMap<string, string> } => {
 	const segments = new Map<string, string>()
 	return { to: { write: (key, text) => Effect.sync(() => void segments.set(key, text)) }, segments }
@@ -185,6 +221,9 @@ export const toMemory = (): { readonly to: SegmentSink; readonly segments: Reado
  * A destination in a directory, created when absent and refused when it holds anything
  * ({@link DestinationNotEmpty}): one file a segment, named by its key. A segment is written beside its
  * name and renamed into place, so a file of the segment's name is always whole.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const toDirectory = (
 	directory: string

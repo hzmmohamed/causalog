@@ -43,6 +43,9 @@ const BASE32_ALPHABET = "abcdefghijklmnopqrstuvwxyz234567"
  * Runtime shape of a content-addressed event id: a multibase 'b' prefix followed by lowercase RFC-4648 base32
  * (no padding) of the sha2-256 multihash. Its type is a plain string: the kit's `Id(tag)` and
  * `Id.existing(tag)` build on it and give an `EventId<Tag>`.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const EventIdString = Schema.String.check(Schema.isPattern(/^b[a-z2-7]+$/)).annotate({
 	identifier: "EventIdString",
@@ -52,6 +55,9 @@ export const EventIdString = Schema.String.check(Schema.isPattern(/^b[a-z2-7]+$/
 /**
  * The wire and persistence schema of an event id whose tag is not known: `EventIdString`, decoded as an
  * {@link EventId}. The id's brand is a type only, so what it decodes and encodes is the string.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const EventIdSchema: Schema.Codec<EventId, string> = EventIdString.pipe(Schema.brand("EventId")).annotate({
 	identifier: "EventId",
@@ -90,7 +96,12 @@ const base32LowerNoPad = (bytes: Uint8Array): string => {
 // Canonical form, version 1 (`docs/spec/event-id.md` §3)
 // ============================================================================
 
-/** Why a value has no canonical form (`docs/spec/event-id.md` §3 rules 3–5, §6). */
+/**
+ * Why a value has no canonical form (`docs/spec/event-id.md` §3 rules 3–5, §6).
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const CanonicalRefusal = Schema.Literals([
 	"U+0000",
 	"lone surrogate",
@@ -111,6 +122,9 @@ export type CanonicalRefusal = typeof CanonicalRefusal.Type
  * payload encode step of an append and by every store's replicated insert,
  * before any storage error can occur. `path` is a JSON Pointer into the event
  * (`/payload/...`) or into the encoded payload.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class PayloadNotCanonical extends Schema.TaggedError<PayloadNotCanonical>()("PayloadNotCanonical", {
 	reason: CanonicalRefusal,
@@ -171,6 +185,9 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> => {
  * (§3 "Equivalence with today"). It does not normalise: strings are NFC'd by
  * the payload encode step ({@link normalizePayload}), and a stored payload is
  * hashed as given.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const canonicalStringify = (value: unknown, path = ""): string => {
 	if (value === null || value === undefined) return "null"
@@ -425,6 +442,8 @@ export const personalCommitment = (salt: Uint8Array, encodedValue: unknown): { r
  * @param event.backlinks   Resolved parent IDs, keyed by backlink name. Each
  *                          value is itself an {@link EventId}; this is what makes
  *                          the structure a Merkle DAG.
+ * @since 0.1.0
+ * @experimental
  */
 export const hashEvent = <Tag extends string = string>(event: {
 	readonly tag: Tag
@@ -472,6 +491,9 @@ export const hashEvent = <Tag extends string = string>(event: {
  * the same scope produce the same key on every store, forever. Callers are
  * responsible for normalizing the value first (sorting arrays whose order is not
  * semantic); {@link canonicalStringify} only fixes the serialisation.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const hashCanonical = (value: unknown): string => {
 	const digest = sha256(new TextEncoder().encode(canonicalStringify(value)))

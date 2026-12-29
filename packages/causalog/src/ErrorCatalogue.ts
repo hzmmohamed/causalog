@@ -19,7 +19,12 @@
  * with no detail.
  */
 
-/** Where in the library the error arises. */
+/**
+ * Where in the library the error arises.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export type ErrorLayer =
 	| "definition"
 	| "append"
@@ -30,7 +35,12 @@ export type ErrorLayer =
 	| "projection"
 	| "surface"
 
-/** One error's row in the catalogue. */
+/**
+ * One error's row in the catalogue.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface ErrorCatalogueEntry {
 	readonly layer: ErrorLayer
 	/** An expected error is part of the API (typed, documented); a defect is a bug. */
@@ -409,7 +419,12 @@ const entries = {
 	UnitNotInteractive: defect("projection", "A unit given to the read-freshness layer is not INTERACTIVE: the drain owns it."),
 } as const satisfies Record<string, EntryData>
 
-/** Every error the library can return, keyed by its tag (the class name), each with its link. */
+/**
+ * Every error the library can return, keyed by its tag (the class name), each with its link.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const ErrorCatalogue: { readonly [Tag in keyof typeof entries]: (typeof entries)[Tag] & { readonly link: string } } =
 	Object.fromEntries(
 		Object.entries(entries).map(([tag, entry]) => [tag, { ...entry, link: `${errorsPage}#${tag.toLowerCase()}` }]),

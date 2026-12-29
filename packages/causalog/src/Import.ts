@@ -26,6 +26,8 @@
  * its own: positions issued by the exporting store mean nothing here (`queries.md` §4).
  *
  * @module
+ * @since 0.1.0
+ * @public
  */
 import { Context, Effect, FileSystem, Path, Result, Schema as S } from "effect"
 
@@ -38,7 +40,12 @@ import type { PlatformError } from "effect/PlatformError"
 import type { StorageFailure } from "./StoreErrors.js"
 import type { AuthoredSyncState, FetchEventResponse } from "./SyncPorts.js"
 
-/** Where an import reads segments from: their keys, and each one's text. */
+/**
+ * Where an import reads segments from: their keys, and each one's text.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface SegmentSource<E = never> {
 	/** The keys of every segment, in any order. */
 	readonly keys: Effect.Effect<ReadonlyArray<string>, E>
@@ -46,13 +53,23 @@ export interface SegmentSource<E = never> {
 	readonly read: (key: string) => Effect.Effect<string, E>
 }
 
-/** Options of {@link run}. */
+/**
+ * Options of {@link run}.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface ImportOptions<E = never> {
 	/** Where the segments come from. */
 	readonly from: SegmentSource<E>
 }
 
-/** What {@link run} answers: how many segments it read, how many events they held, and how many of those pending. */
+/**
+ * What {@link run} answers: how many segments it read, how many events they held, and how many of those pending.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface Imported {
 	readonly segments: number
 	readonly events: number
@@ -66,6 +83,9 @@ export interface Imported {
  * its events (`cause`), or a segment next to it is missing (the reason names the positions). With no
  * segment at all, `segment` is empty. Final: the export is damaged or incomplete, or not one `Export.run`
  * wrote.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class SegmentRefused extends S.TaggedError<SegmentRefused>()("SegmentRefused", {
 	segment: S.String,
@@ -191,6 +211,9 @@ const missing = (after: number, before: number) =>
  * Replays the segments of `options.from` into `store` (a store layer's built context), in position order,
  * through its replicated insert, once the whole export passed its checks. Fails with what the source fails
  * with, with {@link SegmentRefused}, or with the store's storage failure.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const run = <E>(
 	store: Context.Context<SyncInbox>,
@@ -267,13 +290,23 @@ export const run = <E>(
 		return { segments: ranged.length, events, pending }
 	})
 
-/** A source over segments in memory, by key (what `Export.toMemory` collects). */
+/**
+ * A source over segments in memory, by key (what `Export.toMemory` collects).
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const fromMemory = (segments: ReadonlyMap<string, string>): SegmentSource<never> => ({
 	keys: Effect.sync(() => [...segments.keys()]),
 	read: (key) => Effect.sync(() => segments.get(key) ?? ""),
 })
 
-/** A source over a directory `Export.toDirectory` wrote: its `<from>-<to>.ndjson` files. */
+/**
+ * A source over a directory `Export.toDirectory` wrote: its `<from>-<to>.ndjson` files.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const fromDirectory = (
 	directory: string
 ): Effect.Effect<SegmentSource<PlatformError>, never, FileSystem.FileSystem | Path.Path> =>

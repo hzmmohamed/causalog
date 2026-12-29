@@ -78,11 +78,20 @@ type BacklinkTargets<Definition> =
  * requirements; it fails with a {@link BacklinkMigrationFailure}.
  *
  * A union `Tags` gives a discriminated union on `tag` (polymorphic backlinks).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type ClosureNode<Events extends ClosureEvents, Tags extends keyof Events & string> = {
 	[T in Tags]: ClosureNodeSingle<Events, T>
 }[Tags]
 
+/**
+ * An event of the causal past of one tag, as `migrate` sees it: one member of {@link ClosureNode}.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface ClosureNodeSingle<
 	Events extends ClosureEvents,
 	Tag extends keyof Events & string,
@@ -111,7 +120,12 @@ export interface ClosureNodeSingle<
 	readonly follow: ClosureFollow<Events, Tag>
 }
 
-/** The events `follow` reaches from a closure node of `Tag`: an Effect per backlink key. */
+/**
+ * The events `follow` reaches from a closure node of `Tag`: an Effect per backlink key.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 
 export type ClosureFollow<Events extends ClosureEvents, Tag extends keyof Events & string> = {
 	readonly [K in ReadRequiredBacklinkKeys<Events[Tag]["backlinks"]> & string]: Effect.Effect<
@@ -130,6 +144,9 @@ export type ClosureFollow<Events extends ClosureEvents, Tag extends keyof Events
 /**
  * What `addBacklink` stores on the event definition, in registration order.
  * `migrate` is erased here; `addBacklink` types it.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface BacklinkMigrationSpec {
 	readonly key: string
@@ -142,7 +159,12 @@ export interface BacklinkMigrationSpec {
 	) => Effect.Effect<unknown, unknown, never>
 }
 
-/** The migrations registered for `tag`, in the order they were added. */
+/**
+ * The migrations registered for `tag`, in the order they were added.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const backlinkMigrationsOf = (
 	registry: AnyRegistry,
 	tag: string

@@ -8,6 +8,9 @@ import type { Stream } from "effect"
  * ReadContext - A highly-typed, multi-stream snapshot of the graph at one
  * store position (`at`). F represents the specific record of filters defined
  * in the command or requirement.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 /* eslint-disable @typescript-eslint/no-explicit-any -- type erasure required for generic filter boundary and conditional type matching */
 export interface ReadContext<
@@ -41,12 +44,22 @@ export interface ReadContext<
 	readonly advisory?: Readonly<Record<string, AdvisoryRead | undefined>>
 }
 
-/** Why a read is advisory: said by the command that declares it, never interpreted. */
+/**
+ * Why a read is advisory: said by the command that declares it, never interpreted.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface AdvisoryRead {
 	readonly reason: string
 }
 
-/** Options of `captureContext`. */
+/**
+ * Options of `captureContext`.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface CaptureOptions<F> {
 	/**
 	 * Reads, by key, that are advisory: read inside the snapshot like any

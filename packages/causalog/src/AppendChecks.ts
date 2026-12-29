@@ -349,6 +349,9 @@ export const enforceBacklinkTags = <E extends { readonly _tag: string }>(
 /**
  * Runtime backstop for `EmittableTag`: fails with `DeprecatedEventEmitted` on
  * the first deprecated tag. Every store's `append` runs it before writing.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const ensureEmittable = (
 	registry: AnyRegistry,

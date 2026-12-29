@@ -9,6 +9,9 @@ import type { AnyRegistry } from "./EventRegistry.js"
  *
  * Every store layer takes these options (`Memory.layer`, `Sqlite.layer`,
  * `Postgres.layer`, `Kv.layer`).
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface RetentionOptions extends LocalOnlyOptions {
 	/**

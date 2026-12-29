@@ -12,6 +12,9 @@ import type { DistributedEventId } from "./GraphNode.js"
 /**
  * A schema with no service requirements (v3's `SchemaNoContext`).
  * Payload schemas are decoded by the stores with nothing in context.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 // `unknown` instead of `any` here makes every concrete payload's `.Type` collapse to `unknown`
 // for every reader (confirmed: tsgo TS18046/TS2571 on `delivered.event.payload`,
@@ -20,6 +23,12 @@ import type { DistributedEventId } from "./GraphNode.js"
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- see comment above
 export type SchemaNoContext = Schema.Codec<any, any, never, never>
 
+/**
+ * An event's tag, as a schema: a trimmed, non-empty string.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const EventTagSchema = Schema.Trimmed.check(Schema.isNonEmpty())
 
 // ============================================================================
@@ -31,6 +40,9 @@ const OptionalBacklinkBrand: unique symbol = Symbol.for("causalog/OptionalBackli
 /**
  * Branded type marking a backlink as optional in the schema.
  * Created only via the `opt()` callback in `.add()` or internally by `.addBacklink()`.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type OptionalBacklink<T extends string> = {
 	readonly [OptionalBacklinkBrand]: true
@@ -51,6 +63,9 @@ const RequiredFromNowBrand: unique symbol = Symbol.for("causalog/RequiredFromNow
  * An {@link OptionalBacklink} to readers, which cannot tell from the type which
  * revision they hold; required of writers. `requiredFrom` is the payload
  * revision (`rev`) from which events must carry it.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type RequiredFromNow<T extends string> = OptionalBacklink<T> & {
 	readonly [RequiredFromNowBrand]: true
@@ -64,6 +79,9 @@ function mkRequiredFromNow<T extends string>(target: T | ReadonlyArray<T>, requi
 
 /**
  * Unwrap: if T is OptionalBacklink<Tag>, return Tag. Otherwise return T unchanged.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type UnwrapBacklinkTarget<T> = T extends OptionalBacklink<infer Tag> ? Tag : T
 
@@ -84,18 +102,31 @@ export type WritePayloadSchema<Definition> = Definition extends {
 		? Payload
 		: never
 
-/** The encoded payload a writer supplies for an event definition. */
+/**
+ * The encoded payload a writer supplies for an event definition.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type WritePayloadEncoded<Definition> = Schema.Codec.Encoded<WritePayloadSchema<Definition>>
 
 /**
  * The keys a reader always finds in a read event's `backlinks`: not wrapped in OptionalBacklink.
  * A `"from-now"` key is not among them: old events lack it.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type ReadRequiredBacklinkKeys<Backlinks extends Record<string, unknown>> = {
 	[K in keyof Backlinks]: Backlinks[K] extends OptionalBacklink<string> ? never : K
 }[keyof Backlinks]
 
-/** The keys a reader may find absent from a read event's `backlinks`: optional and `"from-now"` keys. */
+/**
+ * The keys a reader may find absent from a read event's `backlinks`: optional and `"from-now"` keys.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type ReadOptionalBacklinkKeys<Backlinks extends Record<string, unknown>> = {
 	[K in keyof Backlinks]: Backlinks[K] extends OptionalBacklink<string> ? K : never
 }[keyof Backlinks]
@@ -120,6 +151,9 @@ export type WriteOptionalBacklinkKeys<Backlinks extends Record<string, unknown>>
 
 /**
  * Runtime check: is this value an OptionalBacklink marker?
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export function isOptionalBacklink(value: unknown): value is OptionalBacklink<string> {
 	return (
@@ -130,7 +164,12 @@ export function isOptionalBacklink(value: unknown): value is OptionalBacklink<st
 	)
 }
 
-/** Runtime check: is this value a {@link RequiredFromNow} marker (a `"from-now"` backlink)? */
+/**
+ * Runtime check: is this value a {@link RequiredFromNow} marker (a `"from-now"` backlink)?
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export function isRequiredFromNow(value: unknown): value is RequiredFromNow<string> {
 	return isOptionalBacklink(value) && Predicate.hasProperty(value, RequiredFromNowBrand) && value[RequiredFromNowBrand] === true
 }
@@ -138,7 +177,12 @@ export function isRequiredFromNow(value: unknown): value is RequiredFromNow<stri
 /** May a writer omit this backlink? An optional one that is not `"from-now"`. */
 export const isWriteOptionalBacklink = (value: unknown): boolean => isOptionalBacklink(value) && !isRequiredFromNow(value)
 
-/** The tags a backlink definition (`backlinks[key]` of a registered event) may point at. */
+/**
+ * The tags a backlink definition (`backlinks[key]` of a registered event) may point at.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export const backlinkTargets = (definition: unknown): ReadonlyArray<string> => {
 	const raw = isOptionalBacklink(definition) ? definition.target : definition
 	return Array.isArray(raw) ? (raw as ReadonlyArray<string>) : typeof raw === "string" ? [raw] : []
@@ -147,6 +191,9 @@ export const backlinkTargets = (definition: unknown): ReadonlyArray<string> => {
 /**
  * Is the backlink a union — declared with an array, required or optional? Its
  * parent may be any member, and `backlink_paths` keys it by `[Tag]`.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const isUnionBacklink = (definition: unknown): boolean =>
 	Array.isArray(isOptionalBacklink(definition) ? definition.target : definition)
@@ -162,6 +209,9 @@ export const ghostTagOf = (definition: unknown): string => backlinkTargets(defin
  * checked out. `undefined` when the key declares nothing to check (an
  * undeclared key — a different bug, not this one) or `actualTag` is one of
  * the declared tags.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const backlinkTagMismatch = (
 	registry: AnyRegistry,
@@ -229,6 +279,9 @@ const refuseSecrets = (method: string, tag: string, payload: Parameters<typeof s
  *   while a retry of the same run keeps its ids.
  * - `{ key: [...] }`: as `"content"`; the named non-personal payload fields
  *   (and the backlinks) are what make two recordings one fact.
+ *
+ * @since 0.1.0
+ * @public
  */
 export type IdentityMode = "content" | "content-per-run" | "occurrence" | { readonly key: ReadonlyArray<string> }
 
@@ -1154,6 +1207,9 @@ export interface DeprecationInfo<SupersededBy extends string = string> {
  * The tags that may still be emitted: every registered tag except deprecated
  * ones. Writers (`DraftEventChain`, `emits`) are constrained to it;
  * readers (filters, subscriptions, decoding) use every tag.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type EmittableTag<Reg extends AnyRegistry> = {
 	[K in keyof Reg["events"] & string]: Reg["events"][K] extends {

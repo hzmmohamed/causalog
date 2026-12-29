@@ -39,6 +39,9 @@ const ghostFetchLatency = Metric.histogram("causalog_ghost_node_fetch_latency_ms
  * the walk reached is not in the store (`EventNotFound`), or the event it
  * read carries a tag the backlink does not declare (`EventTagMismatched`,
  * whose `expectedTag` lists the declared tags joined by `" | "`).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type AncestorError = ReadFailure | EventNotFound | EventTagMismatched
 
@@ -49,6 +52,9 @@ type TargetTag<Target> = Target extends readonly string[] ? Target[number] & str
  * The parents of an event of `Tag`, as ghosts: each required key a
  * {@link AncestorNode}, each optional key an effect of an optional ghost (the
  * walk knows whether it is set only once it has read the child).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type Ancestors<Reg extends AnyRegistry, Tag extends keyof Reg["events"] & string> = {
 	readonly [K in ReadRequiredBacklinkKeys<Reg["events"][Tag]["backlinks"]> & string]: AncestorNode<
@@ -90,6 +96,9 @@ interface PolymorphicGhostMethods<Reg extends AnyRegistry, Tag extends keyof Reg
 /**
  * One ancestor in the walk, not yet read. On a union of tags (a polymorphic
  * backlink) it also has `narrow` and `match`.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type AncestorNode<Reg extends AnyRegistry, Tag extends keyof Reg["events"] & string> = BaseAncestorNode<
 	Reg,
@@ -100,6 +109,9 @@ export type AncestorNode<Reg extends AnyRegistry, Tag extends keyof Reg["events"
 /**
  * A stored event with its opt-in ancestor walk, `follow`: beside the ids its
  * `backlinks` holds, each key's ghost (its `id` reads it).
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export type WithAncestors<
 	Reg extends AnyRegistry,
@@ -243,6 +255,8 @@ const makeGhost = (
  * const comment = yield* store.getById(commentId, "Comment")
  * const org = yield* withAncestors(registry, comment).follow.parent.follow.org.fetch
  * ```
+ * @since 0.1.0
+ * @experimental
  */
 export const withAncestors = <Reg extends AnyRegistry, Tag extends keyof Reg["events"] & string>(
 	registry: Reg,

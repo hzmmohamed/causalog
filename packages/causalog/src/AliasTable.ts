@@ -29,7 +29,12 @@ import type { ReplicatedEventRefused } from "./Replication.js"
 import type { StorageFailure } from "./StoreErrors.js"
 import type { FetchEventResponse } from "./SyncPorts.js"
 
-/** One rewrite applied to a store, as its layout record names it. */
+/**
+ * One rewrite applied to a store, as its layout record names it.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface RewriteRecord {
 	/** The rewrite's id: the same on the hub and on every device that applied it. */
 	readonly id: string
@@ -41,7 +46,12 @@ export interface RewriteRecord {
 	readonly aliases: number
 }
 
-/** What {@link AliasTable}'s `swap` takes: a rewrite's id and record, its whole new history and its id map. */
+/**
+ * What {@link AliasTable}'s `swap` takes: a rewrite's id and record, its whole new history and its id map.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface SwapRequest {
 	readonly id: string
 	readonly transform: string
@@ -52,7 +62,12 @@ export interface SwapRequest {
 	readonly aliases: ReadonlyMap<string, string>
 }
 
-/** What a `swap` did. */
+/**
+ * What a `swap` did.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface SwapResult {
 	/** The rewrite's record, as the store holds it. */
 	readonly record: RewriteRecord
@@ -64,7 +79,12 @@ export interface SwapResult {
 	readonly removed: number
 }
 
-/** The alias table of a store (see the module's comment). Every store layer provides it. */
+/**
+ * The alias table of a store (see the module's comment). Every store layer provides it.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export class AliasTable extends Context.Service<
 	AliasTable,
 	{

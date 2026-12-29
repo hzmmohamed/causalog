@@ -22,12 +22,20 @@ import type { UndecodableEvent } from "./EventStore.js"
 import type { StoredEvent } from "./Event.js"
 import type { EventDeletionRefused, ReadFailure, StorageFailure } from "./StoreErrors.js"
 
-/** A store's number for an event's place in its order (a `Sequenced` store's). */
+/**
+ * A store's number for an event's place in its order (a `Sequenced` store's).
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export type SequenceNumber = number & Brand.Brand<"SequenceNumber">
 
 /**
  * One stored row of a range read (`readRange`): the node, or the marker of a
  * row this build cannot decode, with an estimate of its stored size.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export interface RangeItem {
 	readonly item: StoredEvent<AnyRegistry, string> | UndecodableEvent
@@ -35,7 +43,12 @@ export interface RangeItem {
 	readonly storedBytes: number
 }
 
-/** What `readRange` returns: the rows in sequence order, and how far the read is complete. */
+/**
+ * What `readRange` returns: the rows in sequence order, and how far the read is complete.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface RangeRead {
 	readonly items: ReadonlyArray<RangeItem>
 	/**
@@ -46,7 +59,12 @@ export interface RangeRead {
 	readonly complete: number
 }
 
-/** Options of `readRange`. */
+/**
+ * Options of `readRange`.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface RangeReadOptions {
 	readonly after: number
 	readonly upTo: number
@@ -55,7 +73,12 @@ export interface RangeReadOptions {
 	readonly limit: number
 }
 
-/** Events of tags the registry does not know, between two sequence numbers (`unregisteredTagsBetween`). */
+/**
+ * Events of tags the registry does not know, between two sequence numbers (`unregisteredTagsBetween`).
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface UnregisteredTagCount {
 	readonly tag: string
 	readonly count: number
@@ -107,6 +130,9 @@ export interface Head {
  * The store numbers the events it holds, in the order it holds them, and
  * reports its head: the highest number at or below which nothing more will
  * appear.
+ *
+ * @since 0.1.0
+ * @public
  */
 export class Sequenced extends Context.Service<
 	Sequenced,
@@ -145,7 +171,12 @@ export class Sequenced extends Context.Service<
 	}
 >()("causalog/Sequenced") {}
 
-/** The store can delete events it holds. */
+/**
+ * The store can delete events it holds.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export class Prunable extends Context.Service<
 	Prunable,
 	{
@@ -234,23 +265,35 @@ export type StoreInstance = SequencedPrunableInstance &
  * What a store's layer provides, by what the store can be: a layer's type names one of these
  * (`Layer.Layer<Store.Device, Sqlite.LayerError, SqlClient>`), so a program that needs a port its store does not
  * provide is a type error.
+ *
+ * @since 0.1.0
+ * @public
  */
 export declare namespace Store {
 	/**
 	 * Every store's: `EventStore`, its reader and writer views, `Sequenced`, `Prunable` and the alias table
 	 * (`AliasTable`).
+	 *
+	 * @since 0.1.0
+	 * @public
 	 */
 	export type Core = EventStore | EventStoreReader | EventStoreWriter | Sequenced | Prunable | AliasTable
 
 	/**
 	 * A hub's store: {@link Core}, and what a hub receives devices' events with (`SyncInbox`, `SyncStatus`, the
 	 * `DeviceLedger` and the `QuarantineStore`).
+	 *
+	 * @since 0.1.0
+	 * @public
 	 */
 	export type Hub = Core | SyncInbox | SyncStatus | DeviceLedger | QuarantineStore
 
 	/**
 	 * A device's store: {@link Hub}, and what a device pushes its own events with (`SyncQueue`) and the hub's
 	 * backup-safe watermark (`SyncWatermark`).
+	 *
+	 * @since 0.1.0
+	 * @public
 	 */
 	export type Device = Hub | SyncQueue | SyncWatermark
 }

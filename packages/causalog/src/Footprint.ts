@@ -37,6 +37,8 @@
  * (P02 extends {@link WatchShape}), the placement laws (law:placement-12).
  *
  * @module
+ * @since 0.1.0
+ * @public
  */
 import { sequenceOf } from "./Position.js"
 import { Arbitrary, Effect, Exit, Layer, Option, Result, Schema, Stream } from "effect"
@@ -65,6 +67,9 @@ import type { AnyRule } from "./Rule.js"
  * What a pinned leaf is anchored by: an ancestor of the named tag (a
  * `tracesTo` key), the event itself (an `ids` leaf), or nothing (`Any`, ⊤:
  * the leaf watches every event of its tag).
+ *
+ * @since 0.1.0
+ * @public
  */
 export type Anchor =
 	| { readonly _tag: "Ancestor"; readonly tag: string }
@@ -75,6 +80,9 @@ export type Anchor =
  * `(event tag, anchor)`: the shape of a key some command pins, a property of
  * the model's commands (dynamic-placement §2.1). Defined here for 0.1; P02
  * adds role paths and `field = value` refinements.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface WatchShape {
 	readonly tag: string
@@ -84,7 +92,12 @@ export interface WatchShape {
 const anchorText = (anchor: Anchor): string =>
 	anchor._tag === "Ancestor" ? anchor.tag : anchor._tag === "Self" ? "self" : "⊤"
 
-/** `(BookLoaned, BookAdded)`, `(BookLoaned, self)`, `(BookAdded, ⊤)`. */
+/**
+ * `(BookLoaned, BookAdded)`, `(BookLoaned, self)`, `(BookAdded, ⊤)`.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const formatShape = (shape: WatchShape): string => `(${shape.tag}, ${anchorText(shape.anchor)})`
 
 /** Shapes without duplicates, sorted by their printed form (stable across runs). */
@@ -111,6 +124,9 @@ const leafShapes = (leaf: LineageEventFilter<AnyRegistry>): ReadonlyArray<WatchS
 /**
  * The watch shapes a context's filters pin: the shapes of the leaves of each
  * filter the context does not read advisory (`CaptureOptions.advisory`).
+ *
+ * @since 0.1.0
+ * @public
  */
 export const shapesOfFilters = (
 	filters: Readonly<Record<string, FilterExpr<AnyRegistry>>>,
@@ -136,6 +152,9 @@ type AnyFilters = Readonly<Record<string, FilterExpr<AnyRegistry>>>
  * The run-time backstop for what probing misses: `layer` wraps the
  * `EventStore` it is given and logs the shapes every `captureContext` pins,
  * then captures as the store would. `shapes()` is what it has seen so far.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface Recorder {
 	readonly layer: Layer.Layer<EventStore, never, EventStore>
@@ -158,7 +177,12 @@ const recording = (
 		}))
 	)
 
-/** A fresh {@link Recorder}. */
+/**
+ * A fresh {@link Recorder}.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const recorder = (): Recorder => {
 	const seen: Array<WatchShape> = []
 	const read = new Set<string>()
@@ -177,9 +201,20 @@ export const recorder = (): Recorder => {
 // Probing
 // ============================================================================
 
-/** How many generated inputs each command is probed with by default. */
+/**
+ * How many generated inputs each command is probed with by default.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const DEFAULT_PROBES = 32
 
+/**
+ * How `Footprint.of` probes each command: how many inputs it generates, the seed it starts from, and what it runs first.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface ProbeOptions {
 	/** Generated inputs per command ({@link DEFAULT_PROBES} by default). */
 	readonly probes?: number
@@ -206,6 +241,9 @@ export interface ProbeOptions {
  * - `probes`: how many generated inputs ran, how many reached
  *   `captureContext`, and why the others did not (distinct reasons, sorted);
  *   none, read from templates.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface CommandFootprint {
 	readonly command: string
@@ -282,6 +320,9 @@ const generatedInputs = (command: AnyCommandDefinition, count: number, seed: num
  *
  * Tag-level and therefore conservative: a command emitting a source tag may
  * affect the rule's answer, never certainly does.
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface RuleFootprint {
 	readonly rule: string
@@ -302,6 +343,9 @@ const tagOf = (subject: object): unknown => (subject as { readonly _tag?: unknow
  * - `from`: `"template"` when read from its template, `"probes"` when its
  *   sources were called on generated parameters;
  * - `probes`: how many times its sources were called (0 for a template).
+ *
+ * @since 0.1.0
+ * @public
  */
 export interface QueryFootprint {
 	readonly query: string
@@ -414,6 +458,9 @@ const idPools = (eventRegistry: AnyRegistry, tags: ReadonlyArray<string>) =>
  * fresh memory store of `eventRegistry`, the registry its commands are typed
  * by; given a rule, the rule's footprint ({@link RuleFootprint}); given a
  * query, what its sources pin ({@link QueryFootprint}).
+ *
+ * @since 0.1.0
+ * @public
  */
 export function of(rule: AnyRule): Effect.Effect<RuleFootprint>
 export function of(query: AnyQuery): Effect.Effect<QueryFootprint>
@@ -493,20 +540,35 @@ const commandFootprint = (
 		}
 	})
 
-/** What footprints read of a model: its event registry and its commands by name. */
+/**
+ * What footprints read of a model: its event registry and its commands by name.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export interface ModelCommands {
 	readonly events: AnyRegistry
 	readonly commands: Readonly<Record<string, AnyCommandDefinition>>
 }
 
-/** Every command's footprint, by name in registration order. */
+/**
+ * Every command's footprint, by name in registration order.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const all = (
 	model: ModelCommands,
 	options: ProbeOptions = {}
 ): Effect.Effect<ReadonlyArray<CommandFootprint>> =>
 	Effect.forEach(Object.values(model.commands), (command) => of(command, model.events, options))
 
-/** The watch-shape set of a model's commands: every shape some command pins. */
+/**
+ * The watch-shape set of a model's commands: every shape some command pins.
+ *
+ * @since 0.1.0
+ * @public
+ */
 export const shapes = (
 	model: ModelCommands,
 	options: ProbeOptions = {}
@@ -525,6 +587,9 @@ const freeOf = (eventRegistry: AnyRegistry, watched: ReadonlyArray<WatchShape>):
  * The free tags of a model: its event registry's tags that no
  * command pins (no watch shape has them as its event tag). An event of a free
  * tag is a free append: any unit may take it (dynamic-placement §2.3).
+ *
+ * @since 0.1.0
+ * @public
  */
 export const freeTags = (
 	model: ModelCommands,
@@ -536,6 +601,9 @@ export const freeTags = (
  * The printed report: one footprint record per command, then the watch-shape
  * set and the free tags. A command some probes missed says so: probing can
  * miss a branch, and the {@link recorder} is the backstop.
+ *
+ * @since 0.1.0
+ * @public
  */
 export const report = (
 	model: ModelCommands,

@@ -163,6 +163,9 @@ export const isStorageFailure = (u: unknown): u is StorageFailure =>
  * The failure keeps `cause` as its `cause` and the first driver code found as
  * its `code`. Its message is `message`, or the first message along the chain.
  * A storage failure passed as `cause` is returned as it is.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const storageFailureOf = (cause: unknown, message?: string): StorageFailure => {
 	if (isStorageFailure(cause)) return cause
@@ -187,6 +190,9 @@ export const storageFailureOf = (cause: unknown, message?: string): StorageFailu
  * "unreachable" or "busy" by throwing `StorageUnreachable` or `StorageBusy`,
  * which pass through as they are; anything else it throws is
  * `StorageRejected`, with the thrown value as its `cause`.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export const backingFailureOf = (thrown: unknown, message?: string): StorageFailure =>
 	isStorageFailure(thrown)

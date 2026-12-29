@@ -72,7 +72,12 @@ export interface ReducerGroupKey {
 	readonly arms: ReadonlyArray<{ readonly tag: string; readonly paths: ReadonlyArray<ReadonlyArray<string>> }>
 }
 
-/** A reducer fold as one statement: its columns, and its group key when it is a `groupBy` (column `k`). */
+/**
+ * A reducer fold as one statement: its columns, and its group key when it is a `groupBy` (column `k`).
+ *
+ * @since 0.1.0
+ * @experimental
+ */
 export interface ReducerStatement {
 	readonly columns: ReadonlyArray<ReducerColumn>
 	readonly key?: ReducerGroupKey
@@ -84,6 +89,9 @@ export type ReducerRow = Readonly<Record<string, unknown>>
 /**
  * The store answers a reducer fold with one SQL statement. `Queries.run` uses it when it is in context
  * and the fold's plan is exact; otherwise it folds in process. The Postgres and SQLite stores provide it.
+ *
+ * @since 0.1.0
+ * @experimental
  */
 export class ReducerSql extends Context.Service<
 	ReducerSql,
