@@ -443,14 +443,6 @@ export const personalCommitment = (salt: Uint8Array, encodedValue: unknown): { r
  * {@link PayloadNotCanonical} for content the canonical form refuses (U+0000,
  * a lone surrogate, a non-finite number).
  *
- * @param event.tag         The event tag (registry key).
- * @param event.payload     The payload as encoded through the event's `Schema`
- *                          and normalised by {@link normalizePayload} (a new
- *                          append), or as stored (a re-hash: never re-encoded).
- * @param event.occurredAt  When the fact occurred (part of the fact's identity).
- * @param event.backlinks   Resolved parent IDs, keyed by backlink name. Each
- *                          value is itself an {@link EventId}; this is what makes
- *                          the structure a Merkle DAG.
  * **Example** (An event's id, from its content)
  *
  * ```ts
@@ -467,6 +459,15 @@ export const personalCommitment = (salt: Uint8Array, encodedValue: unknown): { r
  * export const id = hashEvent(added) // the same id on every store
  * export const same = hashEvent({ ...added, payload: { isbn: "978-0300078152", title: "Seeing Like a State" } }) === id // true
  * ```
+ *
+ * @param event.tag         The event tag (registry key).
+ * @param event.payload     The payload as encoded through the event's `Schema`
+ *                          and normalised by {@link normalizePayload} (a new
+ *                          append), or as stored (a re-hash: never re-encoded).
+ * @param event.occurredAt  When the fact occurred (part of the fact's identity).
+ * @param event.backlinks   Resolved parent IDs, keyed by backlink name. Each
+ *                          value is itself an {@link EventId}; this is what makes
+ *                          the structure a Merkle DAG.
  *
  * @since 0.1.0
  * @experimental

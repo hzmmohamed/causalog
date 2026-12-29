@@ -45,6 +45,7 @@ import type { DateTime, Scope } from "effect"
  * bit-identical fact arrive at the same event, which is the correct outcome.
  * Stores do not re-read and compare stored content on collision; a mismatch
  * there would mean the hash itself is broken.
+ *
  * @since 0.1.0
  * @public
  */

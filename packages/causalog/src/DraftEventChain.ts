@@ -1293,9 +1293,24 @@ export namespace DraftEventChain {
 	/**
 	 * Extract the Defined map from a DraftEventChain instance type.
 	 *
-	 * @example
-	 * type MyDefined = DraftEventChain.InferDefined<typeof myChain>
-	 * // => { org: "OrganizationCreated"; project: "ProjectCreated" }
+	 * **Example** (The nodes a chain defines)
+	 *
+	 * ```ts
+	 * import { DraftEventChain } from "causalog/store"
+	 * import { library } from "./library.js"
+	 *
+	 * // A loan to a member the chain registers, of a book another chain must provide.
+	 * const lend = DraftEventChain.make(library)
+	 *   .add("member", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} })
+	 *   .add("loan", (ctx) => ({
+	 *     tag: "BookLoaned",
+	 *     payload: { day: "2026-12-14" },
+	 *     backlinks: { book: ctx.input("book", "BookAdded"), member: ctx.refs.member },
+	 *   }))
+	 *
+	 * export type Defined = DraftEventChain.InferDefined<typeof lend> // { member: "MemberRegistered"; loan: "BookLoaned" }
+	 * ```
+	 *
 	 * @since 0.1.0
 	 * @public
 	 */
@@ -1304,9 +1319,24 @@ export namespace DraftEventChain {
 	/**
 	 * Extract the Required map from a DraftEventChain instance type.
 	 *
-	 * @example
-	 * type MyRequired = DraftEventChain.InferRequired<typeof myChain>
-	 * // => { projectId: "ProjectCreated" }
+	 * **Example** (The slots a chain still needs filled)
+	 *
+	 * ```ts
+	 * import { DraftEventChain } from "causalog/store"
+	 * import { library } from "./library.js"
+	 *
+	 * // A loan to a member the chain registers, of a book another chain must provide.
+	 * const lend = DraftEventChain.make(library)
+	 *   .add("member", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} })
+	 *   .add("loan", (ctx) => ({
+	 *     tag: "BookLoaned",
+	 *     payload: { day: "2026-12-14" },
+	 *     backlinks: { book: ctx.input("book", "BookAdded"), member: ctx.refs.member },
+	 *   }))
+	 *
+	 * export type Required = DraftEventChain.InferRequired<typeof lend> // { book: "BookAdded" }
+	 * ```
+	 *
 	 * @since 0.1.0
 	 * @public
 	 */
@@ -1316,9 +1346,25 @@ export namespace DraftEventChain {
 	 * The return type of append()'s ids for a given Defined map.
 	 * Maps each node name to its resolved EventId.
 	 *
-	 * @example
-	 * type Result = DraftEventChain.ExecutionResult<typeof myChain>
-	 * // => { readonly org: EventId<"OrganizationCreated">; ... }
+	 * **Example** (The ids an append of the chain answers)
+	 *
+	 * ```ts
+	 * import { DraftEventChain } from "causalog/store"
+	 * import { library } from "./library.js"
+	 *
+	 * // A loan to a member the chain registers, of a book another chain must provide.
+	 * const lend = DraftEventChain.make(library)
+	 *   .add("member", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} })
+	 *   .add("loan", (ctx) => ({
+	 *     tag: "BookLoaned",
+	 *     payload: { day: "2026-12-14" },
+	 *     backlinks: { book: ctx.input("book", "BookAdded"), member: ctx.refs.member },
+	 *   }))
+	 *
+	 * // An id per named node, typed by its tag: `member` names a MemberRegistered, `loan` a BookLoaned.
+	 * export type Ids = DraftEventChain.ExecutionResult<typeof lend>
+	 * ```
+	 *
 	 * @since 0.1.0
 	 * @public
 	 */
@@ -1329,9 +1375,18 @@ export namespace DraftEventChain {
 	/**
 	 * Extract the union of event tags added via append() from a DraftEventChain instance type.
 	 *
-	 * @example
-	 * type MyAppended = DraftEventChain.InferAppended<typeof myChain>
-	 * // => "AuditLogCreated" | "NotificationSent"
+	 * **Example** (The tags of a chain's anonymous nodes)
+	 *
+	 * ```ts
+	 * import { DraftEventChain } from "causalog/store"
+	 * import { library } from "./library.js"
+	 *
+	 * // An anonymous node: appended like any other, with no name and no `ids` entry.
+	 * const registered = DraftEventChain.make(library).add({ tag: "MemberRegistered", payload: { name: "Ali" }, backlinks: {} })
+	 *
+	 * export type Appended = DraftEventChain.InferAppended<typeof registered> // "MemberRegistered"
+	 * ```
+	 *
 	 * @since 0.1.0
 	 * @public
 	 */
