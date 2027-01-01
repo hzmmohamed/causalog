@@ -160,7 +160,10 @@ export interface RunAfter {
 	/**
 	 * The answer includes every event the token names. A token past the
 	 * store's head fails with `PositionAhead`, and one from another store
-	 * instance with `PositionFromAnotherInstance`, both at once.
+	 * instance with `PositionFromAnotherInstance`, both at once. For a query
+	 * read from a declared projector's tables, a token past the projector's
+	 * checkpoint (behind the head) fails with `PositionAhead` too, its `head`
+	 * the checkpoint's position: retry once the projector catches up.
 	 */
 	readonly after: CommitToken
 	readonly upTo?: never
@@ -478,7 +481,9 @@ export interface WatchOptions {
 	 * Read-your-writes: every answer includes the events the token names. A
 	 * token past the store's head fails with `PositionAhead`, and one from
 	 * another store instance with `PositionFromAnotherInstance`, at once (on
-	 * one store the head is at or past every position it issued).
+	 * one store the head is at or past every position it issued). A query read
+	 * from a declared projector's tables, whose `PositionAhead` can name its
+	 * checkpoint instead, is not watched.
 	 */
 	readonly after?: CommitToken
 	/**

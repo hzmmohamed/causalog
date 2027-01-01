@@ -767,24 +767,99 @@ describePg("declared queries over one projector", () => {
 		30_000
 	)
 
+	/**
+	 * A book's open loans, read inside the caller's transaction, that first appends a loan of the book through a store
+	 * of its own connection (outside the transaction) and waits for the projector to commit it, while `moves` says so:
+	 * the checkpoint moves between the layer's two reads of it. Counts its calls.
+	 */
+	const movingRead = (schema: string, state: { calls: number; moves: (call: number) => boolean; other?: Context.Context<EventStore | SqlClient.SqlClient>; book?: string; members?: ReadonlyArray<string> }) =>
+		({ book }: { readonly book: string }) =>
+			Effect.gen(function* () {
+				state.calls++
+				const rows = yield* openLoansRead(schema)({ book })
+				if (state.moves(state.calls)) {
+					const other = state.other!
+					const member = state.members![state.calls % state.members!.length]!
+					const { position } = yield* appendSteps(other as Context.Context<EventStore>, [
+						{ name: `late${state.calls}`, at: 100 + state.calls, tag: "BookLoaned", payload: {}, backlinks: { book, member } },
+					])
+					yield* checkpointReaches(schema, PROJECTOR, seqOf(position), "10 seconds").pipe(Effect.provide(other))
+				}
+				return rows
+			})
+
+	/** A store over the same table on a connection of its own, for appends outside the caller's transaction. */
+	const otherStore = (name: string) =>
+		Effect.gen(function* () {
+			const sql = yield* Layer.build(pgLayer({ maxConnections: 2, applicationName: "declared-query-other" }))
+			const store = yield* Layer.build(
+				Postgres.layer(libraryRegistry, { tableName: `events_declared_query_${name}` }).pipe(Layer.provide(Layer.succeedContext(sql)))
+			)
+			return Context.merge(sql, store) as Context.Context<EventStore | SqlClient.SqlClient>
+		})
+
 	it.live(
-		"a declared query run inside a caller's transaction answers at the checkpoint",
-		() =>
-			withLayer(
+		"inside a caller's transaction, a read the projector commits during is read again, at the new checkpoint",
+		() => {
+			const state: Parameters<typeof movingRead>[1] = { calls: 0, moves: (call) => call === 1 }
+			return withLayer(
 				"in_transaction",
-				(schema) => [openLoansWith(schema, "OpenLoansOf", Causalog.Materialize.alwaysWarm())],
+				(schema) => [
+					ProjectionPostgres.Projector.query(libraryProjector(schema), "OpenLoansOf", {
+						params: { book: kit.Id("BookAdded") },
+						read: movingRead(schema, state),
+					}),
+				],
 				(env) =>
 					Effect.gen(function* () {
 						const [openLoans] = env.model.queries as unknown as ReadonlyArray<unknown>
 						const { ids } = yield* appendSteps(env.store, seed)
-						const head = yield* headOf(env.store)
-						yield* checkpointReaches(env.schema, PROJECTOR, head, "10 seconds")
+						yield* checkpointReaches(env.schema, PROJECTOR, yield* headOf(env.store), "10 seconds")
+						state.other = yield* otherStore("in_transaction")
+						state.members = [ids["m4"]!, ids["m5"]!]
 						const sql = yield* SqlClient.SqlClient
 						const answered = yield* sql.withTransaction(runIn(env, openLoans, { book: ids["a"] }))
+						// The first pass saw the checkpoint move; the second is the answer, with the late loan.
+						expect(state.calls).toBe(2)
+						const head = yield* headOf(env.store)
 						expect(seqOf(answered.position)).toBe(head)
-						expect(sorted(answered.value)).toEqual(sorted([ids["a1"], ids["a2"], ids["a3"]]))
+						expect(seqOf(answered.position)).toBe(yield* checkpointOf(env.schema, PROJECTOR))
+						expect((answered.value as ReadonlyArray<string>).length).toBe(4)
+						const reference = yield* referenceAt(env.store, referenceOpenLoans, { book: ids["a"] }, answered.position)
+						expect(sorted(answered.value)).toEqual(sorted(reference.value))
 					})
-			),
+			)
+		},
 		30_000
+	)
+
+	it.live(
+		"inside a caller's transaction, a checkpoint that moves on every pass fails the run after 10 passes",
+		() => {
+			const state: Parameters<typeof movingRead>[1] = { calls: 0, moves: () => true }
+			return withLayer(
+				"in_transaction_bound",
+				(schema) => [
+					ProjectionPostgres.Projector.query(libraryProjector(schema), "OpenLoansOf", {
+						params: { book: kit.Id("BookAdded") },
+						read: movingRead(schema, state),
+					}),
+				],
+				(env) =>
+					Effect.gen(function* () {
+						const [openLoans] = env.model.queries as unknown as ReadonlyArray<unknown>
+						const { ids } = yield* appendSteps(env.store, seed)
+						yield* checkpointReaches(env.schema, PROJECTOR, yield* headOf(env.store), "10 seconds")
+						state.other = yield* otherStore("in_transaction_bound")
+						state.members = [ids["m4"]!, ids["m5"]!]
+						const sql = yield* SqlClient.SqlClient
+						const failed = yield* Effect.flip(sql.withTransaction(runIn(env, openLoans, { book: ids["a"] })))
+						expect(state.calls).toBe(10)
+						expect((failed as { readonly _tag?: string })._tag).toMatch(/^Storage(Rejected|Busy|Unreachable)$/)
+						expect((failed as { readonly message?: string }).message).toContain("OpenLoansOf")
+					})
+			)
+		},
+		60_000
 	)
 })

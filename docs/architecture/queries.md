@@ -447,7 +447,11 @@ declaration }` and no fold to run. `read` is `(params) => Effect<A, E, SqlClient
   projector), one run for every query of the model over it: `alwaysWarm()` by default, `warmOnActivity` when every
   query over it asks so (the shortest `idle`). `WarmFolds.declared` runs the read and reads the checkpoint in one
   read-only, repeatable-read transaction, so the answer is the tables' at that checkpoint; a first read waits for the
-  projector's setup to make one. A SQL failure of the read is a `StorageFailure`, another failure a defect.
+  projector's setup to make one. Inside a caller's transaction on the same client the isolation is the caller's (a
+  savepoint cannot set it), so the checkpoint is read before and after the read, which runs again until the two
+  agree: at most 10 passes, the n-th pause 20 ms × n, then a `StorageFailure` naming the query. Under a
+  repeatable-read caller the first pass agrees; under read committed, a projector committing back to back can use up
+  the passes. A SQL failure of the read is a `StorageFailure`, another failure a defect.
 - **The frontier is the checkpoint.** `run` answers at the projector's checkpoint (the head's position with the
   checkpoint's sequence), which may be behind the head. A token (`after`) past it fails with `PositionAhead`: the
   tables do not include it, and the answer is never given behind it. `upTo`, `explain` and `watch` are refused (a

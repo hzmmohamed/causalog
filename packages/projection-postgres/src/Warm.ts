@@ -19,7 +19,7 @@ import type { Model } from "causalog"
 import { Ddl, Intent, ModelTable } from "@causalog/projection"
 import { Deployment, Materialize, Reducers } from "causalog"
 import { SqlText } from "@causalog/projection/internal"
-import { WarmFolds, compareCodePoints, compareValues, decodePosition, isIdList, payloadFields, plainKind, reducerKit, select, tripleOf, type ReducerEvent } from "causalog/internal"
+import { WarmFolds, compareCodePoints, isStorageFailure, compareValues, decodePosition, isIdList, payloadFields, plainKind, reducerKit, select, tripleOf, type ReducerEvent } from "causalog/internal"
 import { filterMatcher, storageFailureOf, type LineageIds } from "causalog/store/authoring"
 
 // ============================================================================
@@ -871,6 +871,15 @@ const WATCH_TICK: Duration.Duration = Duration.millis(50)
 /** How long a declared query's read waits for its projector's first checkpoint (its setup) before it fails. */
 const FIRST_CHECKPOINT: Duration.Duration = Duration.seconds(30)
 
+/**
+ * How many times a declared query's read runs inside a caller's transaction before it gives up: each pass whose
+ * checkpoint moved is read again, after {@link IN_TRANSACTION_BACKOFF} times the pass number.
+ */
+const IN_TRANSACTION_PASSES = 10
+
+/** The wait after the first pass whose checkpoint moved; the n-th waits n times as long. */
+const IN_TRANSACTION_BACKOFF: Duration.Duration = Duration.millis(20)
+
 /** What `Projector.query` leaves on a declared query for the layer: the projector to keep, and the read. */
 interface DeclaredRead {
 	readonly projector: BuiltRuntimeProjector
@@ -885,7 +894,7 @@ const declaredReadOf = (query: object): DeclaredRead | undefined =>
  * A declared query's answer and its projector's checkpoint, read in one read-only, repeatable-read transaction (inside
  * a caller's transaction, before and after the rows until the two agree): the answer is the tables' as of that
  * checkpoint. It first waits for the projector's setup to make a checkpoint. A SQL
- * failure of the read is a `StorageFailure`; another failure is a defect.
+ * failure of the read (or a `StorageFailure` it fails with) is a `StorageFailure`; another failure is a defect.
  */
 const readDeclared = (name: string, keeper: Keeper, read: DeclaredRead["read"], params: unknown) =>
 	Effect.gen(function* () {
@@ -909,12 +918,19 @@ const readDeclared = (name: string, keeper: Keeper, read: DeclaredRead["read"], 
 		const inTransaction = Option.isSome(yield* Effect.serviceOption(sql.transactionService))
 		const answer = inTransaction
 			? Effect.gen(function* () {
-					while (true) {
+					for (let pass = 1; pass <= IN_TRANSACTION_PASSES; pass++) {
 						const before = Option.getOrThrow(yield* keeper.checkpoint)
 						const value = yield* read(params)
 						const after = Option.getOrThrow(yield* keeper.checkpoint)
 						if (before === after) return { value, checkpoint: before }
+						yield* Effect.sleep(Duration.times(IN_TRANSACTION_BACKOFF, pass))
 					}
+					return yield* Effect.fail(
+						storageFailureOf(
+							undefined,
+							`Queries.run ${name}: inside the caller's transaction, the projector's checkpoint moved during each of ${IN_TRANSACTION_PASSES} reads; run it outside the transaction, or in a repeatable-read one`
+						)
+					)
 				})
 			: sql.withTransaction(
 					Effect.gen(function* () {
@@ -926,7 +942,11 @@ const readDeclared = (name: string, keeper: Keeper, read: DeclaredRead["read"], 
 				)
 		return yield* answer.pipe(
 			Effect.catch((e) =>
-				SqlError.isSqlError(e) ? Effect.fail(storageError(`Queries.run ${name}`)(e)) : Effect.die(e)
+				SqlError.isSqlError(e)
+					? Effect.fail(storageError(`Queries.run ${name}`)(e))
+					: isStorageFailure(e)
+						? Effect.fail(e)
+						: Effect.die(e)
 			)
 		)
 	})

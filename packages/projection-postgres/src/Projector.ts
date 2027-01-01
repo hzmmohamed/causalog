@@ -33,8 +33,10 @@ export interface QueryOptions<P extends S.Struct.Fields, A, E> {
 	 * Reads the answer from the projector's tables, with the warm layer's connection. It runs in one read-only,
 	 * repeatable-read transaction with the read of the checkpoint, so the answer is the tables' as of that checkpoint.
 	 * Inside a caller's transaction on the same client, the isolation is the caller's: the checkpoint is read before
-	 * and after it, and it runs again until the two agree, so it should only read. A SQL failure
-	 * is the run's `StorageFailure`; another failure is a defect.
+	 * and after it, and it runs again until the two agree (at most 10 times, with a growing pause between; then the
+	 * run fails with a `StorageFailure` naming the query), so it should only read. Under a repeatable-read caller the
+	 * first pass agrees. A SQL failure or a `StorageFailure` is the run's `StorageFailure`; another failure is a
+	 * defect.
 	 */
 	readonly read: (params: S.Struct<P>["Type"]) => Effect.Effect<A, E, SqlClient.SqlClient>
 	/** One sentence on what it answers (the OpenAPI operation's and MCP tool's description). */
