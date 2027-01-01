@@ -342,15 +342,41 @@ fingerprint it had.
 ```ts
 export const RemindOverdue = Reaction.make("RemindOverdue", {
   on: Filter.tag("LoanBecameOverdue"),
-  run: (event) => Commands.run(SendReminder, { loan: event.parents.loan }),
+  run: (event) => Commands.run(SendReminder, { overdue: event.id }),
 })
+
+export const Live = Reaction.layer([RemindOverdue], { key }).pipe(Layer.provide(Reaction.layerCursorMemory))
 ```
 
-The emitted events backlink the triggering event and take its `occurredAt`, and their nonces and salts derive from
-a seed computed from the trigger and the reaction's name (`spec/event-id.md` §4.1, §5), so a retry, a duplicate
-delivery or a second replica running the same reaction produces the same ids: exactly-once append comes from
-content addressing, with no outbox table. That holds only under those derivation rules (decision register DR-33). A reaction runs over `subscribe` with a durable cursor (memory and Postgres
-first). Schedules are reactions to time-bucket events appended by a `Schedule` port; bucket tags declare
+The emitted events take the trigger's `occurredAt` (unless the handler dates them itself), and their nonces and
+salts derive from a seed computed from the trigger and the reaction's name, `HMAC-SHA256(key, triggerId ‖ name)`
+(`spec/event-id.md` §4.1, §5), so a retry, a duplicate delivery or a second replica running the same reaction
+produces the same ids: exactly-once append comes from content addressing, with no outbox table. That holds only
+under those derivation rules (decision register DR-33). The emitted events backlink the trigger when the handler
+gives that backlink: the registry declares it, as in the example. What the run does outside the store (an email, an
+HTTP call) is at least once.
+
+As built (#231): `Reaction.layer(reactions, { key })` runs each reaction on its own fiber for as long as the layer
+is open, over `subscribe`, with its cursor from `Reaction.Cursor`, saved after each event. The key is at least 32
+bytes, checked when the layer is built. A command the run starts reads the reaction's seed and the trigger's
+`occurredAt` from the pipeline (`CommandBuilder`), and a run starts one command per event: a second command would
+share the seed, so the run stops there (write a second reaction, or one command whose chain emits both events). A
+run acts as the system actor `reaction/<name>` unless the context gives one.
+
+- **Where it starts.** A reaction with no cursor starts with the next event stored after the layer opens, or with
+  the store's first event when made with `from: "beginning"` (Q-2); once it has a cursor, from there.
+- **How it ends an event.** Success, or a command's refusal (logged), moves the cursor. A store that cannot be
+  reached, a busy store or an append conflict is retried with a growing delay. Any other failure stops that
+  reaction at that event: `Reaction.status` answers `Stopped` with the event's id and tag and the message, the
+  other reactions go on, and the next start tries the event again (Q-3).
+- **Cursors.** `Reaction.layerCursorMemory` lives as long as its process. `ReactionCursor.layer({ schema })`
+  (`@causalog/projection-postgres`) keeps a row of the schema's `projection_checkpoints` under the reaction's name,
+  fenced by its epoch, and runs each reaction while the process holds the projectors' lease on it: one replica
+  runs it, the others answer `Standby` and take over from the cursor. A reaction named like a projector set up in
+  that schema (`projection_setup`) is refused before it takes the lease: the two would share a row and a lease. A
+  cursor on SQLite is not built.
+
+Schedules are reactions to time-bucket events appended by a `Schedule` port; bucket tags declare
 `identity: { key: ["bucket"] }`, so every replica's port appends the same event. Long-running sagas with
 compensation are not offered; a process that needs one is modelled as request events and reactions. Milestone
 0.3 (RX01–RX03), because a durable cursor and a host to run it on come with the serverless work.

@@ -1699,6 +1699,7 @@ Decisions: DR-30 to DR-34 (DR-34 gates C12).
 
 - **Milestone** 0.3 · **size** L · **depends on** RX01, Q03, T39 · **detail** [`architecture/queries.md`](../architecture/queries.md) §8
 - **Review round 2:** Exactly-once relies on derived seeds for nonces and salts and on time buckets declared `identity: { key: ["bucket"] }` (spec §4.1, §5; R2A-05).
+- **First half done in PR183 (#231, RX02a):** `Reaction.make(name, { on, run, from? })`, `Reaction.layer(reactions, { key })` (a key of 32 bytes or more, checked when the layer is built), `Reaction.status` (`Running`, `Standby`, `Stopped` with the event and the message), `Reaction.Cursor` and `Reaction.layerCursorMemory` in the core; `ReactionCursor.layer({ schema })` in `@causalog/projection-postgres`, a row of `projection_checkpoints` under the reaction's name with the projectors' lease. A reaction's command takes the seed `HMAC-SHA256(key, triggerId ‖ name)` and the trigger's `occurredAt` (`CommandBuilder`), and a run starts one command per event. A new reaction starts with the next event (Q-2); a refusal is logged and passed, a transient failure retried, any other failure stops the reaction at that event (Q-3). Left for the second half (RX02b, #674): schedules.
 
 #### RX03. Reactions in the command explorer
 

@@ -17,7 +17,7 @@ is most of what a model has seen: read `node_modules/effect/AGENTS.md` before wr
 
 | Import | What it is for |
 |---|---|
-| `causalog` | the model (`Registry`, `Model` and its kit), running it (`Commands`, `Queries`), the `Actor`, the `EventStore` service |
+| `causalog` | the model (`Registry`, `Model` and its kit), running it (`Commands`, `Queries`), reactions (`Reaction`), the `Actor`, the `EventStore` service |
 | `causalog/memory` | the memory store, `Memory.layer(registry)`: tests, and a program on one machine |
 | `causalog/store` | what a user of a store needs: the reader and writer services, positions, filters as data, `DraftEventChain`, `Export` and `Import`, the store errors; an application rarely needs it |
 | `causalog/store/authoring` | the store author's kit: what only a store or sync author calls (`projectLayer`, `readerOf`, hashing, the reference matcher, the alias table, pending chains, `withAncestors`) |
@@ -169,6 +169,12 @@ Each rule is a trap the library's own API review found, with the right call.
 11. **An event is public and permanent.** No password, token or key in a payload: store an `Actor.Digest`.
 12. **Changing a stored event** goes through the registry's evolution methods (`revisePayload`, `addBacklink`,
     `deprecate`, `agree`), never by editing the tag's definition in place.
+13. **A reaction runs one command per event.** `Reaction.make(name, { on, run })`, run by `Reaction.layer([...],
+    { key })` with a cursor (`Reaction.layerCursorMemory`, or `ReactionCursor.layer({ schema })` from
+    `@causalog/projection-postgres`). The key is at least 32 random bytes, the same on every replica. Its command's
+    events take the trigger's time and a seed derived from it, so they are stored once however often the event is
+    delivered; an email or an HTTP call in the run is at least once. A run that starts a second command stops: write
+    a second reaction, or one command that emits both events. Never rename a reaction: its name is its cursor's.
 
 ## Check your work
 

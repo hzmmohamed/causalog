@@ -21,6 +21,8 @@ import { Memory } from "../memory.js"
 import * as Model from "../Model.js"
 import * as Registry from "../Registry.js"
 import { StorageUnreachable } from "../StoreErrors.js"
+import { StorageBusy } from "../StoreErrors.js"
+import { AppendConflicted } from "../CommandBuilder.js"
 import { BOOK, libraryDomains, MARY } from "./libraryFixture.js"
 import { storedFormOf } from "./storedForm.js"
 
@@ -221,7 +223,7 @@ const live = { advance: Effect.sleep("10 millis"), tries: 500 } as const
 const test = { advance: Effect.andThen(TestClock.adjust("10 millis"), Effect.yieldNow), tries: 2_000 } as const
 
 describe("#231: reactions over subscribe, with a durable cursor", () => {
-	it.live.fails(
+	it.live(
 		"#231: a reaction's event takes its time and its nonce from the event that set it off",
 		() =>
 			Effect.gen(function* () {
@@ -236,7 +238,6 @@ describe("#231: reactions over subscribe, with a durable cursor", () => {
 					const store = yield* openStore
 					const loan = yield* seedLoan.pipe(Effect.provide(store))
 					const slept: Array<boolean> = []
-					// @ts-expect-error #231: not built yet
 					const remind = Causalog.Reaction.make(name, {
 						on: Filter.tag("LoanOverdue"),
 						from: "beginning",
@@ -248,7 +249,6 @@ describe("#231: reactions over subscribe, with a durable cursor", () => {
 								return yield* Commands.run(RecordReminder, { overdue: event.id, note: "Please bring the book back." })
 							}),
 					})
-					// @ts-expect-error #231: not built yet
 					const reactions = Causalog.Reaction.layer([remind], { key }).pipe(Layer.provide(Causalog.Reaction.layerCursorMemory))
 					const opened = yield* open(reactions, store)
 
@@ -278,13 +278,11 @@ describe("#231: reactions over subscribe, with a durable cursor", () => {
 				{
 					const store = yield* openStore
 					const loan = yield* seedLoan.pipe(Effect.provide(store))
-					// @ts-expect-error #231: not built yet
 					const atNine = Causalog.Reaction.make("RemindAtNine", {
 						on: Filter.tag("LoanOverdue"),
 						from: "beginning",
 						run: (event: any) => Commands.run(SendReminderAtNine, { overdue: event.id, note: "Dated nine o'clock." }),
 					})
-					// @ts-expect-error #231: not built yet
 					const reactions = Causalog.Reaction.layer([atNine], { key: KEY }).pipe(Layer.provide(Causalog.Reaction.layerCursorMemory))
 					const opened = yield* open(reactions, store)
 					yield* appendOverdue(loan, "2026-12-30", { occurredAt: DateTime.subtract(yield* DateTime.now, { hours: 1 }) }).pipe(
@@ -301,13 +299,11 @@ describe("#231: reactions over subscribe, with a durable cursor", () => {
 				// A key shorter than 32 bytes fails the layer.
 				{
 					const store = yield* openStore
-					// @ts-expect-error #231: not built yet
 					const remind = Causalog.Reaction.make("RemindOverdue", {
 						on: Filter.tag("LoanOverdue"),
 						run: (event: any) => Commands.run(RecordReminder, { overdue: event.id, note: "Too short a key." }),
 					})
 					const short = Uint8Array.from({ length: 31 }, (_, i) => i)
-					// @ts-expect-error #231: not built yet
 					const reactions = Causalog.Reaction.layer([remind], { key: short }).pipe(Layer.provide(Causalog.Reaction.layerCursorMemory))
 					const exit = yield* Effect.exit(Effect.scoped(Layer.build(reactions as Layer.Layer<any, any, any>).pipe(Effect.provide(store))))
 					expect(Exit.isFailure(exit)).toBe(true)
@@ -317,7 +313,7 @@ describe("#231: reactions over subscribe, with a durable cursor", () => {
 		15_000
 	)
 
-	it.live.fails(
+	it.live(
 		"#231: a second delivery of an event stores nothing new",
 		() =>
 			Effect.gen(function* () {
@@ -326,9 +322,7 @@ describe("#231: reactions over subscribe, with a durable cursor", () => {
 					const store = yield* openStore
 					const loan = yield* seedLoan.pipe(Effect.provide(store))
 					const runs = yield* Queue.unbounded<string>()
-					// @ts-expect-error #231: not built yet
 					const memoryCursor = Causalog.Reaction.layerCursorMemory
-					// @ts-expect-error #231: not built yet
 					const Cursor: any = Causalog.Reaction.Cursor
 					const failingOnce = Layer.effect(
 						Cursor,
@@ -348,14 +342,12 @@ describe("#231: reactions over subscribe, with a durable cursor", () => {
 						})
 					).pipe(Layer.provide(memoryCursor))
 					const cursor = yield* Layer.build(failingOnce as Layer.Layer<any, any, any>)
-					// @ts-expect-error #231: not built yet
 					const remind = Causalog.Reaction.make("RemindOverdue", {
 						on: Filter.tag("LoanOverdue"),
 						from: "beginning",
 						run: (event: any) =>
 							Effect.andThen(Queue.offer(runs, event.id), Commands.run(RecordReminder, { overdue: event.id, note: "Once." })),
 					})
-					// @ts-expect-error #231: not built yet
 					const reactions = Causalog.Reaction.layer([remind], { key: KEY })
 					const context = Context.merge(store, cursor)
 
@@ -383,14 +375,12 @@ describe("#231: reactions over subscribe, with a durable cursor", () => {
 					const runs = yield* Queue.unbounded<string>()
 					const opened: Array<{ readonly close: Effect.Effect<void> }> = []
 					for (let i = 0; i < 2; i++) {
-						// @ts-expect-error #231: not built yet
 						const remind = Causalog.Reaction.make("RemindOverdue", {
 							on: Filter.tag("LoanOverdue"),
 							from: "beginning",
 							run: (event: any) =>
 								Effect.andThen(Queue.offer(runs, event.id), Commands.run(RecordReminder, { overdue: event.id, note: "Once." })),
 						})
-						// @ts-expect-error #231: not built yet
 						const reactions = Causalog.Reaction.layer([remind], { key: KEY }).pipe(Layer.provide(Causalog.Reaction.layerCursorMemory))
 						opened.push(yield* open(reactions, store))
 					}
@@ -408,7 +398,7 @@ describe("#231: reactions over subscribe, with a durable cursor", () => {
 		15_000
 	)
 
-	it.live.fails(
+	it.live(
 		"#231: a new reaction starts with the next event, unless told to read from the beginning",
 		() =>
 			Effect.gen(function* () {
@@ -419,21 +409,17 @@ describe("#231: reactions over subscribe, with a durable cursor", () => {
 
 				const fresh = yield* Queue.unbounded<string>()
 				const everything = yield* Queue.unbounded<string>()
-				// @ts-expect-error #231: not built yet
 				const fromNext = Causalog.Reaction.make("CountOverdue", {
 					on: Filter.tag("LoanOverdue"),
 					run: (event: any) => Queue.offer(fresh, event.id),
 				})
-				// @ts-expect-error #231: not built yet
 				const fromBeginning = Causalog.Reaction.make("CountEveryOverdue", {
 					on: Filter.tag("LoanOverdue"),
 					from: "beginning",
 					run: (event: any) => Queue.offer(everything, event.id),
 				})
-				// @ts-expect-error #231: not built yet
 				const cursor = yield* Layer.build(Causalog.Reaction.layerCursorMemory as Layer.Layer<any, any, any>)
 				const context = Context.merge(store, cursor)
-				// @ts-expect-error #231: not built yet
 				const reactions = Causalog.Reaction.layer([fromNext, fromBeginning], { key: KEY })
 
 				const first = yield* open(reactions, context)
@@ -460,7 +446,7 @@ describe("#231: reactions over subscribe, with a durable cursor", () => {
 		15_000
 	)
 
-	it.live.fails(
+	it.live(
 		"#231: a refused command is an answer, and the reaction goes on",
 		() =>
 			Effect.gen(function* () {
@@ -480,17 +466,14 @@ describe("#231: reactions over subscribe, with a durable cursor", () => {
 				).pipe(Effect.provide(store))
 
 				const runs = yield* Queue.unbounded<string>()
-				// @ts-expect-error #231: not built yet
 				const remind = Causalog.Reaction.make("RemindOverdue", {
 					on: Filter.tag("LoanOverdue"),
 					from: "beginning",
 					run: (event: any) =>
 						Effect.andThen(Queue.offer(runs, event.id), Commands.run(SendReminder, { overdue: event.id, note: "Please bring the book back." })),
 				})
-				// @ts-expect-error #231: not built yet
 				const cursor = yield* Layer.build(Causalog.Reaction.layerCursorMemory as Layer.Layer<any, any, any>)
 				const context = Context.merge(store, cursor)
-				// @ts-expect-error #231: not built yet
 				const reactions = Causalog.Reaction.layer([remind], { key: KEY })
 				const logs: Array<string> = []
 
@@ -508,7 +491,6 @@ describe("#231: reactions over subscribe, with a durable cursor", () => {
 				expect(refused).toHaveLength(1)
 				expect(refused[0]).toContain("RemindOverdue")
 				expect(refused[0]).toContain(overdues[1])
-				// @ts-expect-error #231: not built yet
 				const status = yield* Causalog.Reaction.status(remind).pipe(Effect.provide(first.context))
 				expect(status).toMatchObject({ _tag: "Running" })
 				yield* first.close
@@ -523,7 +505,7 @@ describe("#231: reactions over subscribe, with a durable cursor", () => {
 		15_000
 	)
 
-	it.effect.fails(
+	it.effect(
 		"#231: a reaction that cannot handle an event stops there, and the others go on",
 		() =>
 			Effect.gen(function* () {
@@ -535,7 +517,6 @@ describe("#231: reactions over subscribe, with a durable cursor", () => {
 
 					const given: Array<string> = []
 					const others: Array<string> = []
-					// @ts-expect-error #231: not built yet
 					const dies = Causalog.Reaction.make("RemindOverdue", {
 						on: Filter.tag("LoanOverdue"),
 						from: "beginning",
@@ -547,19 +528,15 @@ describe("#231: reactions over subscribe, with a durable cursor", () => {
 									: Commands.run(RecordReminder, { overdue: event.id, note: "Please bring the book back." })
 							}),
 					})
-					// @ts-expect-error #231: not built yet
 					const counts = Causalog.Reaction.make("CountOverdue", {
 						on: Filter.tag("LoanOverdue"),
 						from: "beginning",
 						run: (event: any) => Effect.sync(() => others.push(event.id)),
 					})
-					// @ts-expect-error #231: not built yet
 					const cursor = yield* Layer.build(Causalog.Reaction.layerCursorMemory as Layer.Layer<any, any, any>)
 					const context = Context.merge(store, cursor)
 
-					// @ts-expect-error #231: not built yet
 					const first = yield* open(Causalog.Reaction.layer([dies, counts], { key: KEY }), context)
-					// @ts-expect-error #231: not built yet
 					const stopped = yield* eventually(Causalog.Reaction.status(dies).pipe(Effect.provide(first.context)), (s: any) => s._tag === "Stopped", {
 						...test,
 						what: "the reaction stops",
@@ -569,7 +546,6 @@ describe("#231: reactions over subscribe, with a durable cursor", () => {
 					// The others go on: another reaction handled all three.
 					yield* eventually(Effect.sync(() => others.length), (n) => n === 3, { ...test, what: "the other reaction handles all three" })
 					expect(others).toEqual(overdues)
-					// @ts-expect-error #231: not built yet
 					expect(yield* Causalog.Reaction.status(counts).pipe(Effect.provide(first.context))).toMatchObject({ _tag: "Running" })
 					// The third was never given to the one that stopped, however long it waits.
 					yield* TestClock.adjust("10 minutes")
@@ -578,7 +554,6 @@ describe("#231: reactions over subscribe, with a durable cursor", () => {
 
 					// Opened again with a run that works: it handles the second and the third.
 					const fixed: Array<string> = []
-					// @ts-expect-error #231: not built yet
 					const works = Causalog.Reaction.make("RemindOverdue", {
 						on: Filter.tag("LoanOverdue"),
 						from: "beginning",
@@ -588,7 +563,6 @@ describe("#231: reactions over subscribe, with a durable cursor", () => {
 								Commands.run(RecordReminder, { overdue: event.id, note: "Please bring the book back." })
 							),
 					})
-					// @ts-expect-error #231: not built yet
 					const second = yield* open(Causalog.Reaction.layer([works], { key: KEY }), context)
 					yield* eventually(Effect.sync(() => fixed.length), (n) => n === 2, { ...test, what: "the second and the third are handled" })
 					expect(fixed).toEqual([overdues[1], overdues[2]])
@@ -607,7 +581,6 @@ describe("#231: reactions over subscribe, with a durable cursor", () => {
 					const loan = yield* seedLoan.pipe(Effect.provide(store))
 					const overdue = yield* appendOverdue(loan, "2026-12-30").pipe(Effect.provide(store))
 					const attempts: Array<number> = []
-					// @ts-expect-error #231: not built yet
 					const flaky = Causalog.Reaction.make("RemindOverdue", {
 						on: Filter.tag("LoanOverdue"),
 						from: "beginning",
@@ -618,13 +591,11 @@ describe("#231: reactions over subscribe, with a durable cursor", () => {
 								return yield* Commands.run(RecordReminder, { overdue: event.id, note: "Please bring the book back." })
 							}),
 					})
-					// @ts-expect-error #231: not built yet
 					const reactions = Causalog.Reaction.layer([flaky], { key: KEY }).pipe(Layer.provide(Causalog.Reaction.layerCursorMemory))
 					const opened = yield* open(reactions, store)
 					const statuses: Array<string> = []
 					yield* eventually(
 						Effect.gen(function* () {
-							// @ts-expect-error #231: not built yet
 							const status: any = yield* Causalog.Reaction.status(flaky).pipe(Effect.provide(opened.context))
 							statuses.push(status._tag)
 							return attempts.length
@@ -641,7 +612,6 @@ describe("#231: reactions over subscribe, with a durable cursor", () => {
 						what: "the reminder is stored",
 					})
 					expect(reminders[0].backlinks.overdue).toBe(overdue)
-					// @ts-expect-error #231: not built yet
 					expect(yield* Causalog.Reaction.status(flaky).pipe(Effect.provide(opened.context))).toMatchObject({ _tag: "Running" })
 					yield* opened.close
 				}
@@ -649,7 +619,7 @@ describe("#231: reactions over subscribe, with a durable cursor", () => {
 		30_000
 	)
 
-	it.live.fails(
+	it.live(
 		"#231: one event, one command: a run that starts a second one stops",
 		() =>
 			Effect.gen(function* () {
@@ -658,7 +628,6 @@ describe("#231: reactions over subscribe, with a durable cursor", () => {
 				const overdue = yield* appendOverdue(loan, "2026-12-30").pipe(Effect.provide(store))
 
 				// A run that calls Commands.run twice stops at that event.
-				// @ts-expect-error #231: not built yet
 				const twice = Causalog.Reaction.make("RemindTwice", {
 					on: Filter.tag("LoanOverdue"),
 					from: "beginning",
@@ -670,7 +639,6 @@ describe("#231: reactions over subscribe, with a durable cursor", () => {
 				})
 				// A run that calls no command passes the event.
 				const seen: Array<string> = []
-				// @ts-expect-error #231: not built yet
 				const none = Causalog.Reaction.make("NoteOverdue", {
 					on: Filter.tag("LoanOverdue"),
 					from: "beginning",
@@ -678,7 +646,6 @@ describe("#231: reactions over subscribe, with a durable cursor", () => {
 				})
 				// One command whose chain has two events passes it too, and both events are stored.
 				const chained: Array<string> = []
-				// @ts-expect-error #231: not built yet
 				const chain = Causalog.Reaction.make("RemindAndLog", {
 					on: Filter.tag("LoanOverdue"),
 					from: "beginning",
@@ -688,11 +655,9 @@ describe("#231: reactions over subscribe, with a durable cursor", () => {
 							Commands.run(SendAndLogReminder, { overdue: event.id, note: "Sent and logged." })
 						),
 				})
-				// @ts-expect-error #231: not built yet
 				const reactions = Causalog.Reaction.layer([twice, none, chain], { key: KEY }).pipe(Layer.provide(Causalog.Reaction.layerCursorMemory))
 				const opened = yield* open(reactions, store)
 
-				// @ts-expect-error #231: not built yet
 				const stopped: any = yield* eventually(Causalog.Reaction.status(twice).pipe(Effect.provide(opened.context)), (s: any) => s._tag === "Stopped", {
 					...live,
 					what: "the reaction that ran two commands stops",
@@ -719,12 +684,293 @@ describe("#231: reactions over subscribe, with a durable cursor", () => {
 				const counts = yield* remindersByOverdue.pipe(Effect.provide(store))
 				expect(counts[next]).toBe(1)
 				expect(counts[overdue]).toBeGreaterThanOrEqual(1)
-				// @ts-expect-error #231: not built yet
 				expect(yield* Causalog.Reaction.status(none).pipe(Effect.provide(opened.context))).toMatchObject({ _tag: "Running" })
-				// @ts-expect-error #231: not built yet
 				expect(yield* Causalog.Reaction.status(chain).pipe(Effect.provide(opened.context))).toMatchObject({ _tag: "Running" })
 				yield* opened.close
 			}).pipe(Effect.scoped) as Effect.Effect<void, unknown>,
 		15_000
+	)
+})
+
+describe("reactions: the paths the criteria do not reach", () => {
+	const quiet = (name: string, run: (event: any) => Effect.Effect<unknown, any, any> = () => Effect.void) =>
+		Causalog.Reaction.make(name, { on: Filter.tag("LoanOverdue"), from: "beginning", run })
+
+	/** Whether building `layer` over a new store dies, and its defect's text. */
+	const buildFails = (layer: Layer.Layer<any, any, any>) =>
+		Effect.gen(function* () {
+			const store = yield* openStore
+			const exit = yield* Effect.exit(Effect.scoped(Layer.build(layer).pipe(Effect.provide(store))))
+			return Exit.isFailure(exit) ? String(Cause.squash(exit.cause)) : undefined
+		})
+
+	it.live("a missing key fails the layer, and so does a key that is not bytes", () =>
+		Effect.gen(function* () {
+			const missing = Causalog.Reaction.layer([quiet("Quiet")], {} as { key: Uint8Array }).pipe(
+				Layer.provide(Causalog.Reaction.layerCursorMemory)
+			)
+			expect(yield* buildFails(missing)).toContain("missing")
+			const text = Causalog.Reaction.layer([quiet("Quiet")], { key: "0".repeat(64) as unknown as Uint8Array }).pipe(
+				Layer.provide(Causalog.Reaction.layerCursorMemory)
+			)
+			expect(yield* buildFails(text)).toContain("32")
+		}).pipe(Effect.scoped)
+	)
+
+	it.live("two reactions with one name fail the layer: a name is its cursor's", () =>
+		Effect.gen(function* () {
+			const twice = Causalog.Reaction.layer([quiet("Quiet"), quiet("Quiet")], { key: KEY }).pipe(
+				Layer.provide(Causalog.Reaction.layerCursorMemory)
+			)
+			expect(yield* buildFails(twice)).toContain("two reactions are named Quiet")
+		}).pipe(Effect.scoped)
+	)
+
+	it.live("the status of a reaction no layer runs dies, naming it", () =>
+		Effect.gen(function* () {
+			const store = yield* openStore
+			const opened = yield* open(
+				Causalog.Reaction.layer([quiet("Quiet")], { key: KEY }).pipe(Layer.provide(Causalog.Reaction.layerCursorMemory)),
+				store
+			)
+			const exit = yield* Effect.exit(Causalog.Reaction.status(quiet("Elsewhere")).pipe(Effect.provide(opened.context)))
+			expect(Exit.isFailure(exit) ? String(Cause.squash(exit.cause)) : "").toContain("Elsewhere")
+			yield* opened.close
+		}).pipe(Effect.scoped)
+	)
+
+	it.live("a run acts as the system actor reaction/<name>, unless the context gives an actor", () =>
+		Effect.gen(function* () {
+			const store = yield* openStore
+			const loan = yield* seedLoan.pipe(Effect.provide(store))
+			const actors: Array<string> = []
+			const who = (name: string) =>
+				quiet(name, () =>
+					Effect.map(Effect.service(Causalog.Actor.Host.Any), (actor) => {
+						actors.push(`${name}: ${actor.kind} ${"name" in actor ? actor.name : ""}`)
+					})
+				)
+			const cursor = Causalog.Reaction.layerCursorMemory
+			const own = yield* open(Causalog.Reaction.layer([who("Own")], { key: KEY }).pipe(Layer.provide(cursor)), store)
+			const given = yield* open(
+				Causalog.Reaction.layer([who("Given")], { key: KEY }).pipe(
+					Layer.provide(cursor),
+					Layer.provide(Causalog.Actor.layer(Causalog.Actor.system("night-shift")))
+				),
+				store
+			)
+			yield* appendOverdue(loan, "2026-12-30").pipe(Effect.provide(store))
+			yield* eventually(Effect.sync(() => actors.length), (n) => n === 2, { ...live, what: "both runs ran" })
+			expect(actors.sort()).toEqual(["Given: SYSTEM night-shift", "Own: SYSTEM reaction/Own"])
+			yield* own.close
+			yield* given.close
+		}).pipe(Effect.scoped)
+	)
+
+	it.live("a run that fails with an error that is neither a refusal nor the store's stops its reaction", () =>
+		Effect.gen(function* () {
+			const store = yield* openStore
+			const loan = yield* seedLoan.pipe(Effect.provide(store))
+			const overdue = yield* appendOverdue(loan, "2026-12-30").pipe(Effect.provide(store))
+			class TemplateMissing extends S.TaggedError<TemplateMissing>()("TemplateMissing", {}) {
+				override get message() {
+					return "no reminder template"
+				}
+			}
+			const fails = quiet("Fails", () => Effect.fail(new TemplateMissing()))
+			const opened = yield* open(
+				Causalog.Reaction.layer([fails], { key: KEY }).pipe(Layer.provide(Causalog.Reaction.layerCursorMemory)),
+				store
+			)
+			const stopped: any = yield* eventually(Causalog.Reaction.status(fails).pipe(Effect.provide(opened.context)), (s: any) => s._tag === "Stopped", {
+				...live,
+				what: "the reaction stops",
+			})
+			expect(stopped).toMatchObject({ _tag: "Stopped", event: { id: overdue, tag: "LoanOverdue" }, message: "no reminder template" })
+			yield* opened.close
+		}).pipe(Effect.scoped)
+	)
+
+	it.live("a cursor that cannot be read starts the reaction over, and it handles the event", () =>
+		Effect.gen(function* () {
+			const store = yield* openStore
+			const loan = yield* seedLoan.pipe(Effect.provide(store))
+			const overdue = yield* appendOverdue(loan, "2026-12-30").pipe(Effect.provide(store))
+			const Cursor = Causalog.Reaction.Cursor
+			let loads = 0
+			const flaky = Layer.effect(
+				Cursor,
+				Effect.map(Effect.service(Cursor), (inner) => ({
+					...inner,
+					load: (name: string) =>
+						++loads === 1 ? Effect.fail(new StorageUnreachable({ message: "the cursor's database restarts" })) : inner.load(name),
+				}))
+			).pipe(Layer.provide(Causalog.Reaction.layerCursorMemory))
+			const seen: Array<string> = []
+			const opened = yield* open(
+				Causalog.Reaction.layer([quiet("Quiet", (event) => Effect.sync(() => seen.push(event.id)))], { key: KEY }).pipe(
+					Layer.provide(flaky)
+				),
+				store
+			)
+			yield* eventually(Effect.sync(() => seen.length), (n) => n === 1, { ...live, what: "the event is handled" })
+			expect(seen).toEqual([overdue])
+			expect(loads).toBe(2)
+			yield* opened.close
+		}).pipe(Effect.scoped)
+	)
+
+	it.live("a run that plans and runs its plan appends with the reaction's seed and time, once however often it is given the event", () =>
+		Effect.gen(function* () {
+			const store = yield* openStore
+			const loan = yield* seedLoan.pipe(Effect.provide(store))
+			const runs = yield* Queue.unbounded<string>()
+			const plans = (name: string) =>
+				quiet(name, (event) =>
+					Effect.gen(function* () {
+						yield* Queue.offer(runs, event.id)
+						const input = { overdue: event.id, note: "Planned." }
+						const plan = yield* Commands.plan(RecordReminder, input)
+						return yield* Commands.runPlan(RecordReminder, input, plan)
+					})
+				)
+			// Two layers with a cursor each: the event is given twice.
+			const opened = [
+				yield* open(Causalog.Reaction.layer([plans("PlanReminder")], { key: KEY }).pipe(Layer.provide(Causalog.Reaction.layerCursorMemory)), store),
+				yield* open(Causalog.Reaction.layer([plans("PlanReminder")], { key: KEY }).pipe(Layer.provide(Causalog.Reaction.layerCursorMemory)), store),
+			]
+			const anHourAgo = DateTime.subtract(yield* DateTime.now, { hours: 1 })
+			const overdue = yield* appendOverdue(loan, "2026-12-30", { occurredAt: anHourAgo }).pipe(Effect.provide(store))
+			expect(yield* takeN(runs, 2)).toEqual([overdue, overdue])
+			const reminders = yield* eventually(eventsOf("ReminderSent").pipe(Effect.provide(store)), (all) => all.length > 0, {
+				...live,
+				what: "a reminder is stored",
+			})
+			yield* Effect.sleep("50 millis")
+			const all = yield* eventsOf("ReminderSent").pipe(Effect.provide(store))
+			expect(all).toHaveLength(1)
+			expect(DateTime.toEpochMillis(reminders[0].occurredAt)).toBe(DateTime.toEpochMillis(anHourAgo))
+			const stored = yield* storedFormOf(reminders[0].id).pipe(Effect.provide(store))
+			expect((stored.encodedPayload as { $nonce: string }).$nonce).toBe(
+				nonceValue(deriveNonce(reactionSeed(KEY, overdue, "PlanReminder"), "ReminderSent", 0))
+			)
+			for (const layer of opened) yield* layer.close
+		}).pipe(Effect.scoped)
+	)
+
+	it.live("runPlan is the run's one command: a command after it stops the reaction", () =>
+		Effect.gen(function* () {
+			const store = yield* openStore
+			const loan = yield* seedLoan.pipe(Effect.provide(store))
+			const overdue = yield* appendOverdue(loan, "2026-12-30").pipe(Effect.provide(store))
+			const both = quiet("PlanThenRun", (event) =>
+				Effect.gen(function* () {
+					const input = { overdue: event.id, note: "Planned." }
+					yield* Commands.runPlan(RecordReminder, input, yield* Commands.plan(RecordReminder, input))
+					return yield* Commands.run(SendReminderAtNine, { overdue: event.id, note: "And again." })
+				})
+			)
+			const opened = yield* open(
+				Causalog.Reaction.layer([both], { key: KEY }).pipe(Layer.provide(Causalog.Reaction.layerCursorMemory)),
+				store
+			)
+			const stopped: any = yield* eventually(Causalog.Reaction.status(both).pipe(Effect.provide(opened.context)), (s: any) => s._tag === "Stopped", {
+				...live,
+				what: "the reaction stops",
+			})
+			expect(stopped).toMatchObject({ event: { id: overdue, tag: "LoanOverdue" } })
+			expect(stopped.message).toContain("one command")
+			yield* opened.close
+		}).pipe(Effect.scoped)
+	)
+
+	for (const [what, error] of [
+		["a busy store", () => new StorageBusy({ message: "too many connections" })],
+		["an append conflict", () => new AppendConflicted({ command: "RecordReminder", attempts: 1, reads: ["reminders"] })],
+		["a transient database error", () => Object.assign(new Error("terminating connection due to administrator command"), { code: "57P01" })],
+	] as const) {
+		it.live(`a run that fails once with ${what} is retried, and never shows as stopped`, () =>
+			Effect.gen(function* () {
+				const store = yield* openStore
+				const loan = yield* seedLoan.pipe(Effect.provide(store))
+				const overdue = yield* appendOverdue(loan, "2026-12-30").pipe(Effect.provide(store))
+				let attempts = 0
+				const flaky = quiet("Flaky", (event) =>
+					++attempts === 1
+						? Effect.fail(error())
+						: Commands.run(RecordReminder, { overdue: event.id, note: "Please bring the book back." })
+				)
+				const opened = yield* open(
+					Causalog.Reaction.layer([flaky], { key: KEY }).pipe(Layer.provide(Causalog.Reaction.layerCursorMemory)),
+					store
+				)
+				const statuses: Array<string> = []
+				const reminders = yield* eventually(
+					Effect.gen(function* () {
+						statuses.push((yield* Causalog.Reaction.status(flaky).pipe(Effect.provide(opened.context)))._tag)
+						return yield* eventsOf("ReminderSent").pipe(Effect.provide(store))
+					}),
+					(all) => all.length === 1,
+					{ ...live, what: "the reminder is stored" }
+				)
+				expect(attempts).toBe(2)
+				expect(statuses).not.toContain("Stopped")
+				expect(reminders[0].backlinks.overdue).toBe(overdue)
+				yield* opened.close
+			}).pipe(Effect.scoped)
+		)
+	}
+
+	it.live("a cursor save that dies stops the reaction at that event, with the save's message", () =>
+		Effect.gen(function* () {
+			const store = yield* openStore
+			const loan = yield* seedLoan.pipe(Effect.provide(store))
+			const overdue = yield* appendOverdue(loan, "2026-12-30").pipe(Effect.provide(store))
+			const Cursor = Causalog.Reaction.Cursor
+			const broken = Layer.effect(
+				Cursor,
+				Effect.map(Effect.service(Cursor), (inner) => ({
+					...inner,
+					save: () => Effect.die(new Error("the cursor's disk is full")),
+				}))
+			).pipe(Layer.provide(Causalog.Reaction.layerCursorMemory))
+			const reaction = quiet("Quiet")
+			const opened = yield* open(Causalog.Reaction.layer([reaction], { key: KEY }).pipe(Layer.provide(broken)), store)
+			const stopped: any = yield* eventually(Causalog.Reaction.status(reaction).pipe(Effect.provide(opened.context)), (s: any) => s._tag === "Stopped", {
+				...live,
+				what: "the reaction stops",
+			})
+			expect(stopped).toMatchObject({ event: { id: overdue, tag: "LoanOverdue" }, message: "the cursor's disk is full" })
+			yield* opened.close
+		}).pipe(Effect.scoped)
+	)
+
+	it.live("a reaction whose turn dies stops with no event, and the others go on", () =>
+		Effect.gen(function* () {
+			const store = yield* openStore
+			const loan = yield* seedLoan.pipe(Effect.provide(store))
+			const Cursor = Causalog.Reaction.Cursor
+			const refusing = Layer.effect(
+				Cursor,
+				Effect.map(Effect.service(Cursor), (inner) => ({
+					...inner,
+					hold: (name: string, body: Effect.Effect<any, any, any>, options: { readonly onStandby: Effect.Effect<void> }) =>
+						name === "Refused" ? Effect.die(new Error("no turn for Refused")) : inner.hold(name, body, options),
+				}))
+			).pipe(Layer.provide(Causalog.Reaction.layerCursorMemory))
+			const seen: Array<string> = []
+			const refused = quiet("Refused")
+			const other = quiet("Other", (event) => Effect.sync(() => seen.push(event.id)))
+			const opened = yield* open(Causalog.Reaction.layer([refused, other], { key: KEY }).pipe(Layer.provide(refusing)), store)
+			const stopped: any = yield* eventually(Causalog.Reaction.status(refused).pipe(Effect.provide(opened.context)), (s: any) => s._tag === "Stopped", {
+				...live,
+				what: "the reaction stops",
+			})
+			expect(stopped).toEqual({ _tag: "Stopped", message: "no turn for Refused" })
+			const overdue = yield* appendOverdue(loan, "2026-12-30").pipe(Effect.provide(store))
+			yield* eventually(Effect.sync(() => seen.length), (n) => n === 1, { ...live, what: "the other reaction handles the event" })
+			expect(seen).toEqual([overdue])
+			yield* opened.close
+		}).pipe(Effect.scoped)
 	)
 })

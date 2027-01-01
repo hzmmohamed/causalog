@@ -337,11 +337,49 @@ export interface CommandPlan {
 	readonly reply?: unknown
 }
 
+/**
+ * A reaction's run of a command (`Reaction.ts`, `docs/spec/event-id.md` §4.1): the seed its events derive their
+ * nonces and salts from, the `occurredAt` an event the handler leaves undated takes (the triggering event's), and
+ * `start`, called as each command of the run starts, which dies on the second.
+ *
+ * @internal
+ */
+export interface ReactionRunShape {
+	readonly seed: Uint8Array
+	readonly occurredAt: DateTime.Utc
+	readonly start: (command: string) => Effect.Effect<void>
+}
+
+/**
+ * The reaction whose run is running, if any: `Reaction.layer` provides it around each run, and `execute` reads it.
+ *
+ * @internal
+ */
+export const ReactionRun = Context.Reference<ReactionRunShape | undefined>("causalog/ReactionRun", {
+	defaultValue: () => undefined,
+})
+
+/** `chain` with each event the handler left undated dated `occurredAt` (a reaction's trigger's time). */
+const datedChain = <C extends { readonly nodes: ReadonlyArray<{ readonly occurredAt?: DateTime.Utc | undefined }> }>(
+	chain: C,
+	occurredAt: DateTime.Utc
+): C =>
+	chain.nodes.every((node) => node.occurredAt !== undefined)
+		? chain
+		: // The chain's constructor is private: the same chain, its own fields copied, with dated nodes.
+			Object.assign(Object.create(Object.getPrototypeOf(chain) as object) as C, chain, {
+				nodes: chain.nodes.map((node) => (node.occurredAt === undefined ? { ...node, occurredAt } : node)),
+			})
+
 /** How a pipeline run ends: `execute` appends, `plan` answers the draft, `runPlan` appends only the plan's draft. */
-type RunMode =
+type RunMode = (
 	| { readonly _tag: "execute" }
 	| { readonly _tag: "plan" }
 	| { readonly _tag: "runPlan"; readonly plan: CommandPlan; readonly onAppend: Effect.Effect<void> }
+) & {
+	/** The reaction whose run this is, if any: its seed and its trigger's time, for every mode alike. */
+	readonly reaction?: ReactionRunShape | undefined
+}
 
 /** One run's end inside `build`: appended (a run) or planned (a plan). */
 type RunOutcome =
@@ -818,8 +856,11 @@ export const buildCommand = <EReg extends AnyRegistry>(
 				{ payload, reads: queryResults, answers },
 				chainBuilder
 			)
-			// A node composed in from a chain built elsewhere is filled too.
-			const eventChain = handlerChain.withActor(principals)
+			// A node composed in from a chain built elsewhere is filled too. In a
+			// reaction's run, an undated event takes the trigger's time.
+			const reaction = mode.reaction
+			const actorChain = handlerChain.withActor(principals)
+			const eventChain = reaction === undefined ? actorChain : datedChain(actorChain, reaction.occurredAt)
 
 			// A tag outside `emits` is a handler defect (the handler's
 			// type rejects it; this is the runtime backstop).
@@ -863,8 +904,11 @@ export const buildCommand = <EReg extends AnyRegistry>(
 				nodeNames: eventChain.nodes.map((n) => n.name),
 			})
 
-			// An occurrence tag's nonce comes from the run's seed (spec §4.1).
-			const seeded = eventChain.nodes.some((node) => identityOf(eventChain.registry, node.tag) === "occurrence")
+			// An occurrence tag's nonce comes from the run's seed (spec §4.1); a
+			// reaction's seed is always given, derived from its trigger.
+			const seeded =
+				reaction !== undefined ||
+				eventChain.nodes.some((node) => identityOf(eventChain.registry, node.tag) === "occurrence")
 				? { seed: runSeed() }
 				: {}
 
@@ -1065,8 +1109,15 @@ export const buildCommand = <EReg extends AnyRegistry>(
 			// The run's seed (`docs/spec/event-id.md` §4.1): drawn once per run,
 			// when its chain first needs one, and kept across conflict retries, so a
 			// retry derives the same occurrence nonces.
+			// In a reaction's run, the seed is the reaction's (derived from its
+			// trigger), and the run may start only one command.
 			let seed: Uint8Array | undefined
-			return execute(payload, () => (seed ??= drawCommandSeed()), { _tag: "execute" }).pipe(
+			return Effect.flatMap(Effect.service(ReactionRun), (reaction) =>
+				Effect.andThen(
+					reaction === undefined ? Effect.void : reaction.start(name),
+					execute(payload, () => reaction?.seed ?? (seed ??= drawCommandSeed()), { _tag: "execute", reaction })
+				)
+			).pipe(
 				Effect.flatMap(
 					(result: Result.Result<RunOutcome, CommandDomainError | PlanChanged>): Effect.Effect<Result.Result<CommandSuccess<EReg>, CommandDomainError>> =>
 						Result.isFailure(result)
@@ -1077,8 +1128,13 @@ export const buildCommand = <EReg extends AnyRegistry>(
 				)
 			)
 		},
+		// In a reaction's run, a plan drafts with the reaction's seed and the
+		// trigger's time, so the plan is what `runPlan` then appends; it appends
+		// nothing, so it is not the run's command. `runPlan` is.
 		plan: (payload: unknown) =>
-			planRun(payload, drawCommandSeed, { _tag: "plan" }).pipe(
+			Effect.flatMap(Effect.service(ReactionRun), (reaction) =>
+				planRun(payload, () => reaction?.seed ?? drawCommandSeed(), { _tag: "plan", reaction })
+			).pipe(
 				Effect.flatMap(
 					(result: Result.Result<RunOutcome, CommandDomainError | PlanChanged>): Effect.Effect<Result.Result<CommandPlan, CommandDomainError>> =>
 						Result.isFailure(result)
@@ -1089,7 +1145,17 @@ export const buildCommand = <EReg extends AnyRegistry>(
 				)
 			),
 		runPlan: (payload: unknown, plan: CommandPlan, options?: RunPlanOptions) =>
-			runPlanRun(payload, drawCommandSeed, { _tag: "runPlan", plan, onAppend: options?.onAppend ?? Effect.void }).pipe(
+			Effect.flatMap(Effect.service(ReactionRun), (reaction) =>
+				Effect.andThen(
+					reaction === undefined ? Effect.void : reaction.start(name),
+					runPlanRun(payload, () => reaction?.seed ?? drawCommandSeed(), {
+						_tag: "runPlan",
+						plan,
+						onAppend: options?.onAppend ?? Effect.void,
+						reaction,
+					})
+				)
+			).pipe(
 				Effect.flatMap(
 					(result: Result.Result<RunOutcome, CommandDomainError | PlanChanged>): Effect.Effect<Result.Result<CommandSuccess<EReg>, CommandDomainError | PlanChanged>> =>
 						Result.isFailure(result)

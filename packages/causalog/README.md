@@ -119,7 +119,7 @@ To split a large registry one file per domain, see
 
 | Package | What |
 | --- | --- |
-| `causalog` | the model (`Registry`, `Model` and its kit, which makes every `Command`, `Query`, `Requirement` and `Rule`; `Commands`, `Queries`); `./memory` the memory store; `./store` the store contract |
+| `causalog` | the model (`Registry`, `Model` and its kit, which makes every `Command`, `Query`, `Requirement` and `Rule`; `Commands`, `Queries`), reactions (`Reaction`: "when X happens, do Y", its events appended exactly once); `./memory` the memory store; `./store` the store contract |
 | `@causalog/sqlite` | the SQLite store: a single process, or an app that keeps a file on disk |
 | `@causalog/postgres` | the Postgres store: a server backing many clients, `LISTEN`/`NOTIFY` push, filters compiled to SQL |
 | `@causalog/testing` | `Verify.model`, the store laws and conformance suites |

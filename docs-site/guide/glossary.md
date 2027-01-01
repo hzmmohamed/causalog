@@ -35,6 +35,8 @@ the [last table](#retired-words) lists the words they replaced, which no public 
 | **family** | All the keys of one anchor; placement's unit of ownership |
 | **free tag** | A tag no command pins, derived from the footprints: appending it never conflicts |
 | **commit token** | What a command returns so that a later read includes its events (`Queries.CommitToken`) |
+| **reaction** | "When X happens, do Y": a name, the events it is given and a run that is given each (`Reaction.make`). The events its command appends take their seed from the trigger, so they are appended exactly once ([Reactions](./reactions)) |
+| **cursor** | Where a reaction is in the store, saved after each event it handles (`Reaction.Cursor`) |
 
 ## Queries and positions
 
