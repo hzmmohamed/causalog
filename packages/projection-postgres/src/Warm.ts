@@ -1,5 +1,5 @@
 
-import { Clock, Context, DateTime, Deferred, Duration, Effect, Fiber, Layer, Option, Ref, Schema as S, Semaphore, SubscriptionRef } from "effect"
+import { Clock, Context, DateTime, Deferred, Duration, Effect, Fiber, Layer, Option, Ref, Schedule, Schema as S, Semaphore, SubscriptionRef } from "effect"
 import type { Scope } from "effect"
 import * as SqlClient from "effect/sql/SqlClient"
 import type * as SqlError from "effect/sql/SqlError"
@@ -7,15 +7,17 @@ import * as Declaration from "./Declaration.js"
 import type { DeclarationItem } from "./Declaration.js"
 import type { AnyEvent } from "./Lookup.js"
 import { LeaseSession, makeSession } from "./Lease.js"
+import * as QueryFreshness from "./QueryFreshness.js"
 import * as Runtime from "./Runtime.js"
 import type { BuiltRuntimeProjector, HandlerSpec, RuntimeSpec } from "./Runtime.js"
 import type { FilterExpr, LineageEventFilter, Position } from "causalog/store"
 import type { Registry } from "causalog"
-import type { Fold, StorageFailure } from "causalog"
-import type { EventStoreReader, QueryRegistry, Sequenced } from "causalog/store"
+import type { Fold, ReadFailure, StorageFailure } from "causalog"
+import type { QueryRegistry } from "causalog/store"
+import { EventStoreReader, Sequenced } from "causalog/store"
 import type { Model } from "causalog"
 import { Ddl, Intent, ModelTable } from "@causalog/projection"
-import { Deployment, Reducers } from "causalog"
+import { Deployment, Materialize, Reducers } from "causalog"
 import { SqlText } from "@causalog/projection/internal"
 import { WarmFolds, compareCodePoints, compareValues, decodePosition, isIdList, payloadFields, plainKind, reducerKit, select, tripleOf, type ReducerEvent } from "causalog/internal"
 import { filterMatcher, storageFailureOf, type LineageIds } from "causalog/store/authoring"
@@ -866,6 +868,9 @@ const IDLE_TICK: Duration.Duration = Duration.millis(250)
 /** How often a `warmOnActivity` projector's watch looks at its run's phase and its last read. */
 const WATCH_TICK: Duration.Duration = Duration.millis(50)
 
+/** How often the layer sets each warm query's freshness gauges between calls of {@link health}, which set them too. */
+const HEALTH_TICK: Duration.Duration = Duration.seconds(1)
+
 /** What the layer needs: the database of the warm tables, and the store the projectors read. */
 type LayerRequirements = SqlClient.SqlClient | EventStoreReader | Sequenced
 
@@ -879,6 +884,15 @@ const projectorIdOf = (plan: WarmPlan): string => `warm_${plan.table}`
 /** One warm query's projector, as the layer runs it. */
 interface Kept {
 	readonly plan: WarmPlan
+	/** The query's freshness requirement. */
+	readonly requirement: Duration.Duration
+	/** The tags the projector takes: an event of another tag is no lag. */
+	readonly tags: ReadonlyArray<string>
+	/**
+	 * Whether the projector is kept now: always for `alwaysWarm`; for `warmOnActivity`, unless it was never started or
+	 * its idle watch stopped it. A run that ended on its own is still kept: its table falls behind until a read.
+	 */
+	readonly kept: Effect.Effect<boolean>
 	/** The projector's checkpoint. */
 	readonly checkpoint: Effect.Effect<Option.Option<number>, SqlError.SqlError, SqlClient.SqlClient>
 	/** Records a read, and starts the projector when it is not running (never started, stopped idle, or ended). */
@@ -897,6 +911,7 @@ interface RunOf {
  */
 const keep = (
 	plan: WarmPlan,
+	requirement: Duration.Duration,
 	projector: BuiltRuntimeProjector,
 	idle: Option.Option<Duration.Duration>,
 	scope: Scope.Scope,
@@ -908,6 +923,8 @@ const keep = (
 		const running = yield* Ref.make<Option.Option<RunOf>>(Option.none())
 		/** The run being stopped: the next one waits for it, so the two never hold the lease together. */
 		const stopping = yield* Ref.make<Option.Option<Fiber.Fiber<void, unknown>>>(Option.none())
+		/** Whether no run is wanted: before the first touch of a `warmOnActivity` query, and after its watch stopped it. */
+		const idleStopped = yield* Ref.make(Option.isSome(idle))
 
 		/** Whether `run` is still the current run. */
 		const isCurrent = (run: RunOf) => Effect.map(Ref.get(running), (r) => Option.isSome(r) && r.value === run)
@@ -926,6 +943,7 @@ const keep = (
 								if ((yield* Ref.get(lastTouch)) + idleMillis > (yield* Clock.currentTimeMillis)) return false
 								yield* Ref.set(running, Option.none())
 								yield* Ref.set(stopping, Option.some(run.fiber))
+								yield* Ref.set(idleStopped, true)
 								return true
 							})
 						)
@@ -955,6 +973,7 @@ const keep = (
 			const run: RunOf = { fiber: yield* Effect.forkIn(restore(body), scope) }
 			yield* Deferred.succeed(ended, run)
 			yield* Ref.set(running, Option.some(run))
+			yield* Ref.set(idleStopped, false)
 			if (Option.isSome(idle)) yield* Effect.forkIn(restore(watch(run, Duration.toMillis(idle.value))), scope)
 		}))
 
@@ -965,7 +984,15 @@ const keep = (
 		})
 
 		if (Option.isNone(idle)) yield* touch
-		return { plan, checkpoint: checkpointReader(projector.schema, projector.id), touch }
+		const kept = Effect.map(Ref.get(idleStopped), (stopped) => !stopped)
+		return {
+			plan,
+			requirement,
+			tags: projector.eventTags,
+			kept,
+			checkpoint: checkpointReader(projector.schema, projector.id),
+			touch,
+		}
 	})
 
 /**
@@ -985,6 +1012,10 @@ const keep = (
  *   query's next read.
  * - A `Materialize.lazy()` query, or one with no policy, keeps no table. So does a query whose fold has no warm table
  *   (a `list` of a function, a `reduce`): the layer logs a warning naming it, and the other engines answer it.
+ *
+ * The layer also reports each warm query's freshness against its policy's `freshness` (5 seconds by default): it
+ * provides {@link WarmHealth}, which {@link health} reads, and sets the gauges `causalog_query_lag_ratio` and
+ * `causalog_query_health`, tagged `query`, every second.
  *
  * The tables and the projectors' checkpoints are in `schema`, which must exist. Each projector runs under its lease,
  * so several processes with this layer share the work: one keeps a given projector at a time. The leases are held on
@@ -1021,9 +1052,11 @@ const keep = (
  * @since 0.1.0
  * @public
  */
-export const layer = (model: Model.Model, options: LayerOptions): Layer.Layer<WarmFolds, never, LayerRequirements> =>
-	Layer.effect(
-		WarmFolds,
+export const layer = (
+	model: Model.Model,
+	options: LayerOptions
+): Layer.Layer<WarmFolds | WarmHealth, never, LayerRequirements> =>
+	Layer.effectContext(
 		Effect.gen(function* () {
 			const scope = yield* Effect.scope
 			const given = yield* Effect.context<LayerRequirements>()
@@ -1053,10 +1086,40 @@ export const layer = (model: Model.Model, options: LayerOptions): Layer.Layer<Wa
 				})
 				const built = Runtime.make({ ...warm.spec, idleTick: IDLE_TICK })
 				const idle = policy._tag === "WarmOnActivity" ? Option.some(policy.idle) : Option.none()
-				kept.set(query.name, yield* keep(analysis.plan, built, idle, scope, context))
+				kept.set(query.name, yield* keep(analysis.plan, Materialize.freshnessOf(policy), built, idle, scope, context))
 			}
 
-			return {
+			const store = { reader: Context.get(given, EventStoreReader), sequenced: Context.get(given, Sequenced) }
+			const setGauges = yield* QueryFreshness.makeGauges
+			/** One kept query's freshness, with its gauges set from the same reading. */
+			const readOne = (one: Kept) =>
+				Effect.gen(function* () {
+					const checkpoint = yield* one.checkpoint.pipe(Effect.mapError(storageError("Warm.health")))
+					// A `warmOnActivity` query whose watch stopped its projector is answered at the head by its other engines.
+					const { lag, at } = (yield* one.kept)
+						? yield* QueryFreshness.lagOf(store, Option.getOrElse(checkpoint, () => 0), one.tags)
+						: { lag: Duration.zero, at: yield* Clock.currentTimeMillis }
+					const ratio = QueryFreshness.ratioOf(lag, one.requirement)
+					yield* setGauges(one.plan.query.name, ratio, at)
+					return {
+						query: one.plan.query.name,
+						lag,
+						requirement: one.requirement,
+						ratio,
+						health: QueryFreshness.healthOf(ratio),
+					} satisfies QueryHealth
+				}).pipe(Effect.provideService(SqlClient.SqlClient, sql))
+			const readHealth = Effect.forEach([...kept.values()], readOne, { concurrency: 4 })
+			if (kept.size > 0)
+				yield* Effect.forkIn(
+					Effect.repeat(
+						QueryFreshness.eachApart([...kept.values()].map((one) => ({ query: one.plan.query.name, reading: readOne(one) }))),
+						Schedule.spaced(HEALTH_TICK)
+					),
+					scope
+				)
+
+			const folds = {
 				read: (query: QueryRegistry.AnyQuery, params: unknown, frontier: Position) => {
 					const one = kept.get(query.name)
 					if (one === undefined || one.plan.query !== query) return Effect.succeed(Option.none())
@@ -1066,5 +1129,94 @@ export const layer = (model: Model.Model, options: LayerOptions): Layer.Layer<Wa
 					)
 				},
 			}
+			return Context.make(WarmFolds, folds).pipe(Context.add(WarmHealth, { health: readHealth }))
 		})
 	)
+
+// ============================================================================
+// Freshness per query
+// ============================================================================
+
+/**
+ * One warm query's freshness, as {@link health} reads it.
+ *
+ * - `lag`: how long ago the oldest event its warm table has not taken was first appended; zero at the store's head.
+ *   A `Materialize.warmOnActivity` query reads zero before its first read and after `idle` stopped its projector
+ *   (its other engines answer it at the head). When a read starts it again with events appended meanwhile, it reads
+ *   the table's true lag, often `stale`, until the projector catches up, though its reads are answered at the head
+ *   all along. A projector that ended on its own (an event its handlers cannot write) is not stopped: its query's
+ *   lag grows until a read starts it again.
+ *   The time is the event's first append, in whichever store that was: an event replicated by sync keeps its
+ *   device's time, so a device reconnecting with a backlog of offline events makes the queries over their tags read
+ *   as far behind as the oldest of them until their projectors take them.
+ * - `requirement`: its policy's `freshness`, 5 seconds by default.
+ * - `ratio`: `lag / requirement`.
+ * - `health`: `ok` up to 1×, `late` above 1×, `stale` above 3×.
+ *
+ * @since 0.1.0
+ * @public
+ */
+export interface QueryHealth {
+	readonly query: string
+	readonly lag: Duration.Duration
+	readonly requirement: Duration.Duration
+	readonly ratio: number
+	readonly health: "ok" | "late" | "stale"
+}
+
+/**
+ * The freshness of the warm queries a {@link layer} keeps, read from their checkpoints and the store's head. Provided
+ * by {@link layer}; read it with {@link health}.
+ *
+ * @since 0.1.0
+ * @public
+ */
+export class WarmHealth extends Context.Service<
+	WarmHealth,
+	{
+		/** Each kept query's freshness, in the model's order; reading it also sets the query's gauges. */
+		readonly health: Effect.Effect<ReadonlyArray<QueryHealth>, StorageFailure | ReadFailure>
+	}
+>()("causalog/WarmHealth") {}
+
+/**
+ * The freshness of each of `model`'s warm queries that the {@link layer} in context keeps: its lag, its requirement
+ * (`Materialize.alwaysWarm({ freshness })`, `warmOnActivity({ freshness })`, 5 seconds by default), their ratio and a
+ * health, `ok` up to 1×, `late` above 1× and `stale` above 3×. A `Materialize.lazy()` query, or one with no policy,
+ * is not in the list: it is answered at the head.
+ *
+ * The layer sets the same reading, every second and at each call, as the gauges `causalog_query_lag_ratio` and
+ * `causalog_query_health` (0 ok, 1 late, 2 stale), each tagged `query`.
+ *
+ * **Example** (Reporting the warm queries that fell behind)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Materialize, Model } from "causalog"
+ * import { Warm } from "@causalog/projection-postgres"
+ * import { Filter, library, Query } from "./library.js"
+ *
+ * const CatalogueSize = Query.make("CatalogueSize", {
+ *   description: "How many books the catalogue holds.",
+ *   params: {},
+ *   sources: () => Filter.tag("BookAdded"),
+ *   fold: (f) => f.count(),
+ *   materialize: Materialize.alwaysWarm({ freshness: "2 seconds" }),
+ * })
+ * const Catalogue = Model.make("Catalogue", { events: library, commands: [], queries: [CatalogueSize] })
+ *
+ * // Under `Warm.layer(Catalogue, { schema })`: the queries past their requirement, and by how much.
+ * export const behind = Warm.health(Catalogue).pipe(
+ *   Effect.map((all) => all.filter((q) => q.health !== "ok").map((q) => `${q.query}: ${q.ratio.toFixed(1)}×`))
+ * )
+ * ```
+ *
+ * @since 0.1.0
+ * @public
+ */
+export const health = (model: Model.Model): Effect.Effect<ReadonlyArray<QueryHealth>, StorageFailure | ReadFailure, WarmHealth> =>
+	Effect.gen(function* () {
+		const all = yield* (yield* WarmHealth).health
+		const names = new Set(model.queries.map((q) => q.name))
+		return all.filter((h) => names.has(h.query))
+	})
