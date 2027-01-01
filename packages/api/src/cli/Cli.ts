@@ -12,11 +12,20 @@
  *     causalog inspect <module> <Query> --params '<json>' and the events it folded, at the answer's position
  *     causalog inspect <module> --footprints              the footprint report of the model's commands
  *     causalog inspect <module> --verify                  `Verify.model`'s counterexamples, as Mermaid DAGs
+ *     causalog migrate <module> [--manifest <file>]       the deploy gate, the store's layout applied to DATABASE_URL,
+ *                                                         the new manifest kept (at DEPLOYED_MANIFEST without the flag)
+ *     causalog backfill <module> [--timeout] [--drop-old] the declared projectors and warm queries filled to the head
+ *     causalog manifest <module>                          this build's deployment manifest, as JSON (no database)
  *
  * `inspect` reads no server: it imports the model module given by path
  * (a module exporting one `Model`, and optionally `verify`, the options
  * `Verify.model` runs it with). With `--params` it reads the store `main` is
  * given (`MainOptions.store`).
+ *
+ * `migrate`, `backfill` and `manifest` deploy to Postgres without Alchemy: they
+ * import the model module as `inspect` does, and read its `deploy` export
+ * (`{ store, projectors, warm: { schema } }`, each optional). The Postgres
+ * packages are optional peers, imported only by these (`MainOptions.importPackage`).
  *
  * Where the `Api` is served: `--url <url>`, else the `url` output of a stack's
  * outputs file (`--outputs <file>`, read as JSON: no Alchemy here, DR-09), else
@@ -888,6 +897,21 @@ const splitFieldFlags = (
  *   fetch: (input, init) => server.fetch(new Request(input, init)),
  *   env: { CAUSALOG_URL: "http://library.test" },
  * }).pipe(Effect.provide(layerNode))
+ * ```
+ *
+ * **Example** (Deploying a model module to Postgres)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { layerNode, main } from "@causalog/api/cli"
+ *
+ * // `causalog migrate src/library.ts`: the gate against the kept manifest, the layout, the new manifest; then 0.
+ * export const migrated = main(["migrate", "src/library.ts"], {
+ *   env: { DATABASE_URL: "postgres://localhost/library", DEPLOYED_MANIFEST: "deploy/manifest.json" },
+ * }).pipe(Effect.provide(layerNode))
+ *
+ * // `causalog manifest src/library.ts`: the manifest `migrate` keeps, printed as JSON, with no database.
+ * export const manifest = main(["manifest", "src/library.ts"], { env: {} }).pipe(Effect.provide(layerNode))
  * ```
  *
  * @since 0.1.0

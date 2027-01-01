@@ -35,12 +35,15 @@ and `Api.layerHandlers(api)` is the RPC group's handlers as a layer, for a host 
 `Api.InputOf<typeof Command>`, `Api.SuccessOf<…>` and `Api.FailureOf<…>` name what a client sends a command and what
 it answers, by the command's definition. The guide's
 [serve page](https://hzmmohamed.github.io/causalog/guide/serve) covers all three, and the `causalog` command
-line ([`@causalog/api/cli`](https://hzmmohamed.github.io/causalog/guide/cli)).
+line ([`@causalog/api/cli`](https://hzmmohamed.github.io/causalog/guide/cli)), which also deploys a model to
+Postgres without Alchemy: `causalog migrate`, `causalog backfill` and `causalog manifest`.
 
 Coding agents: read `node_modules/causalog/AGENTS.md` first (the rules of the API, a complete model, the
 mistakes it prevents).
 
 The entry's API is listed in `api/causalog-api.api.md`. Peers: `causalog` and `effect`
-(`^4.2.1`).
+(`^4.2.1`). Optional peers, each imported only by the commands that use it: `@causalog/testing` (`inspect
+--verify`), and `@causalog/postgres`, `@effect/sql-pg`, `@causalog/projection-postgres` and
+`@causalog/projection-hosting` (the deploy commands).
 
 MIT — see [LICENSE](./LICENSE).

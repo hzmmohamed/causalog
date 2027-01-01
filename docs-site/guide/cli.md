@@ -7,6 +7,8 @@ title: "Command line"
 `@causalog/api` ships a `causalog` command that talks to a served `Api` over its [HTTP surface](./serve): it
 lists the commands and queries, runs a command, and runs or watches a query. It needs nothing but the `Api`'s URL.
 `causalog inspect` reads a model module instead, on your machine: see [Inspecting a model](#inspecting-a-model).
+`causalog migrate`, `causalog backfill` and `causalog manifest` deploy a model module to Postgres, with no Alchemy:
+see [Deploying to Postgres](#deploying-to-postgres).
 
 ```sh
 npm install @causalog/api          # or run it once: npx @causalog/api --help
@@ -170,20 +172,67 @@ export const verify = {
 }
 ```
 
+## Deploying to Postgres
+
+Three commands deploy a model module to a Postgres database, without Alchemy (the [deploying
+page](./deploying#with-the-causalog-commands) puts them in order). They import the module by path, as `inspect`
+does, and read `deploy` beside its model: the store's options (`store`, the ones `Postgres.migrate` takes; the
+default table without it), the declared projectors (`projectors`, each `Projector…build()`) and the schema of the
+warm queries' tables (`warm: { schema }`). Each key is optional; a key the commands do not read fails (exit 1) and
+is named.
+
+```sh
+DATABASE_URL=postgres://… DEPLOYED_MANIFEST=deploy/manifest.json causalog migrate src/deploy.ts
+#   library_events: layout 0 to 8, 8 steps applied
+#     1  baseline
+#     …
+#   manifest kept at deploy/manifest.json
+
+DATABASE_URL=postgres://… causalog backfill src/deploy.ts
+#   warm_w_catalogue_size_bciq…  0 of 1200
+#   warm_w_catalogue_size_bciq…  1200 of 1200
+#   backfill: 1 unit at 1200, 1200 events applied
+
+causalog manifest src/deploy.ts > manifest.json
+```
+
+- `causalog migrate <module>` runs the deploy gate (`Deployment.gate`) against the manifest the last deploy kept,
+  applies the store's layout to `DATABASE_URL` (`Postgres.migrate`), prints the table, the layout and the steps it
+  applied, and writes the new manifest where the last one was kept. The path is `--manifest <file>`, else
+  `DEPLOYED_MANIFEST`; with no file there, it is a first deploy and the gate has no registry to compare with. A
+  refused deploy (a finding, or a file that is not a version 2 manifest) exits 1 and writes nothing: no table, and
+  the kept file as it was. Running it again applies no step.
+- `causalog backfill <module>` fills the module's declared projectors and `Materialize.alwaysWarm()` queries to the
+  store's head (`Backfill.run`), printing a line per unit as it goes (`<unit>  <checkpoint> of <head>`). It never
+  applies an event twice: a run that stopped (its `--timeout`, 10 minutes by default, ran out, or a handler
+  failed) exits 1 naming the unit and its checkpoint, and the next run goes on from each unit's checkpoint. A warm
+  query whose fold, sources or policy changed leaves its old tables: `backfill` lists each old generation and
+  keeps it, and drops them only with `--drop-old`, which you pass once no process runs the model that kept them
+  (a deploy later). It needs the layout `migrate` applied.
+- `causalog manifest <module>` prints this build's manifest as JSON (`Deployment.manifest`, with the store's
+  `Postgres.describe`), the file `migrate` keeps. It reads no database and no variable.
+
+The Postgres packages are your project's: `@causalog/api` declares them optional peers and imports them only for
+these commands. `migrate` and `manifest` need `@causalog/postgres` and `@effect/sql-pg`, and `backfill`
+`@causalog/projection-postgres` and `@causalog/projection-hosting` too, for a module with projectors or warm
+queries. Without one, the command exits 1 and names the package to install. `DATABASE_URL` is read from the
+environment only, and no message of these commands prints it or its password.
+
 ## Exit codes
 
 | Code | When |
 |---|---|
 | 0 | success |
 | 2 | a refusal: a requirement of the command failed. Standard error has its tag, requirement and message: `refused: BookAlreadyLoaned (BookIsAvailable): This book is on loan.` |
-| 1 | anything else: no URL, the server cannot be reached, an input that does not decode (`InputInvalid: …`), an unknown command, a storage failure; for `inspect --verify`, a counterexample |
+| 1 | anything else: no URL, the server cannot be reached, an input that does not decode (`InputInvalid: …`), an unknown command, a storage failure; for `inspect --verify`, a counterexample; for `migrate`, a refused deploy; for `backfill`, a unit it could not fill |
 
 ## In a program or a test
 
 `@causalog/api/cli` is the same tool as a module (`effect/cli` stays out of `@causalog/api` itself):
-`main(args, { fetch, env, readFile, store })` runs it and answers the exit code, and `layerNode` is what it needs on
-Node. Passing `fetch` from `Api.toWebHandler(api, storeLayer)` runs it against an `Api` in process, with no
-network. `store` is the store `inspect --params` reads:
+`main(args, { fetch, env, readFile, store, importPackage })` runs it and answers the exit code, and `layerNode` is
+what it needs on Node. Passing `fetch` from `Api.toWebHandler(api, storeLayer)` runs it against an `Api` in
+process, with no network. `importPackage` imports the Postgres packages the deploy commands read (`import(name)`
+by default). `store` is the store `inspect --params` reads:
 
 ```ts example
 import { Effect, Layer, Schema as S } from "effect"

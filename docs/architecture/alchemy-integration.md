@@ -1060,6 +1060,10 @@ Same format as `docs/plans/2026-12-10-rebuild-todos.md`; its "For every todo" bl
 - **Depends on:** L02, L07, L08's core halves.
 - **Done when:** the example deploys to a plain Postgres with four commands and no Alchemy installed.
 - **Size:** M. **Risk:** low.
+- **Done (#212):** `migrate`, `backfill` and `manifest` joined `@causalog/api`'s `causalog` command rather than a
+  `bin` of the Postgres package, with the Postgres packages as its optional peers; the model module exports
+  `deploy: { store, projectors, warm: { schema } }` beside its model. `storage migrate` and `access apply` join with
+  their todos (SC05, SC06; A04).
 
 ### L17. RouteLab migration note (merged into RL03, checkpoint F)
 
