@@ -62,7 +62,8 @@ A host keeps the warm tables with `Warm.layer(model, { schema })` from `@causalo
 While a table catches up, and without the layer, the query's other engines answer it, as they do a `lazy` one. A fold
 with no warm table (a `list` of a function, a `reduce`) keeps none, and the layer logs a warning naming it. The policy
 is part of the query's fingerprint, so changing it shows in the deployment manifest (`Deployment.diff`): a query whose
-policy, fold or sources change gets a new warm table, which its projector fills from the start.
+fold, sources or policy's kind change (a new `idle` does not count) gets a new warm table, which its projector fills
+from the start. The old table and its checkpoint stay in the schema, unread, until someone drops them.
 
 ### A query's own SQL, and the shadow read
 

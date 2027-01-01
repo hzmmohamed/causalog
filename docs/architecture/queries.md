@@ -292,8 +292,8 @@ Built in Q07's first half (PR163, #202):
 - **Running them** (Q07-3, T45c #512): `Warm.layer(model, { schema })` from `@causalog/projection-postgres` (T45-2)
   runs the warm projectors (`reducers.md` §5) the `alwaysWarm` and `warmOnActivity` queries ask for, and provides
   `WarmFolds`: the core's root never reaches the projector runtime (T43). Each warm query has its own projector, with the id
-  `warm_<table>`, after its main table `w_<name>_<fingerprint>`: a query whose fold, sources or policy change in a
-  later deployment gets a new table and a new projector that replays from the start (the old ones are left as they
+  `warm_<table>`, after its main table `w_<name>_<fingerprint>`: a query whose fold, sources or policy's kind (not its
+  `idle`) change in a later deployment gets a new table and a new projector that replays from the start (the old ones are left as they
   were), so a table is never behind a checkpoint that is not its own. Their leases share one session (the process's
   `LeaseSession`, else the layer's own). An `alwaysWarm` query's projector runs for the layer's life; a
   `warmOnActivity` one starts on a read (the other engines answer that read) and is interrupted once `idle` passes

@@ -26,6 +26,8 @@ import { queryKit } from "../../../causalog/src/Query.js"
 import { WarmFolds } from "../../../causalog/src/WarmFolds.js"
 import { quoteIdent } from "../../../projection/src/SqlText.js"
 import * as ProjectionPostgres from "../index.js"
+import * as Lease from "../Lease.js"
+import { leaseKey } from "../ProjectionLocks.js"
 import { plain, queries as fixtureQueries, shop } from "./WarmFixture.js"
 import { History } from "../../../testing/src/laws/index.js"
 
@@ -428,6 +430,49 @@ describePg("the warm layer: deployments, mixed policies, a run that ends", () =>
 				yield* answersAsReference(query, warm, store)
 				yield* checkpointsReach(schema, [id], newHead, "10 seconds")
 				yield* answersAsReference(query, warm, store)
+				yield* sql.unsafe(`DROP SCHEMA IF EXISTS ${quoteIdent(schema)} CASCADE`)
+			}).pipe(Effect.scoped, Effect.provide(connection)),
+		30_000
+	)
+
+	it.live(
+		"a warmOnActivity run in standby stops when idle passes with no read",
+		() =>
+			Effect.gen(function* () {
+				const table = "events_materialize_standby"
+				const schema = "zz_projtest_materialize_standby"
+				const sql = yield* SqlClient.SqlClient
+				const store = yield* Layer.build(Postgres.layer(shop, { tableName: table }))
+				yield* sql.unsafe(`DELETE FROM ${quoteIdent(table)}`)
+				yield* scratch(schema)
+				yield* openStore(store, "north", 2)
+
+				const query = overItems("ItemCount", (f: any) => f.count(), Causalog.Materialize.warmOnActivity({ idle: "300 millis" }))
+				const model = Causalog.Model.make("Shop", { events: shop, commands: [], queries: [query] })
+				const id = projectorIdOf(query)
+
+				// Another process holds the projector's lease, on a session of its own.
+				const other = yield* Layer.build(Lease.sessionLayer())
+				const handle = yield* Effect.flatMap(Lease.LeaseSession, (holder) => holder.tryAcquire(leaseKey(schema, id))).pipe(
+					Effect.provide(other)
+				)
+				expect(Option.isSome(handle)).toBe(true)
+
+				// A read starts the run here; it stands by, and nothing reads the query again.
+				const warm = yield* Layer.build(ProjectionPostgres.Warm.layer(model, { schema })).pipe(Effect.provide(store))
+				yield* answersAsReference(query, warm, store)
+				yield* Effect.sleep("1 second")
+
+				// The other process lets the lease go and events arrive: past the standby's next attempt, the stopped run
+				// has not taken the lease, so the projector has no checkpoint.
+				yield* Option.getOrThrow(handle).release
+				yield* openStore(store, "south", 2)
+				yield* Effect.sleep("6 seconds")
+				expect((yield* checkpoints(schema)).filter((r) => r.id === id)).toEqual([])
+
+				// A read starts it again, and it reaches the head.
+				yield* answersAsReference(query, warm, store)
+				yield* checkpointsReach(schema, [id], yield* headOf(store), "10 seconds")
 				yield* sql.unsafe(`DROP SCHEMA IF EXISTS ${quoteIdent(schema)} CASCADE`)
 			}).pipe(Effect.scoped, Effect.provide(connection)),
 		30_000

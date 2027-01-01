@@ -871,8 +871,8 @@ type LayerRequirements = SqlClient.SqlClient | EventStoreReader | Sequenced
 
 /**
  * The id of the projector that keeps `plan`'s tables. It is named after the plan's main table, which is named after
- * the query's name and fingerprint: a query whose fold, sources or policy change gets a new table and a new
- * projector, which replays from the start, while its old checkpoint and tables are left as they were.
+ * the query's name and fingerprint: a query whose fold, sources or policy's kind change (not its `idle`) gets a new
+ * table and a new projector, which replays from the start, while its old checkpoint and tables are left as they were.
  */
 const projectorIdOf = (plan: WarmPlan): string => `warm_${plan.table}`
 
@@ -935,8 +935,11 @@ const keep = (
 				}
 			})
 
-		/** Starts a run, under the lock. It waits for a run being stopped, and clears itself when it ends. */
-		const start = Effect.gen(function* () {
+		/**
+		 * Starts a run, under the lock. It waits for a run being stopped, and clears itself when it ends. Not
+		 * interruptible, so a cancelled read cannot leave a run that `running` does not know.
+		 */
+		const start = Effect.uninterruptibleMask((restore) => Effect.gen(function* () {
 			const before = yield* Ref.getAndSet(stopping, Option.none())
 			const ended = yield* Deferred.make<RunOf>()
 			const body = Effect.gen(function* () {
@@ -949,11 +952,11 @@ const keep = (
 					)
 				)
 			)
-			const run: RunOf = { fiber: yield* Effect.forkIn(body, scope) }
+			const run: RunOf = { fiber: yield* Effect.forkIn(restore(body), scope) }
 			yield* Deferred.succeed(ended, run)
 			yield* Ref.set(running, Option.some(run))
-			if (Option.isSome(idle)) yield* Effect.forkIn(watch(run, Duration.toMillis(idle.value)), scope)
-		})
+			if (Option.isSome(idle)) yield* Effect.forkIn(restore(watch(run, Duration.toMillis(idle.value))), scope)
+		}))
 
 		const touch = Effect.gen(function* () {
 			yield* Ref.set(lastTouch, yield* Clock.currentTimeMillis)
@@ -971,7 +974,8 @@ const keep = (
  * and falls back to the other engines (fold cache, reducer SQL, the fold) when it is not.
  *
  * Each warm query has its own projector, named after the query's name and fingerprint: a query whose fold, sources or
- * policy change in a later deployment gets new tables, which its new projector fills from the start.
+ * policy's kind change in a later deployment (a new `idle` does not count) gets new tables, which its new projector
+ * fills from the start. The old tables and their checkpoint stay in `schema`, unread, until someone drops them.
  *
  * - A `Materialize.alwaysWarm()` query's projector runs for as long as the layer does.
  * - A `Materialize.warmOnActivity({ idle })` query's projector starts on the query's first read (which the other
