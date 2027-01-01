@@ -46,15 +46,13 @@ const readings = Effect.all({
 })
 
 describePg("#512 the pool gauges", () => {
-	it.live.fails(
+	it.live(
 		"#512: each pool's used, pending and acquiring connections are gauges",
 		() =>
 			Effect.gen(function* () {
 				const events = yield* Layer.build(pgLayer({ maxConnections: 2, applicationName: "pool-gauges-events" }))
 				const projections = yield* Layer.build(pgLayer({ maxConnections: 3, applicationName: "pool-gauges-projections" }))
-				// @ts-expect-error #512: not built yet
 				const eventsGauges: Gauges = ProjectionPostgres.PoolGauges.layer({ pool: "events", every: "100 millis" })
-				// @ts-expect-error #512: not built yet
 				const projectionsGauges: Gauges = ProjectionPostgres.PoolGauges.layer({ pool: "projections", every: "100 millis" })
 				yield* Layer.build(eventsGauges).pipe(Effect.provide(events))
 				yield* Layer.build(projectionsGauges).pipe(Effect.provide(projections))

@@ -1,15 +1,18 @@
 
-import { DateTime, Effect, Layer, Option, Schema as S } from "effect"
+import { Clock, Context, DateTime, Duration, Effect, Fiber, Layer, Option, Ref, Schema as S, Semaphore, Stream, SubscriptionRef } from "effect"
+import type { Scope } from "effect"
 import * as SqlClient from "effect/sql/SqlClient"
 import type * as SqlError from "effect/sql/SqlError"
 import * as Declaration from "./Declaration.js"
 import type { DeclarationItem } from "./Declaration.js"
 import type { AnyEvent } from "./Lookup.js"
-import type { HandlerSpec, RuntimeSpec } from "./Runtime.js"
+import * as Runtime from "./Runtime.js"
+import type { BuiltRuntimeProjector, HandlerSpec, RuntimeSpec } from "./Runtime.js"
 import type { FilterExpr, LineageEventFilter, Position } from "causalog/store"
 import type { Registry } from "causalog"
 import type { Fold, StorageFailure } from "causalog"
-import type { QueryRegistry } from "causalog/store"
+import type { EventStoreReader, QueryRegistry, Sequenced } from "causalog/store"
+import type { Model } from "causalog"
 import { Ddl, Intent, ModelTable } from "@causalog/projection"
 import { Deployment, Reducers } from "causalog"
 import { SqlText } from "@causalog/projection/internal"
@@ -767,14 +770,39 @@ export const storedRows = (plan: WarmPlan, schema: string, params: unknown) =>
 		return { main, sets, kept } satisfies WarmRows
 	})
 
-/** The projector's checkpoint (the last sequence its tables include), if it has one. */
+/**
+ * The projector's checkpoint (the last sequence its tables include), if it has one: none before its setup made the
+ * checkpoint table.
+ */
 const checkpointOf = (schema: string, projectorId: string) =>
 	Effect.flatMap(SqlClient.SqlClient, (sql) =>
-		sql.unsafe<{ readonly n: string | number }>(
-			`SELECT last_sequence_number AS n FROM ${SqlText.quoteIdent(schema)}.projection_checkpoints WHERE projection_id = $1`,
-			[projectorId]
-		).withoutTransform
+		sql.unsafe<{ readonly present: boolean }>(`SELECT to_regclass($1) IS NOT NULL AS present`, [
+			`${SqlText.quoteIdent(schema)}.projection_checkpoints`,
+		]).withoutTransform.pipe(
+			Effect.flatMap(([table]) =>
+				table?.present !== true
+					? Effect.succeed([])
+					: sql.unsafe<{ readonly n: string | number }>(
+							`SELECT last_sequence_number AS n FROM ${SqlText.quoteIdent(schema)}.projection_checkpoints WHERE projection_id = $1`,
+							[projectorId]
+						).withoutTransform
+			)
+		)
 	).pipe(Effect.map((rows) => (rows[0] === undefined ? Option.none() : Option.some(Number(rows[0].n)))))
+
+/** A plan's stored answer when its projector's checkpoint is exactly `frontier`'s sequence, read before and after. */
+const readStored = (plan: WarmPlan, projector: RuntimeSpec, params: unknown, frontier: Position) => {
+	const seq = Option.map(decodePosition(frontier), (p) => p.seq)
+	if (Option.isNone(seq)) return Effect.succeed(Option.none())
+	return Effect.gen(function* () {
+		const before = yield* checkpointOf(projector.schema, projector.id)
+		if (!Option.contains(before, seq.value)) return Option.none()
+		const rows = yield* storedRows(plan, projector.schema, params)
+		const after = yield* checkpointOf(projector.schema, projector.id)
+		if (!Option.contains(after, seq.value)) return Option.none()
+		return Option.some(answerFrom(plan, rows))
+	}).pipe(Effect.mapError(storageError("WarmFolds.read")))
+}
 
 /**
  * `WarmFolds` over a warm projector's stored tables: a query it keeps is
@@ -787,21 +815,212 @@ export const reads = (warm: WarmProjector): Layer.Layer<WarmFolds, never, SqlCli
 		WarmFolds,
 		Effect.map(SqlClient.SqlClient, (sql) => {
 			const byQuery = new Map(warm.plans.map((p) => [p.query.name, p]))
-			const schema = warm.spec.schema
 			return {
 				read: (query: QueryRegistry.AnyQuery, params: unknown, frontier: Position) => {
 					const plan = byQuery.get(query.name)
-					const seq = Option.map(decodePosition(frontier), (p) => p.seq)
-					if (plan === undefined || plan.query !== query || Option.isNone(seq)) return Effect.succeed(Option.none())
-					return Effect.gen(function* () {
-						const before = yield* checkpointOf(schema, warm.spec.id)
-						if (!Option.contains(before, seq.value)) return Option.none()
-						const rows = yield* storedRows(plan, schema, params)
-						const after = yield* checkpointOf(schema, warm.spec.id)
-						if (!Option.contains(after, seq.value)) return Option.none()
-						return Option.some(answerFrom(plan, rows))
-					}).pipe(
-						Effect.mapError(storageError("WarmFolds.read")),
+					if (plan === undefined || plan.query !== query) return Effect.succeed(Option.none())
+					return readStored(plan, warm.spec, params, frontier).pipe(Effect.provideService(SqlClient.SqlClient, sql))
+				},
+			}
+		})
+	)
+
+// ============================================================================
+// The layer: the model's warm queries, kept by their policies
+// ============================================================================
+
+/**
+ * Options of {@link layer}.
+ *
+ * @since 0.1.0
+ * @public
+ */
+export interface LayerOptions {
+	/** The schema the warm tables and their projectors' checkpoints are kept in. */
+	readonly schema: string
+	/** Events each projector reads and commits at a time (1,000 by default). */
+	readonly batchSize?: number
+}
+
+/**
+ * How often an idle warm projector moves its checkpoint to the store's head. A warm table answers only at the exact
+ * frontier asked for, so after events its queries do not read, the checkpoint follows the head this closely.
+ */
+const IDLE_TICK = "250 millis"
+
+/** What the layer needs: the database of the warm tables, and the store the projectors read. */
+type LayerRequirements = SqlClient.SqlClient | EventStoreReader | Sequenced
+
+/** A `warmOnActivity` query's projector: started by a read, stopped by `idle` with no read. */
+interface OnActivity {
+	/** Records a read, and starts the projector when it is not running. */
+	readonly touch: Effect.Effect<void>
+}
+
+/**
+ * Runs `projector` in `scope` from the first {@link OnActivity.touch} until `idle` passes with no touch. The idle
+ * time counts from the later of the last touch and the moment the run went live, so a run is not stopped during its
+ * setup or replay.
+ */
+const onActivity = (
+	projector: BuiltRuntimeProjector,
+	idle: Duration.Duration,
+	scope: Scope.Scope,
+	context: Context.Context<LayerRequirements>
+): Effect.Effect<OnActivity> =>
+	Effect.gen(function* () {
+		const lock = yield* Semaphore.make(1)
+		const lastTouch = yield* Ref.make(0)
+		const running = yield* Ref.make<Option.Option<Fiber.Fiber<void, unknown>>>(Option.none())
+		const idleMillis = Duration.toMillis(idle)
+
+		/** Stops the run once idle; runs beside it, so a run that ends on its own ends this too. */
+		const watch = (run: Fiber.Fiber<void, unknown>): Effect.Effect<void> =>
+			Effect.gen(function* () {
+				const live = SubscriptionRef.changes(projector.status).pipe(
+					Stream.filter((s) => s.phase === "live"),
+					Stream.take(1),
+					Stream.runDrain
+				)
+				const ended = yield* Effect.raceFirst(Effect.as(live, false), Effect.as(Fiber.await(run), true))
+				if (ended) return yield* lock.withPermit(Ref.set(running, Option.none()))
+				const liveAt = yield* Clock.currentTimeMillis
+				while (true) {
+					const since = Math.max(liveAt, yield* Ref.get(lastTouch))
+					const wait = since + idleMillis - (yield* Clock.currentTimeMillis)
+					if (wait > 0) {
+						yield* Effect.sleep(Duration.millis(wait))
+						continue
+					}
+					const stopped = yield* lock.withPermit(
+						Effect.gen(function* () {
+							const last = Math.max(liveAt, yield* Ref.get(lastTouch))
+							if (last + idleMillis > (yield* Clock.currentTimeMillis)) return false
+							yield* Fiber.interrupt(run)
+							yield* Ref.set(running, Option.none())
+							return true
+						})
+					)
+					if (stopped) return
+				}
+			})
+
+		const start = Effect.gen(function* () {
+			const run = yield* Effect.forkIn(Effect.provide(projector.run, context), scope)
+			yield* Ref.set(running, Option.some(run))
+			yield* Effect.forkIn(watch(run), scope)
+		})
+
+		return {
+			touch: Effect.gen(function* () {
+				yield* Ref.set(lastTouch, yield* Clock.currentTimeMillis)
+				yield* lock.withPermit(
+					Effect.flatMap(Ref.get(running), (fiber) => (Option.isSome(fiber) ? Effect.void : start))
+				)
+			}),
+		}
+	})
+
+/**
+ * Keeps the warm tables of `model`'s queries that ask for one, and answers those queries from them: `Queries.run`,
+ * given this layer, reads a warm query's answer from its table when the table is exactly at the frontier asked for,
+ * and falls back to the other engines (fold cache, reducer SQL, the fold) when it is not.
+ *
+ * - The `Materialize.alwaysWarm()` queries share one projector, which runs for as long as the layer does.
+ * - Each `Materialize.warmOnActivity({ idle })` query has its own projector. It starts on the query's first read (which
+ *   the other engines answer while it catches up) and stops when `idle` passes with no read; the next read starts it
+ *   again, from where it stopped.
+ * - A `Materialize.lazy()` query, or one with no policy, keeps no table. So does a query whose fold has no warm table
+ *   (a `list` of a function, a `reduce`): the layer logs a warning naming it, and the other engines answer it.
+ *
+ * The tables and the projectors' checkpoints are in `schema`, which must exist. Each projector runs under its lease,
+ * so several processes with this layer share the work: one keeps a given projector at a time. Not for a function
+ * host, which cannot hold a lease.
+ *
+ * **Example** (Keeping the catalogue's size warm)
+ *
+ * ```ts
+ * import { PgClient } from "@effect/sql-pg"
+ * import { Config, Effect, Layer } from "effect"
+ * import { Materialize, Model, Queries } from "causalog"
+ * import { Postgres } from "@causalog/postgres"
+ * import { Warm } from "@causalog/projection-postgres"
+ * import { Filter, library, Query } from "./library.js"
+ *
+ * const CatalogueSize = Query.make("CatalogueSize", {
+ *   description: "How many books the catalogue holds.",
+ *   params: {},
+ *   sources: () => Filter.tag("BookAdded"),
+ *   fold: (f) => f.count(),
+ *   materialize: Materialize.alwaysWarm(),
+ * })
+ * const Catalogue = Model.make("Catalogue", { events: library, commands: [], queries: [CatalogueSize] })
+ *
+ * const Database = PgClient.layerConfig({ url: Config.Redacted("DATABASE_URL") })
+ * const Store = Postgres.layer(library, { tableName: "library_events" })
+ * // The warm tables in the `warm` schema, read by every `Queries.run` the program provides it to.
+ * const Live = Warm.layer(Catalogue, { schema: "warm" }).pipe(Layer.provideMerge(Store), Layer.provideMerge(Database))
+ *
+ * export const program = Queries.run(CatalogueSize, {}).pipe(Effect.provide(Live))
+ * ```
+ *
+ * @since 0.1.0
+ * @public
+ */
+export const layer = (model: Model.Model, options: LayerOptions): Layer.Layer<WarmFolds, never, LayerRequirements> =>
+	Layer.effect(
+		WarmFolds,
+		Effect.gen(function* () {
+			const scope = yield* Effect.scope
+			const context = yield* Effect.context<LayerRequirements>()
+			const sql = Context.get(context, SqlClient.SqlClient)
+			const policyOf = (q: QueryRegistry.AnyQuery) => q.materialize?._tag ?? "Lazy"
+			const warmQueries = model.queries.filter((q) => policyOf(q) !== "Lazy")
+			const projectorOf = (id: string, queries: ReadonlyArray<QueryRegistry.AnyQuery>) => {
+				const warm = projector({
+					id,
+					schema: options.schema,
+					registry: model.events,
+					queries,
+					...(options.batchSize === undefined ? {} : { batchSize: options.batchSize }),
+				})
+				return { ...warm, spec: { ...warm.spec, idleTick: IDLE_TICK } }
+			}
+			/** A read of one query: the projector that keeps it, and what a read does first. */
+			const byQuery = new Map<string, { readonly plan: WarmPlan; readonly spec: RuntimeSpec; readonly touch: Effect.Effect<void> }>()
+
+			const always = projectorOf(
+				"warm",
+				warmQueries.filter((q) => policyOf(q) === "AlwaysWarm")
+			)
+			const activity: Array<{ readonly idle: Duration.Duration; readonly plan: WarmPlan }> = []
+			const refused = [...always.notWarmable]
+			for (const q of warmQueries)
+				if (q.materialize?._tag === "WarmOnActivity") {
+					const analysis = analyse(q)
+					if (analysis._tag === "Warmable") activity.push({ idle: q.materialize.idle, plan: analysis.plan })
+					else refused.push(analysis)
+				}
+			for (const r of refused)
+				yield* Effect.logWarning(`Warm.layer: ${r.query} keeps no warm table (${r.reason}); its other engines answer it`)
+
+			if (always.plans.length > 0) {
+				const built = Runtime.make(always.spec)
+				yield* Effect.forkIn(Effect.ignore(Effect.provide(built.run, context)), scope)
+				for (const plan of always.plans) byQuery.set(plan.query.name, { plan, spec: always.spec, touch: Effect.void })
+			}
+			for (const { idle, plan } of activity) {
+				const warm = projectorOf(`warm_${plan.table}`, [plan.query])
+				const kept = yield* onActivity(Runtime.make(warm.spec), idle, scope, context)
+				byQuery.set(plan.query.name, { plan, spec: warm.spec, touch: kept.touch })
+			}
+
+			return {
+				read: (query: QueryRegistry.AnyQuery, params: unknown, frontier: Position) => {
+					const kept = byQuery.get(query.name)
+					if (kept === undefined || kept.plan.query !== query) return Effect.succeed(Option.none())
+					return kept.touch.pipe(
+						Effect.andThen(readStored(kept.plan, kept.spec, params, frontier)),
 						Effect.provideService(SqlClient.SqlClient, sql)
 					)
 				},
