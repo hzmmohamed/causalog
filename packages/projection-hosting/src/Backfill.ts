@@ -50,11 +50,11 @@ export interface Options {
 /** What a {@link run} needs: the database of the units' tables, and the store they read. */
 type Needs = SqlClient.SqlClient | EventStoreReader | Sequenced
 
-/** A unit's checkpoint as it stands (0 with no row yet, or an unreadable one). */
-const checkpointOf = (unit: CatchUp.CatchUpUnit<string>) =>
+/** A unit's checkpoint as it stands: `known` (the last one seen) with no row yet, or when it cannot be read. */
+const checkpointOf = (unit: CatchUp.CatchUpUnit<string>, known: number) =>
 	Checkpoint.readCheckpointState(unit.schema, unit.id).pipe(
-		Effect.map(Option.match({ onNone: () => 0, onSome: (state) => state.checkpoint })),
-		Effect.orElseSucceed(() => 0)
+		Effect.map(Option.match({ onNone: () => known, onSome: (state) => state.checkpoint })),
+		Effect.orElseSucceed(() => known)
 	)
 
 /**
@@ -71,8 +71,8 @@ const checkpointOf = (unit: CatchUp.CatchUpUnit<string>) =>
  * - Two runs at once share the work: a unit one of them is stepping is waited for by the other, and both end at the
  *   head.
  * - The first unit that cannot be filled ends the run with `Drain.UnitIncomplete`, naming the unit and how far it
- *   got (its `checkpoint` and the `head`): a handler's failure (its message in the error's), a setup that failed, or the budget running out. The
- *   units still stepping stop, a step in flight rolled back.
+ *   got (its `checkpoint` and the `head`): a handler's failure (its message in the error's), a setup that failed,
+ *   or the budget running out. The units still stepping stop, a step in flight rolled back.
  *
  * **Example** (Filling the catalogue's projector and warm queries at deploy)
  *
@@ -146,7 +146,7 @@ export const run = (
 								})
 						)
 					)
-					const first = yield* checkpointOf(unit)
+					const first = yield* checkpointOf(unit, 0)
 					let last = first
 					yield* report({ unit: unit.id, checkpoint: first, head })
 					const left = deadlineAt - (yield* Clock.currentTimeMillis)
@@ -162,13 +162,13 @@ export const run = (
 							}),
 					}).pipe(
 						Effect.catchTag("UnitIncomplete", (incomplete) =>
-							Effect.flatMap(checkpointOf(unit), (checkpoint) =>
+							Effect.flatMap(checkpointOf(unit, last), (checkpoint) =>
 								Effect.fail(new Drain.UnitIncomplete({ unit: unit.id, outcome: incomplete.outcome, checkpoint, head }))
 							)
 						)
 					)
 					// A unit another run stepped to the head (or past it) meanwhile: where it is now.
-					const now = yield* checkpointOf(unit)
+					const now = yield* checkpointOf(unit, last)
 					if (now > last) yield* report({ unit: unit.id, checkpoint: now, head })
 					return drained
 				}).pipe(Effect.annotateLogs({ projector: unit.id, schema: unit.schema, head })),

@@ -427,4 +427,94 @@ describePg("Warm.leftovers and Warm.drop beyond the criteria", () => {
 			).pipe(Effect.provide(ProjectorTesting.layer)),
 		30_000
 	)
+
+	it.live(
+		"a declared projector whose id starts warm_ is never listed, and never dropped",
+		() =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const store = yield* ProjectorTesting.memoryStore(registry)
+					yield* appendCounted(store, 1, 20)
+					const head = yield* headOf(store)
+					yield* ProjectorTesting.withScratchSchema("warm_lookalike", (schema) =>
+						Effect.gen(function* () {
+							const lookalike = Projector.for(registry)
+								.withId("warm_w_orders")
+								.withName("Orders, under a warm-looking id")
+								.withSchema(schema)
+								.freshness(Freshness.NEAR)
+								.table("w_orders", ddl`CREATE TABLE w_orders (event_id TEXT PRIMARY KEY, n INTEGER NOT NULL)`)
+								.events(["Counted"])
+								.on("Counted", (e, ctx) =>
+									Effect.succeed([
+										raw(ctx.sql`INSERT INTO w_orders (event_id, n) VALUES (${e.id}, ${e.payload.n})`, { writes: ["w_orders"] }),
+									])
+								)
+								.build()
+							yield* Effect.provide(lookalike.catchUp.setup, store)
+							yield* stepToHead(lookalike.catchUp, store, head)
+							const before = yield* snapshot(schema)
+							const empty = Causalog.Model.make("Counting", { events: registry, commands: [], queries: [] })
+							expect(yield* Warm.leftovers(empty, { schema })).toEqual([])
+
+							const refused = yield* Effect.flip(Warm.drop({ projector: "warm_w_orders", tables: ["w_orders"] }, { schema }))
+							expect(refused._tag).toBe("StorageRejected")
+							expect(refused.message).toContain("warm_w_orders")
+							expect(yield* snapshot(schema)).toEqual(before)
+							expect((yield* ProjectorTesting.rows(schema, "w_orders")).length).toBe(20)
+						})
+					)
+				})
+			).pipe(Effect.provide(ProjectorTesting.layer)),
+		30_000
+	)
+
+	it.live(
+		"a process still on the old model after a drop answers, and rebuilds its generation once its query is read",
+		() =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const store = yield* ProjectorTesting.memoryStore(registry)
+					yield* appendCounted(store, 1, 100)
+					const head = yield* headOf(store)
+					yield* ProjectorTesting.withScratchSchema("warm_rebuilt", (schema) =>
+						Effect.scoped(
+							Effect.gen(function* () {
+								const before = overCounted("Rebuilt", count, Causalog.Materialize.alwaysWarm())
+								const oldModel = Causalog.Model.make("Counting", { events: registry, commands: [], queries: [before] })
+								const oldProcess = yield* Effect.provide(Layer.build(Warm.layer(oldModel, { schema })), store)
+								const old = planOf(before)
+								yield* checkpointReaches(schema, old.id, head, "10 seconds")
+
+								const after = overCounted("Rebuilt", sum, Causalog.Materialize.alwaysWarm())
+								const newModel = Causalog.Model.make("Counting", { events: registry, commands: [], queries: [after] })
+								const [leftover] = yield* Warm.leftovers(newModel, { schema })
+								expect(leftover!.projector).toBe(old.id)
+								yield* Warm.drop(leftover!, { schema })
+								expect(yield* Warm.leftovers(newModel, { schema })).toEqual([])
+
+								// The old process goes on: more events, and reads of its query.
+								yield* appendCounted(store, 101, 150)
+								const later = yield* headOf(store)
+								const read = Causalog.Queries.run(before as never, {} as never).pipe(
+									Effect.provide(Context.merge(store, oldProcess)),
+									Effect.map((a) => a.value)
+								)
+								expect(yield* read).toBe(150)
+
+								// Its projector, started again by the read, rebuilds the generation and refills it.
+								yield* read.pipe(
+									Effect.andThen(checkpointReaches(schema, old.id, later, "250 millis")),
+									Effect.retry({ while: () => true, schedule: Schedule.spaced("100 millis") }),
+									Effect.timeout("15 seconds")
+								)
+								expect(yield* storedAnswer(before, schema)).toBe(150)
+								expect((yield* Warm.leftovers(newModel, { schema })).map((l) => l.projector)).toEqual([old.id])
+							})
+						)
+					)
+				})
+			).pipe(Effect.provide(ProjectorTesting.layer)),
+		30_000
+	)
 })

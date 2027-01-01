@@ -1417,6 +1417,24 @@ const relationsOf = (sql: SqlClient.SqlClient, schema: string, main: string) =>
 		(rows) => [...rows].sort((a, b) => (a.name === main ? -1 : b.name === main ? 1 : compareCodePoints(a.name, b.name)))
 	)
 
+/** What a warm query's main table's comment says, and nothing else's: how a warm generation is told apart. */
+const WARM_COMMENT = "Query % kept warm (QL03b)%"
+
+/**
+ * Whether `main` in `schema` is a warm query's main table: its comment (on the table, or on its base table when it
+ * keeps tombstones) is the one a warm plan declares. A declared projector whose id looks like a warm one does not
+ * pass.
+ */
+const isWarmGeneration = (sql: SqlClient.SqlClient, schema: string, main: string) =>
+	Effect.map(
+		sql.unsafe<{ readonly warm: boolean }>(
+			`SELECT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+			 WHERE n.nspname = $1 AND c.relname IN ($2, $3) AND obj_description(c.oid, 'pg_class') LIKE $4) AS warm`,
+			[schema, main, `${main}__rows`, WARM_COMMENT]
+		).withoutTransform,
+		(rows) => rows[0]?.warm === true
+	)
+
 /** The warm projectors `model` keeps: every warmable query with a warm policy. */
 const currentIds = (model: Model.Model): ReadonlySet<string> =>
 	new Set(
@@ -1434,8 +1452,9 @@ const currentIds = (model: Model.Model): ReadonlySet<string> =>
  * {@link drop}.
  *
  * Every warm projector with a checkpoint or a setup record in `schema` that is not one of `model`'s warm queries is
- * listed, so the schema should be the warm tables' of this model alone. A declared projector in the same schema is
- * never listed.
+ * listed, so the schema should be the warm tables' of this model alone. A generation is recognised by its main
+ * table, which a warm query's plan declares and comments, so a declared projector in the same schema is never
+ * listed, even one whose id starts `warm_`; nor is a generation whose tables are gone.
  *
  * **Example** (Listing the warm tables the catalogue left)
  *
@@ -1474,7 +1493,10 @@ export const leftovers = (
 			...(yield* idsIn(sql, options.schema, "projection_setup")),
 			...(yield* idsIn(sql, options.schema, "projection_checkpoints")),
 		]
-		const old = [...new Set(recorded)].filter((id) => !current.has(id) && Option.isSome(mainTableOf(id))).sort(compareCodePoints)
+		const candidates = [...new Set(recorded)].filter((id) => !current.has(id) && Option.isSome(mainTableOf(id)))
+		const old = yield* Effect.filter(candidates.sort(compareCodePoints), (id) =>
+			isWarmGeneration(sql, options.schema, Option.getOrThrow(mainTableOf(id)))
+		)
 		return yield* Effect.forEach(old, (projector) =>
 			Effect.map(relationsOf(sql, options.schema, Option.getOrThrow(mainTableOf(projector))), (rows) => ({
 				projector,
@@ -1487,10 +1509,15 @@ export const leftovers = (
  * Drops an old generation of warm tables that {@link leftovers} listed: its tables, its checkpoint, its setup record
  * and its passed-event records, in one transaction. Dropping one already dropped succeeds and does nothing.
  *
- * It takes no lease, and does not wait on one: a process still on the old model (a deploy that has not finished)
- * then answers the query from its other engines, as a lazy query. Drop a generation once no process runs the model
- * that kept it. Only a warm projector's tables are dropped: an entry naming any other projector fails with a
- * `StorageFailure` and drops nothing.
+ * It takes no lease, and does not wait on one. So drop a generation only once no process runs the model that kept
+ * it, as a deploy does one deploy after the query changed. A process still on the old model (a deploy that has not
+ * finished) goes on answering the query, from its other engines while its tables are gone, but it rebuilds them: its
+ * projector's next write fails on the missing table and ends the projector, the query's next read starts it again,
+ * and its setup creates the tables, checkpoint and setup record anew and refills them from the start. The generation
+ * is then listed again.
+ *
+ * Only a warm query's tables are dropped: an entry naming any other projector (one whose main table is not a warm
+ * plan's, even with an id that starts `warm_`) fails with a `StorageFailure` and drops nothing.
  *
  * **Example** (Dropping what the catalogue left)
  *
@@ -1537,6 +1564,21 @@ export const drop = (
 				yield* sql.withTransaction(
 					Effect.gen(function* () {
 						const relations = yield* relationsOf(sql, options.schema, main)
+						const recorded = yield* Effect.map(
+							Effect.forEach(["projection_checkpoints", "projection_setup", UNDECODABLE_TABLE], (table) =>
+								idsIn(sql, options.schema, table)
+							),
+							(lists) => lists.some((ids) => ids.includes(leftover.projector))
+						)
+						// Nothing of it is left: a second drop. Anything else must be a warm query's generation.
+						if (relations.length === 0 && !recorded) return
+						if (!(yield* isWarmGeneration(sql, options.schema, main)))
+							return yield* Effect.fail(
+								storageFailureOf(
+									new Error(`not a warm generation: ${leftover.projector}`),
+									`Warm.drop: ${leftover.projector} is not a warm query's projector (its main table ${main} is not a warm plan's); nothing is dropped`
+								)
+							)
 						// Views first: a tombstoned table's view reads its base table.
 						for (const kind of ["v", "m", "r", "p"]) {
 							const names = relations.filter((r) => r.kind === kind).map((r) => `${schema}.${SqlText.quoteIdent(r.name)}`)
@@ -1551,7 +1593,7 @@ export const drop = (
 								]).withoutTransform
 					})
 				)
-			}).pipe(Effect.mapError(storageError("Warm.drop"))),
+			}).pipe(Effect.mapError((e) => (isStorageFailure(e) ? e : storageError("Warm.drop")(e)))),
 	})
 
 // ============================================================================

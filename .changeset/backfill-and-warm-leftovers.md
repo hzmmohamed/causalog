@@ -18,6 +18,8 @@ Filling projectors at deploy, warm queries kept by a drain, and a warm query's o
   as a tier (1 second or less `INTERACTIVE`, the default 5 seconds `NEAR`).
 - **`Warm.layer` gives each warm projector its policy's freshness too**, so it and `Warm.projectors` record the same
   setup and either takes over the other's tables. A schema a layer set up before re-runs its setup once (no replay).
+  On a shared feed, a warm projector is now scheduled by its tier (its priority, linger and batch cap) instead of
+  the defaults, so its takes change size and timing after the upgrade.
 - **`Warm.leftovers(model, { schema })`** lists the old generations of warm tables the model no longer keeps (a
   query whose fold, sources or policy's kind changed), each with its projector and its tables, and changes nothing.
   **`Warm.drop(leftover, { schema })`** drops one's tables, checkpoint, setup record and passed-event rows, without
