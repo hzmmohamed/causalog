@@ -138,6 +138,33 @@ describe("#202: query bounds and materialisation policies", () => {
 	})
 })
 
+/** The library's BookAdded counted, with `materialize`. */
+const booksWith = (materialize: Causalog.Materialize.Policy) =>
+	Query.make("Books", { description: "How many books were added.", params: {}, sources: () => Filter.tag("BookAdded"), fold: (f) => f.count(), materialize })
+
+describe("#204: the freshness requirement and the fingerprint", () => {
+	it.fails("#204: the freshness requirement is part of the query's fingerprint", () => {
+		const fingerprint = (materialize: Causalog.Materialize.Policy) => Deployment.queryFingerprint(booksWith(materialize) as AnyQuery)
+		const plain = fingerprint(Causalog.Materialize.alwaysWarm())
+		// @ts-expect-error #204: not built yet
+		const twoSeconds = fingerprint(Causalog.Materialize.alwaysWarm({ freshness: "2 seconds" }))
+		// @ts-expect-error #204: not built yet
+		const fiveSeconds = fingerprint(Causalog.Materialize.alwaysWarm({ freshness: "5 seconds" }))
+		expect(new Set([plain, twoSeconds, fiveSeconds]).size).toBe(3)
+		// @ts-expect-error #204: not built yet
+		const onActivity = fingerprint(Causalog.Materialize.warmOnActivity({ freshness: "2 seconds" }))
+		// @ts-expect-error #204: not built yet
+		const onActivityAgain = fingerprint(Causalog.Materialize.warmOnActivity({ freshness: "2 seconds" }))
+		expect(onActivityAgain).toBe(onActivity)
+	})
+
+	it("#204: a policy given no freshness keeps its fingerprint", () => {
+		// Recorded on the base, before the option existed: a deployed manifest that does not use it is unchanged.
+		expect(Deployment.queryFingerprint(booksWith(Causalog.Materialize.alwaysWarm()) as AnyQuery)).toBe("bciqoun7sl767askipmhcrlsy5f2hhdgivpt4sragocbiirmmpi3eiby")
+		expect(Deployment.queryFingerprint(booksWith(Causalog.Materialize.warmOnActivity()) as AnyQuery)).toBe("bciqawzlef465ofzseiph7oofp6rfezyetqi3vtycpcib56qf55gtgti")
+	})
+})
+
 /** `run`'s refusal as a value: the error's tag, query and bound, or the answer's value. */
 const outcome = <A, R>(self: Effect.Effect<{ readonly value: A }, unknown, R>) =>
 	Effect.match(self, {
