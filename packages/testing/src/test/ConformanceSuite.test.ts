@@ -120,9 +120,10 @@ it("#505: a known gap naming a case the store skips is refused, naming it", () =
 })
 
 it("a known gap naming a case of a trailing skipped describe is refused as skipped, not as no case", () => {
-	// Without `syncInbox`, the export contract, the suite's last describe, is skipped whole.
+	// Without `syncInbox`, the export contract, the suite's last describe, is skipped whole. The memory store has an
+	// inbox, so the flags are cast to say it lacks one.
 	const exportCase = "export, wipe, import: the same events in the same order, each with its payload revision"
-	const capabilities = { ...Store.Conformance.everyCapability, syncInbox: false }
+	const capabilities = { ...Store.Conformance.everyCapability, syncInbox: false } as unknown as typeof Store.Conformance.everyCapability
 	recorded.length = 0
 	Store.Conformance.suite({ name: "memory", layer: Memory.layer, capabilities, views })
 	expect(recorded.some(({ title, variant }) => title === exportCase && kindOf(variant) === "skipped")).toBe(true)

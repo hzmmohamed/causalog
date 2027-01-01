@@ -209,7 +209,7 @@ describe("Story", () => {
 			const refused = yield* onLoan.when(loanBook, input).refused("BookAlreadyLoaned").run()
 			expect(refused.steps.map((step) => step.outcome._tag)).toEqual(["Accepted", "Refused"])
 			const second = refused.steps[1]!.outcome
-			expect(second._tag === "Refused" ? second.violations.map((v) => v.errorTypeName) : []).toEqual(["BookAlreadyLoaned"])
+			expect(second._tag === "Refused" ? second.violations.map((v) => v._tag) : []).toEqual(["BookAlreadyLoaned"])
 
 			const notOnLoan = yield* Effect.flip(given.when(loanBook, input).refused("BookAlreadyLoaned").run())
 			expect(notOnLoan).toBeInstanceOf(Story.StoryDeviated)

@@ -82,15 +82,17 @@ export interface CommandPlan {
 }
 
 /**
- * One requirement that refused a command: which, the name it refused with, and why.
+ * One requirement that refused a command, in the words of the core's refusal: the name it refused with
+ * (`_tag`), which requirement (`requirement`), and why.
  *
  * @since 0.1.0
  * @experimental
  */
 export interface RequirementViolation {
-	readonly requirementName: string
 	/** The refusal's tag: the name its requirement gave `refuse`. */
-	readonly errorTypeName: string
+	readonly _tag: string
+	/** The requirement's name. */
+	readonly requirement: string
 	readonly message?: string | undefined
 	/** The entity the rule ran into, when the rule names one. */
 	readonly subjectId?: string | undefined
@@ -581,8 +583,8 @@ export const runDecision = (
 		const { Requirement: Refusals } = Model.kit((yield* EventStore).registry)
 		if (Refusals.isRefusal(failure)) {
 			const violation = (refusal: Requirement.OtherRefusal): RequirementViolation => ({
-				requirementName: refusal.requirement,
-				errorTypeName: refusal._tag,
+				_tag: refusal._tag,
+				requirement: refusal.requirement,
 				message: refusal.message,
 				...(refusal.subjectId === undefined ? {} : { subjectId: refusal.subjectId }),
 			})
@@ -1031,7 +1033,7 @@ const outcomesOf = (
 					sequences,
 					command.name,
 					(outcome) =>
-						outcome._tag === "Refused" && outcome.violations.some((violation) => violation.errorTypeName === name)
+						outcome._tag === "Refused" && outcome.violations.some((violation) => violation._tag === name)
 				),
 			})
 		),
