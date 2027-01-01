@@ -327,10 +327,10 @@ describe("#213: the Durable Object's SQL storage, in Node", () => {
 			}
 
 			// Bound parameters: 100 is the most.
-			const placeholders = (n: number) => `SELECT ${Array.from({ length: n }, () => "?").join(", ")}`
+			const placeholders = (n: number) => `SELECT ${Array.from({ length: n }, () => "?").join(" + ")} AS total`
 			const values = (n: number) => Array.from({ length: n }, (_, i) => i)
 			refused(placeholders(101), values(101))
-			expect([...sql.exec(placeholders(100), ...values(100)).raw()][0]).toHaveLength(100)
+			expect(sql.exec(placeholders(100), ...values(100)).one()).toEqual({ total: 4_950 })
 
 			// Statements: 100,000 bytes is the most, counted in bytes, not characters.
 			refused(statementOfBytes(100_001), [])
@@ -485,7 +485,7 @@ describe("#213: the Durable Object's SQL storage, in Node", () => {
 		const check = (await import(/* @vite-ignore */ sourceEntry("scripts/workers-check.ts"))) as WorkersCheck
 		const { entries, skipped, failures } = check.repositoryEntries()
 		expect(entries.find((entry) => entry.name === "@causalog/sqlite")?.kind).toBe("clean")
-		expect(skipped.some((entry) => entry.startsWith("@causalog/postgres/testing ("))).toBe(true)
+		expect(skipped.some((entry) => entry.startsWith("@causalog/projection-postgres/testing ("))).toBe(true)
 		expect(entries.find((entry) => entry.name === "@causalog/do")?.kind).toBe("clean")
 		expect(skipped.filter((entry) => entry.startsWith("@causalog/do/testing ("))).toHaveLength(1)
 		expect(entries.map((entry) => entry.name)).not.toContain("@causalog/do/testing")
