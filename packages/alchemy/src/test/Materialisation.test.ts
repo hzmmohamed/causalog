@@ -85,8 +85,9 @@ const lending = (...queries: ReadonlyArray<AnyQuery>) =>
 const WARM = "l08b_warm"
 
 /**
- * A declared projector in `schema`: one row per loan, with the version that wrote it. With `delay`, each event takes
- * that long to apply (a fill that lasts, for the slices of C5).
+ * A declared projector in `schema`: one row per loan, with the version that wrote it. With `delay`, every 200th loan
+ * takes that long to apply, so each step of 200 events lasts at least that long, whether a step applies its events
+ * one at a time or together (a fill that lasts, for the slices of C5).
  */
 const loanRows = (schema: string, options: { readonly version?: number; readonly delay?: Duration.Input } = {}) => {
 	const version = options.version ?? 1
@@ -103,7 +104,7 @@ const loanRows = (schema: string, options: { readonly version?: number; readonly
 		)
 		.events(["LoanMade"])
 		.on("LoanMade", (e, ctx) =>
-			(delay === undefined ? Effect.void : Effect.sleep(delay)).pipe(
+			(delay === undefined || e.payload.n % 200 !== 0 ? Effect.void : Effect.sleep(delay)).pipe(
 				Effect.as([
 					raw(ctx.sql`INSERT INTO loan_rows (event_id, n, v) VALUES (${e.id}, ${e.payload.n}, ${version})`, {
 						writes: ["loan_rows"],
@@ -162,7 +163,7 @@ const withDatabase = <A, E, R>(name: string, body: (url: string) => Effect.Effec
 type Services = Layer.Success<ReturnType<typeof storeLayer>>
 
 const storeLayer = (url: string) =>
-	Postgres.layerServerless(registry).pipe(
+	Postgres.layer(registry).pipe(
 		Layer.provideMerge(PgClient.layer({ url: Redacted.make(url), maxConnections: 4 }))
 	)
 
@@ -265,14 +266,14 @@ const warmRead = (world: World, model: Model.Model, query: AnyQuery, head: numbe
 		})
 	)
 
-/** A declared query's answer under `Warm.layer`, with the position it was answered at. */
+/** A declared query's answer under `Warm.layer`, at its projector's checkpoint. */
 const declaredRead = (world: World, model: Model.Model, query: AnyQuery) =>
 	Effect.scoped(
 		Effect.gen(function* () {
 			const warm = yield* Layer.build(Warm.layer(model, { schema: WARM })).pipe(Effect.provideContext(world.context))
-			return yield* Queries.run(query as never, {} as never, { explain: true }).pipe(
+			return yield* (Queries.run(query as never, {} as never) as Effect.Effect<{ readonly value: unknown }, unknown, any>).pipe(
 				Effect.provideContext(Context.merge(world.context, warm)),
-				Effect.map((answer) => answer.value as unknown),
+				Effect.map((answer) => answer.value),
 				Effect.orDie
 			)
 		})
@@ -510,7 +511,7 @@ describePg("#210 Causalog.Materialisation", () => {
 						)
 						expect(filled.actions).toEqual({ LoanRows: "create" })
 						expect((yield* world.run(checkpoints(declaredSchema)))[rows.id]).toBe(head)
-						expect(yield* world.run(Warm.leftovers(declaredModel, { schema: WARM }))).toEqual([])
+						expect(yield* world.run(Warm.leftovers(declaredModel, { schema: declaredSchema }))).toEqual([])
 						expect(yield* declaredRead(world, declaredModel, LoanRows)).toEqual(yield* referenceOf(world, LoanRowsReference))
 						expect(filled.output).toMatchObject({ query: rows.id, head })
 						expect(typeof (filled.output as { readonly fingerprint?: unknown }).fingerprint).toBe("string")
@@ -683,20 +684,22 @@ describePg("#210 Causalog.Materialisation", () => {
 					Effect.gen(function* () {
 						yield* world.append(1, 2_000)
 						const head = yield* world.head
-						// Each event takes a millisecond to apply, so the fill (2 seconds or more) outlasts a 1-second slice.
+						// Every 200th event takes 300 ms to apply, so the fill (3 seconds or more) outlasts a 2-second slice.
 						const schemaOf = (part: string) => `l08b_runon_${part}`
 						for (const part of ["a", "b", "c", "d"])
 							yield* world.run(Effect.flatMap(SqlClient.SqlClient, (sql) => sql.unsafe(`CREATE SCHEMA ${quoteIdent(schemaOf(part))}`)))
-						const projectorOf = (part: string) => loanRows(schemaOf(part), { delay: "1 millis" })
+						const projectorOf = (part: string) => loanRows(schemaOf(part), { delay: "300 millis" })
 						const table = (part: string) => `${quoteIdent(schemaOf(part))}.loan_rows`
 						const checkpointOf = (part: string) => Effect.map(world.run(checkpoints(schemaOf(part))), (all) => all["loan_rows"])
-						const handlerOf = (part: string): BackfillHandler =>
+						const handlerOf = (part: string): BackfillHandler => {
 							// @ts-expect-error #210: not built yet
-							CausalogAws.backfill(lending(), { schema: WARM, projectors: [projectorOf(part)] })
+							return CausalogAws.backfill(lending(), { schema: WARM, projectors: [projectorOf(part)] })
+						}
 						type Invoke = (request: SliceRequest) => Effect.Effect<SliceAnswer, unknown>
-						const program = (part: string, invoke: Invoke) =>
+						const program = (part: string, invoke: Invoke) => {
 							// @ts-expect-error #210: not built yet
-							Causalog.Materialisation("LoanRows", { projector: projectorOf(part), url: UNREACHABLE, runOn: { invoke, slice: "1 second" } })
+							return Causalog.Materialisation("LoanRows", { projector: projectorOf(part), url: UNREACHABLE, runOn: { invoke, slice: "2 seconds" } })
+						}
 
 						// The apply succeeds over a url it cannot reach: the function fills the table, one slice a call.
 						const calls: Array<Call> = []
