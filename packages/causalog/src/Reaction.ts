@@ -70,6 +70,10 @@ export type EventOf<F> = StoredEvent<RegistryOfFilter<F>, TagsOfFilter<F>>
  * a reader follows from the reminder to the loan. A reaction whose run emits the events it reacts to sets itself
  * off again, event after event: nothing stops it.
  *
+ * Work forked from a run is still the run: a fiber it starts (`Effect.forkDaemon`, a queue's worker) keeps the
+ * trigger's seed and time, and a command it runs counts as the run's one command. `Commands.plan` in a run drafts
+ * with that seed and time; `Commands.runPlan` appends with them and is the run's command.
+ *
  * **Example** (Noting each loan as it is made)
  *
  * ```ts

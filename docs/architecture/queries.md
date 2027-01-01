@@ -372,7 +372,9 @@ run acts as the system actor `reaction/<name>` unless the context gives one.
 - **Cursors.** `Reaction.layerCursorMemory` lives as long as its process. `ReactionCursor.layer({ schema })`
   (`@causalog/projection-postgres`) keeps a row of the schema's `projection_checkpoints` under the reaction's name,
   fenced by its epoch, and runs each reaction while the process holds the projectors' lease on it: one replica
-  runs it, the others answer `Standby` and take over from the cursor. A cursor on SQLite is not built.
+  runs it, the others answer `Standby` and take over from the cursor. A reaction named like a projector set up in
+  that schema (`projection_setup`) is refused before it takes the lease: the two would share a row and a lease. A
+  cursor on SQLite is not built.
 
 Schedules are reactions to time-bucket events appended by a `Schedule` port; bucket tags declare
 `identity: { key: ["bucket"] }`, so every replica's port appends the same event. Long-running sagas with

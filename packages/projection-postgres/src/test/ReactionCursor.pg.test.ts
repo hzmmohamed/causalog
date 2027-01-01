@@ -254,3 +254,42 @@ describePg("a reaction's cursor in a schema of its own", () => {
 		30_000
 	)
 })
+
+describePg("a reaction named like a projector", () => {
+	it.live(
+		"a reaction with the name of a projector of its schema is refused before it takes that projector's row or lease",
+		() =>
+			Effect.gen(function* () {
+				const store = yield* ProjectorTesting.memoryStore(registry)
+				yield* ProjectorTesting.withStore(loans, store, (h) =>
+					Effect.gen(function* () {
+						yield* h.withStore(seedLoan)
+						yield* h.withStore(h.projector.catchUp.setup)
+						yield* h.run
+						const checkpoints = h.rows("projection_checkpoints", { orderBy: ["projection_id"] })
+						const before = yield* checkpoints
+						const named = Causalog.Reaction.make("loans", {
+							on: Filter.tag("LoanOverdue"),
+							from: "beginning",
+							run: () => Effect.void,
+						})
+						const reactions = Causalog.Reaction.layer([named], { key: KEY }).pipe(
+							Layer.provide(ProjectionPostgres.ReactionCursor.layer({ schema: h.schema })),
+							Layer.provide(ProjectorTesting.layerFor(pgUrl!))
+						)
+						const opened = yield* open(reactions, store)
+						const stopped: any = yield* eventually(
+							Causalog.Reaction.status(named).pipe(Effect.provide(opened.context)),
+							(s: any) => s._tag === "Stopped",
+							"the reaction is refused"
+						)
+						expect(stopped.event).toBeUndefined()
+						expect(stopped.message).toContain("the name of a projector")
+						yield* opened.close
+						expect(yield* checkpoints).toEqual(before)
+					})
+				)
+			}).pipe(Effect.scoped, Effect.provide(ProjectorTesting.layer)) as Effect.Effect<void, unknown>,
+		30_000
+	)
+})

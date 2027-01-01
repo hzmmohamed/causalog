@@ -372,10 +372,14 @@ const datedChain = <C extends { readonly nodes: ReadonlyArray<{ readonly occurre
 			})
 
 /** How a pipeline run ends: `execute` appends, `plan` answers the draft, `runPlan` appends only the plan's draft. */
-type RunMode =
-	| { readonly _tag: "execute"; readonly reaction?: ReactionRunShape | undefined }
+type RunMode = (
+	| { readonly _tag: "execute" }
 	| { readonly _tag: "plan" }
 	| { readonly _tag: "runPlan"; readonly plan: CommandPlan; readonly onAppend: Effect.Effect<void> }
+) & {
+	/** The reaction whose run this is, if any: its seed and its trigger's time, for every mode alike. */
+	readonly reaction?: ReactionRunShape | undefined
+}
 
 /** One run's end inside `build`: appended (a run) or planned (a plan). */
 type RunOutcome =
@@ -854,7 +858,7 @@ export const buildCommand = <EReg extends AnyRegistry>(
 			)
 			// A node composed in from a chain built elsewhere is filled too. In a
 			// reaction's run, an undated event takes the trigger's time.
-			const reaction = mode._tag === "execute" ? mode.reaction : undefined
+			const reaction = mode.reaction
 			const actorChain = handlerChain.withActor(principals)
 			const eventChain = reaction === undefined ? actorChain : datedChain(actorChain, reaction.occurredAt)
 
@@ -1124,8 +1128,13 @@ export const buildCommand = <EReg extends AnyRegistry>(
 				)
 			)
 		},
+		// In a reaction's run, a plan drafts with the reaction's seed and the
+		// trigger's time, so the plan is what `runPlan` then appends; it appends
+		// nothing, so it is not the run's command. `runPlan` is.
 		plan: (payload: unknown) =>
-			planRun(payload, drawCommandSeed, { _tag: "plan" }).pipe(
+			Effect.flatMap(Effect.service(ReactionRun), (reaction) =>
+				planRun(payload, () => reaction?.seed ?? drawCommandSeed(), { _tag: "plan", reaction })
+			).pipe(
 				Effect.flatMap(
 					(result: Result.Result<RunOutcome, CommandDomainError | PlanChanged>): Effect.Effect<Result.Result<CommandPlan, CommandDomainError>> =>
 						Result.isFailure(result)
@@ -1136,7 +1145,17 @@ export const buildCommand = <EReg extends AnyRegistry>(
 				)
 			),
 		runPlan: (payload: unknown, plan: CommandPlan, options?: RunPlanOptions) =>
-			runPlanRun(payload, drawCommandSeed, { _tag: "runPlan", plan, onAppend: options?.onAppend ?? Effect.void }).pipe(
+			Effect.flatMap(Effect.service(ReactionRun), (reaction) =>
+				Effect.andThen(
+					reaction === undefined ? Effect.void : reaction.start(name),
+					runPlanRun(payload, () => reaction?.seed ?? drawCommandSeed(), {
+						_tag: "runPlan",
+						plan,
+						onAppend: options?.onAppend ?? Effect.void,
+						reaction,
+					})
+				)
+			).pipe(
 				Effect.flatMap(
 					(result: Result.Result<RunOutcome, CommandDomainError | PlanChanged>): Effect.Effect<Result.Result<CommandSuccess<EReg>, CommandDomainError | PlanChanged>> =>
 						Result.isFailure(result)

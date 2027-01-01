@@ -75,6 +75,8 @@ A run acts as the system actor `reaction/<name>`, unless the layer's context giv
   it is made with `from: "beginning"`. Once it has a cursor, it starts from there, whatever `from` says.
 - **One event, one command.** The seed is one per command, so a run that starts a second command for one event
   stops there. Write a second reaction, or one command whose chain emits both events (all or nothing).
+  `Commands.plan` then `Commands.runPlan` is one command: the plan drafts with the reaction's seed and time, and
+  `runPlan` appends with them. Work the run forks is still the run.
 - **A refusal is an answer.** A command its requirement refuses (the reminder was sent already) is logged, and the
   reaction goes on to the next event.
 - **A store that cannot be reached is retried**, with a growing delay, and the reaction does not stop.
@@ -101,7 +103,10 @@ Reaction.layer([RemindOverdue], { key }).pipe(
 )
 ```
 
-The cursor layer creates the schema's `projection_checkpoints` when it is not there yet. A standby replica tries for
+The cursor layer creates the schema's `projection_checkpoints` when it is not there yet. A reaction's row and lease
+are named like a projector's, so give the reactions a schema of their own (as `"reactions"` above), or names no
+projector of the schema has: a reaction named like a projector that was set up in its schema is refused, and
+`Reaction.status` answers `Stopped`, with no event, saying so. A standby replica tries for
 the lease every `pollInterval` (5 seconds by default), and `Reaction.status` answers `Standby` meanwhile.
 
 A reaction needs a process that stays up: `subscribe` and the lease do. It does not run on a function host.

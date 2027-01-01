@@ -20,7 +20,8 @@ import * as Causalog from "../index.js"
 import { Memory } from "../memory.js"
 import * as Model from "../Model.js"
 import * as Registry from "../Registry.js"
-import { StorageUnreachable } from "../StoreErrors.js"
+import { StorageBusy, StorageUnreachable } from "../StoreErrors.js"
+import { AppendConflicted } from "../CommandBuilder.js"
 import { BOOK, libraryDomains, MARY } from "./libraryFixture.js"
 import { storedFormOf } from "./storedForm.js"
 
@@ -814,6 +815,160 @@ describe("reactions: the paths the criteria do not reach", () => {
 			yield* eventually(Effect.sync(() => seen.length), (n) => n === 1, { ...live, what: "the event is handled" })
 			expect(seen).toEqual([overdue])
 			expect(loads).toBe(2)
+			yield* opened.close
+		}).pipe(Effect.scoped)
+	)
+
+	it.live("a run that plans and runs its plan appends with the reaction's seed and time, once however often it is given the event", () =>
+		Effect.gen(function* () {
+			const store = yield* openStore
+			const loan = yield* seedLoan.pipe(Effect.provide(store))
+			const runs = yield* Queue.unbounded<string>()
+			const plans = (name: string) =>
+				quiet(name, (event) =>
+					Effect.gen(function* () {
+						yield* Queue.offer(runs, event.id)
+						const input = { overdue: event.id, note: "Planned." }
+						const plan = yield* Commands.plan(RecordReminder, input)
+						return yield* Commands.runPlan(RecordReminder, input, plan)
+					})
+				)
+			// Two layers with a cursor each: the event is given twice.
+			const opened = [
+				yield* open(Causalog.Reaction.layer([plans("PlanReminder")], { key: KEY }).pipe(Layer.provide(Causalog.Reaction.layerCursorMemory)), store),
+				yield* open(Causalog.Reaction.layer([plans("PlanReminder")], { key: KEY }).pipe(Layer.provide(Causalog.Reaction.layerCursorMemory)), store),
+			]
+			const anHourAgo = DateTime.subtract(yield* DateTime.now, { hours: 1 })
+			const overdue = yield* appendOverdue(loan, "2026-12-30", { occurredAt: anHourAgo }).pipe(Effect.provide(store))
+			expect(yield* takeN(runs, 2)).toEqual([overdue, overdue])
+			const reminders = yield* eventually(eventsOf("ReminderSent").pipe(Effect.provide(store)), (all) => all.length > 0, {
+				...live,
+				what: "a reminder is stored",
+			})
+			yield* Effect.sleep("50 millis")
+			const all = yield* eventsOf("ReminderSent").pipe(Effect.provide(store))
+			expect(all).toHaveLength(1)
+			expect(DateTime.toEpochMillis(reminders[0].occurredAt)).toBe(DateTime.toEpochMillis(anHourAgo))
+			const stored = yield* storedFormOf(reminders[0].id).pipe(Effect.provide(store))
+			expect((stored.encodedPayload as { $nonce: string }).$nonce).toBe(
+				nonceValue(deriveNonce(reactionSeed(KEY, overdue, "PlanReminder"), "ReminderSent", 0))
+			)
+			for (const layer of opened) yield* layer.close
+		}).pipe(Effect.scoped)
+	)
+
+	it.live("runPlan is the run's one command: a command after it stops the reaction", () =>
+		Effect.gen(function* () {
+			const store = yield* openStore
+			const loan = yield* seedLoan.pipe(Effect.provide(store))
+			const overdue = yield* appendOverdue(loan, "2026-12-30").pipe(Effect.provide(store))
+			const both = quiet("PlanThenRun", (event) =>
+				Effect.gen(function* () {
+					const input = { overdue: event.id, note: "Planned." }
+					yield* Commands.runPlan(RecordReminder, input, yield* Commands.plan(RecordReminder, input))
+					return yield* Commands.run(SendReminderAtNine, { overdue: event.id, note: "And again." })
+				})
+			)
+			const opened = yield* open(
+				Causalog.Reaction.layer([both], { key: KEY }).pipe(Layer.provide(Causalog.Reaction.layerCursorMemory)),
+				store
+			)
+			const stopped: any = yield* eventually(Causalog.Reaction.status(both).pipe(Effect.provide(opened.context)), (s: any) => s._tag === "Stopped", {
+				...live,
+				what: "the reaction stops",
+			})
+			expect(stopped).toMatchObject({ event: { id: overdue, tag: "LoanOverdue" } })
+			expect(stopped.message).toContain("one command")
+			yield* opened.close
+		}).pipe(Effect.scoped)
+	)
+
+	for (const [what, error] of [
+		["a busy store", () => new StorageBusy({ message: "too many connections" })],
+		["an append conflict", () => new AppendConflicted({ command: "RecordReminder", attempts: 1, reads: ["reminders"] })],
+		["a transient database error", () => Object.assign(new Error("terminating connection due to administrator command"), { code: "57P01" })],
+	] as const) {
+		it.live(`a run that fails once with ${what} is retried, and never shows as stopped`, () =>
+			Effect.gen(function* () {
+				const store = yield* openStore
+				const loan = yield* seedLoan.pipe(Effect.provide(store))
+				const overdue = yield* appendOverdue(loan, "2026-12-30").pipe(Effect.provide(store))
+				let attempts = 0
+				const flaky = quiet("Flaky", (event) =>
+					++attempts === 1
+						? Effect.fail(error())
+						: Commands.run(RecordReminder, { overdue: event.id, note: "Please bring the book back." })
+				)
+				const opened = yield* open(
+					Causalog.Reaction.layer([flaky], { key: KEY }).pipe(Layer.provide(Causalog.Reaction.layerCursorMemory)),
+					store
+				)
+				const statuses: Array<string> = []
+				const reminders = yield* eventually(
+					Effect.gen(function* () {
+						statuses.push((yield* Causalog.Reaction.status(flaky).pipe(Effect.provide(opened.context)))._tag)
+						return yield* eventsOf("ReminderSent").pipe(Effect.provide(store))
+					}),
+					(all) => all.length === 1,
+					{ ...live, what: "the reminder is stored" }
+				)
+				expect(attempts).toBe(2)
+				expect(statuses).not.toContain("Stopped")
+				expect(reminders[0].backlinks.overdue).toBe(overdue)
+				yield* opened.close
+			}).pipe(Effect.scoped)
+		)
+	}
+
+	it.live("a cursor save that dies stops the reaction at that event, with the save's message", () =>
+		Effect.gen(function* () {
+			const store = yield* openStore
+			const loan = yield* seedLoan.pipe(Effect.provide(store))
+			const overdue = yield* appendOverdue(loan, "2026-12-30").pipe(Effect.provide(store))
+			const Cursor = Causalog.Reaction.Cursor
+			const broken = Layer.effect(
+				Cursor,
+				Effect.map(Effect.service(Cursor), (inner) => ({
+					...inner,
+					save: () => Effect.die(new Error("the cursor's disk is full")),
+				}))
+			).pipe(Layer.provide(Causalog.Reaction.layerCursorMemory))
+			const reaction = quiet("Quiet")
+			const opened = yield* open(Causalog.Reaction.layer([reaction], { key: KEY }).pipe(Layer.provide(broken)), store)
+			const stopped: any = yield* eventually(Causalog.Reaction.status(reaction).pipe(Effect.provide(opened.context)), (s: any) => s._tag === "Stopped", {
+				...live,
+				what: "the reaction stops",
+			})
+			expect(stopped).toMatchObject({ event: { id: overdue, tag: "LoanOverdue" }, message: "the cursor's disk is full" })
+			yield* opened.close
+		}).pipe(Effect.scoped)
+	)
+
+	it.live("a reaction whose turn dies stops with no event, and the others go on", () =>
+		Effect.gen(function* () {
+			const store = yield* openStore
+			const loan = yield* seedLoan.pipe(Effect.provide(store))
+			const Cursor = Causalog.Reaction.Cursor
+			const refusing = Layer.effect(
+				Cursor,
+				Effect.map(Effect.service(Cursor), (inner) => ({
+					...inner,
+					hold: (name: string, body: Effect.Effect<any, any, any>, options: { readonly onStandby: Effect.Effect<void> }) =>
+						name === "Refused" ? Effect.die(new Error("no turn for Refused")) : inner.hold(name, body, options),
+				}))
+			).pipe(Layer.provide(Causalog.Reaction.layerCursorMemory))
+			const seen: Array<string> = []
+			const refused = quiet("Refused")
+			const other = quiet("Other", (event) => Effect.sync(() => seen.push(event.id)))
+			const opened = yield* open(Causalog.Reaction.layer([refused, other], { key: KEY }).pipe(Layer.provide(refusing)), store)
+			const stopped: any = yield* eventually(Causalog.Reaction.status(refused).pipe(Effect.provide(opened.context)), (s: any) => s._tag === "Stopped", {
+				...live,
+				what: "the reaction stops",
+			})
+			expect(stopped).toEqual({ _tag: "Stopped", message: "no turn for Refused" })
+			const overdue = yield* appendOverdue(loan, "2026-12-30").pipe(Effect.provide(store))
+			yield* eventually(Effect.sync(() => seen.length), (n) => n === 1, { ...live, what: "the other reaction handles the event" })
+			expect(seen).toEqual([overdue])
 			yield* opened.close
 		}).pipe(Effect.scoped)
 	)

@@ -43,6 +43,11 @@ const NONE = -1
  * again every `pollInterval`. A holder's writes are fenced by the row's epoch, so one that lost its lease cannot
  * move the cursor. The store is any sequence store: a position is saved as its sequence number.
  *
+ * A reaction shares the projectors' row and lease names: a reaction named like a projector of the same schema would
+ * take that projector's checkpoint. Give the reactions a schema of their own (as `"reactions"` below), or names no
+ * projector has. A reaction whose name a projector of the schema has set up (`projection_setup`) is refused: it
+ * stops before it takes the lease, and `Reaction.status` answers `Stopped` with a message that says so.
+ *
  * Not for a function host: the lease needs a process that stays up.
  *
  * **Example** (Reactions over Postgres, one replica at a time)
@@ -107,6 +112,30 @@ export const layer = (options: ReactionCursorOptions): Layer.Layer<Reaction.Curs
 						)
 				)
 
+			/** Dies when a projector of the schema has the reaction's name: its row and its lease would be the projector's. */
+			const refuseProjector = (reaction: string) =>
+				Effect.flatMap(
+					sql<{ projector: boolean }>`
+						SELECT to_regclass(format('%I.projection_setup', ${schema}::text)) IS NOT NULL AS projector
+					`.withoutTransform,
+					(rows) =>
+						rows[0]?.projector !== true
+							? Effect.void
+							: Effect.flatMap(
+									sql<{ n: number }>`
+										SELECT count(*)::int AS n FROM ${sql(schema)}.projection_setup WHERE projection_id = ${reaction}
+									`.withoutTransform,
+									(found) =>
+										(found[0]?.n ?? 0) === 0
+											? Effect.void
+											: Effect.die(
+													new Error(
+														`ReactionCursor: the reaction ${reaction} has the name of a projector of the schema ${schema}, whose checkpoint and lease it would take; give the reactions a schema of their own, or the reaction another name`
+													)
+												)
+								)
+				)
+
 			const held = (reaction: string) =>
 				Effect.flatMap(Ref.get(claims), (all) => {
 					const found = all.get(reaction)
@@ -117,10 +146,13 @@ export const layer = (options: ReactionCursorOptions): Layer.Layer<Reaction.Curs
 
 			return {
 				hold: (reaction, body, { onStandby }) =>
-					runWhileLeased(leaseKey(schema, reaction), Effect.andThen(claim(reaction), body), {
-						onStandby,
-						...(options.pollInterval === undefined ? {} : { pollInterval: options.pollInterval }),
-					}).pipe(Effect.provideService(SqlClient.SqlClient, sql)),
+					Effect.andThen(
+						refuseProjector(reaction),
+						runWhileLeased(leaseKey(schema, reaction), Effect.andThen(claim(reaction), body), {
+							onStandby,
+							...(options.pollInterval === undefined ? {} : { pollInterval: options.pollInterval }),
+						})
+					).pipe(Effect.provideService(SqlClient.SqlClient, sql)),
 				load: (reaction) =>
 					Effect.map(held(reaction), ({ checkpoint }) =>
 						checkpoint === NONE ? Option.none() : Option.some(sequencePosition(checkpoint))
