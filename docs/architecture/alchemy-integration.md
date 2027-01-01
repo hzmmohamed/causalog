@@ -896,6 +896,20 @@ Same format as `docs/plans/2026-12-10-rebuild-todos.md`; its "For every todo" bl
 - **Done when:** the example's projection is readable within its freshness requirement after an append, in the
   emulator and in an AWS account; an idle system sends the database no query.
 - **Size:** M. **Risk:** medium.
+- **As built (#209, Q-1 answered 2027-01-01):** no schedule and no gate. `CausalogAws.wakeQueues(model)` declares a
+  third queue, `<Model>WakeANALYTIC` (with `<Model>WakeANALYTICDeadLetter`), and `CausalogAws.wake` sends it every
+  append's signal at once. `CausalogAws.consumeWakes(model, { projectors, services, budget?, margin? })` subscribes
+  the drain function to the three queues: INTERACTIVE with no batching window (it steps the INTERACTIVE and NEAR
+  projectors), NEAR with a 2-second window (the same), ANALYTIC with a one-minute window and up to 10,000 messages
+  (every projector). An ANALYTIC projector therefore runs at most a minute behind, the minute queue repairs a NEAR
+  trailing send lost when a function is frozen inside its debounce window, and an idle model sends nothing and runs
+  nothing. `CausalogAws.drain(model, { classes, budget?, projectors? })` is one queue's handler, answering Lambda's
+  partial-batch response by `CausalogCloudflare.drain`'s rules, whose body both share (`internal/drain.ts`);
+  `toBatchResponse` is not a function of its own, since the response needs the messages as well as the report.
+  `CausalogAws.layerBudget({ margin? })` is the `Budget` from Lambda's handler context, less 3 seconds unless given
+  (Alchemy interrupts a handler a second before Lambda's limit). The queues' visibility timeouts are 90 seconds, and
+  3 minutes for ANALYTIC, for a drain function of at most 60 seconds. The core's `Wake.fromSinks` now names every tag
+  of the window's signals in its trailing send, not only the last one's.
 
 ### L07. `Graph.StoreSchema` and `Graph.gate`
 

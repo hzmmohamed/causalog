@@ -91,7 +91,7 @@ export const areas: ReadonlyArray<Area> = [
 		question: "Can I run it without a server?",
 		lines: [
 			{ text: "AWS: the Postgres store on a function", issues: [207, 208] },
-			{ text: "AWS: projectors drained on a schedule", issues: [209] },
+			{ text: "AWS: projectors drained from the wake's queues", issues: [209] },
 			{ text: "Cloudflare: one unit per Durable Object", issues: [218, 219, 221, 233, 335] },
 			{ text: "Cloudflare: Postgres through Hyperdrive", issues: [224] },
 			{ text: "Alarms and telemetry from the manifest", issues: [210, 211] },
