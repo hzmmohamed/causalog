@@ -7,7 +7,7 @@ import { WireChainSchema } from "../protocol/WireChain.js"
 import { hashEvent, toWireEventId } from "../../../causalog/src/EventHash.js"
 import { EventStore } from "../../../causalog/src/EventStore.js"
 import { Memory } from "../../../causalog/src/memory.js"
-import { decodePosition } from "../../../causalog/src/Position.js"
+import { decodePosition, PositionFromAnotherInstance } from "../../../causalog/src/Position.js"
 import type { Position } from "../../../causalog/src/Position.js"
 import { EventSyncRpcs } from "../protocol/SyncRpc.js"
 import { layerCredentialsClient, layerProtocolClient } from "../protocol/SyncRpcMiddleware.js"
@@ -424,6 +424,30 @@ describe("SyncServer.fetchByFilter: the cursor is a store position (T27a)", () =
 				expect(fraction.events).toHaveLength(1)
 			})
 		)
+	})
+
+	it.effect("passes a foreign cursor the read raises through unchanged, as the count does", () => {
+		// The count answers, ignoring the cursor; only the read refuses it. Over the memory store the count refuses
+		// it first, so this branch is reached only with a store built so.
+		const refused = new PositionFromAnotherInstance({ storeInstance: "this-hub", positionInstance: "another-hub" })
+		const readRefuses = Layer.effect(
+			EventStore,
+			Effect.map(EventStore, (store) => ({
+				...store,
+				count: ((filter: Parameters<typeof store.count>[0]) => store.count(filter)) as typeof store.count,
+				queryEncoded: (() => Stream.fail(refused)) as never,
+			}))
+		)
+		const layer = Layer.fresh(trustedServer).pipe(
+			Layer.provide(readRefuses),
+			Layer.provideMerge(Layer.fresh(Memory.layer(libraryRegistry)))
+		)
+		return Effect.gen(function* () {
+			const server = yield* SyncServer
+			const filters = [{ eventTag: "MemberRegistered", payloadPredicate: true, tracesTo: {} }]
+			const failed = yield* server.fetchByFilter({ filters, limit: 10, cursor: "a foreign cursor" }).pipe(Effect.flip)
+			expect(failed).toBe(refused)
+		}).pipe(Effect.scoped, Effect.provide(layer))
 	})
 })
 
