@@ -1159,7 +1159,7 @@ export class WarmHealth extends Context.Service<
 		/** Each kept query's freshness, in the model's order; reading it also sets the query's gauges. */
 		readonly health: Effect.Effect<ReadonlyArray<QueryHealth>, StorageFailure | ReadFailure>
 	}
->()("@causalog/projection-postgres/Warm/WarmHealth") {}
+>()("causalog/WarmHealth") {}
 
 /**
  * The freshness of each of `model`'s warm queries that the {@link layer} in context keeps: its lag, its requirement
