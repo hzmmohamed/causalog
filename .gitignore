@@ -1,7 +1,7 @@
 node_modules
 dist
 build
-.tsbuildinfo
+*.tsbuildinfo
 *.log
 .turbo
 # docs site (DOC01): generated reference pages, VitePress output, extracted examples
