@@ -66,7 +66,13 @@
 		"typecheck": "tsgo --noEmit --checkers 2 --declaration false --declarationMap false"
 	},
 	"devDependencies": {
+		"@causalog/sqlite": "workspace:*",
+		"@causalog/testing": "workspace:*",
+		"@effect/sql-sqlite-node": "4.2.1",
+		"@effect/vitest": "4.2.1",
 		"@types/node": "^24.0.0",
+		"causalog": "workspace:*",
+		"effect": "4.2.1",
 		"tsup": "^8.5.0",
 		"typescript": "^5.9.3",
 		"vitest": "^5.0.5"
