@@ -195,7 +195,7 @@ const withSetup = <A, E>(tableName: string, body: (setup: Setup) => Effect.Effec
 const logText = (message: unknown, annotations: unknown) => JSON.stringify([message, annotations])
 
 describePg("CausalogCloudflare.drain (#224)", () => {
-	it.live.fails(
+	it.live(
 		"#224: a Queue-woken consumer steps the projectors and a read sees the projection",
 		() =>
 			withSetup("worker_drain_c1_events", (setup) =>
@@ -205,7 +205,6 @@ describePg("CausalogCloudflare.drain (#224)", () => {
 					expect(setup.signals).toHaveLength(2)
 					const { stream, acked, retried } = messagesOf(setup.signals.map((signal) => encodeSignal(signal)))
 
-					// @ts-expect-error #224: not built yet
 					const consume: Consume = CausalogCloudflare.drain(Counter, {
 						classes: ["INTERACTIVE", "NEAR"],
 						budget: "20 seconds",
@@ -225,7 +224,7 @@ describePg("CausalogCloudflare.drain (#224)", () => {
 		30_000
 	)
 
-	it.live.fails(
+	it.live(
 		"#224: messages the drain left behind are retried",
 		() =>
 			Effect.gen(function* () {
@@ -236,7 +235,6 @@ describePg("CausalogCloudflare.drain (#224)", () => {
 						yield* setup.append("Counted", [4, 5])
 						const { stream, acked, retried } = messagesOf(setup.signals.map((signal) => encodeSignal(signal)))
 
-						// @ts-expect-error #224: not built yet
 						const consume: Consume = CausalogCloudflare.drain(Counter, {
 							classes: ["INTERACTIVE", "NEAR"],
 							budget: "0 millis",
@@ -261,7 +259,6 @@ describePg("CausalogCloudflare.drain (#224)", () => {
 						expect(setup.signals.map((signal) => signal.tags)).toEqual([["Noted"]])
 						const { stream, acked, retried } = messagesOf(setup.signals.map((signal) => encodeSignal(signal)))
 
-						// @ts-expect-error #224: not built yet
 						const consume: Consume = CausalogCloudflare.drain(Counter, {
 							classes: ["INTERACTIVE"],
 							budget: "20 seconds",
@@ -279,7 +276,7 @@ describePg("CausalogCloudflare.drain (#224)", () => {
 		30_000
 	)
 
-	it.live.fails(
+	it.live(
 		"#224: a message that is not a wake signal is acked and logged, not retried",
 		() =>
 			withSetup("worker_drain_c3_events", (setup) =>
@@ -291,7 +288,6 @@ describePg("CausalogCloudflare.drain (#224)", () => {
 					const capturing = Logger.make(({ logLevel, message, fiber }) => {
 						if (logLevel === "Warn") warnings.push(logText(message, fiber.getRef(References.CurrentLogAnnotations)))
 					})
-					// @ts-expect-error #224: not built yet
 					const consume: Consume = CausalogCloudflare.drain(Counter, {
 						classes: ["INTERACTIVE", "NEAR"],
 						budget: "20 seconds",

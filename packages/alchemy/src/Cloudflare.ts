@@ -1,18 +1,21 @@
 /**
  * `@causalog/alchemy/Cloudflare`: the Cloudflare Layers.
  *
- * This entry holds the Worker's Postgres Layer ({@link layerPostgres}) and {@link serve}, the generated surfaces of an
- * `Api` on one Worker `fetch`; units, wake, drain, archive, blobs and identity come later
- * (`docs/architecture/alchemy-integration.md` §3.2).
+ * This entry holds the Worker's Postgres Layer ({@link layerPostgres}), {@link serve}, the generated surfaces of an
+ * `Api` on one Worker `fetch`, and {@link drain}, a Queue consumer that steps the declared projectors; units, wake,
+ * archive, blobs and identity come later (`docs/architecture/alchemy-integration.md` §3.2).
  */
 import { PgClient } from "@effect/sql-pg"
-import { Cause, Context, Effect, Layer, Option, Predicate, Ref, Scope } from "effect"
+import { Cause, Context, Duration, Effect, HashMap, Layer, Option, Predicate, Ref, Schema as S, Scope, Stream } from "effect"
+import type { SqlClient } from "effect/sql"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { Api, httpStatusOf } from "@causalog/api"
 import { Postgres } from "@causalog/postgres"
 import type { PostgresStoreOptions } from "@causalog/postgres"
-import type { Position } from "causalog/store"
-import type { Registry } from "causalog"
+import { Wake } from "causalog/store"
+import type { Budget, EventStoreReader, Position, Sequenced } from "causalog/store"
+import type { Model, Registry } from "causalog"
+import { Drain } from "@causalog/projection-hosting"
 import { storageFailureOf } from "causalog/store/authoring"
 import type { HttpServerError } from "effect/http"
 import { Hyperdrive } from "./internal/alchemy.js"
@@ -309,3 +312,173 @@ export const serve = <A extends Api.Any, S = never, SE = never, SR = never>(
 		})
 		return { fetch } as unknown as Served<Exclude<ServeServices<A>, S> | SR>
 	})
+
+// --- drain ---
+
+/**
+ * A freshness class a {@link drain} steps: the tier its projectors declare (`Freshness.INTERACTIVE`, `NEAR` or
+ * `ANALYTIC`, or the tier of `Freshness.of(duration)`).
+ *
+ * @since 0.1.0
+ * @experimental
+ */
+export type DrainClass = "INTERACTIVE" | "NEAR" | "ANALYTIC"
+
+/**
+ * A declared projector as {@link drain} steps it: the one `Projector.for(registry)…build()` of
+ * `@causalog/projection-postgres` returns, or anything with its catch-up unit.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
+export interface DrainProjector {
+	readonly catchUp: Drain.DrainOptions["units"][number]
+}
+
+/**
+ * The options of {@link drain}.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
+export interface DrainOptions {
+	/** The classes this consumer steps: a projector of another class, or with no declared freshness, is left alone. */
+	readonly classes: ReadonlyArray<DrainClass>
+	/**
+	 * The budget of one batch's run: no step starts after it, and the one in flight rolls back. Without it, the run
+	 * reads the `Budget` service of `causalog/store` when it starts, which the Worker must then provide.
+	 */
+	readonly budget?: Duration.Input
+	/** The declared projectors, set up by the deploy step (the drain runs no setup); none by default. */
+	readonly projectors?: ReadonlyArray<DrainProjector>
+}
+
+/**
+ * A queue message as {@link drain} reads it: Cloudflare's `Message`, which `consumeQueueMessages` hands its
+ * `process` function.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
+export interface DrainMessage {
+	readonly id: string
+	/** A wake signal: its JSON text, or the value a JSON message decoded to. */
+	readonly body: unknown
+	ack(): void
+	retry(): void
+}
+
+/**
+ * What {@link drain}'s `process` needs from the Worker's handler: the store ({@link layerPostgres}'s Layer) and a
+ * client on the projectors' database, with `Budget` when no `budget` is given.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
+export type DrainServices = SqlClient.SqlClient | EventStoreReader | Sequenced
+
+const decodeSignalText = S.decodeUnknownEffect(S.fromJsonString(Wake.Signal))
+const decodeSignalValue = S.decodeUnknownEffect(Wake.Signal)
+
+const classOf = (projector: DrainProjector): Option.Option<DrainClass> =>
+	Option.map(projector.catchUp.freshness, (freshness) => freshness.tier)
+
+/**
+ * A Queue consumer that steps the declared projectors of `classes`: the `process` function
+ * `Cloudflare.Queues.consumeQueueMessages` takes, for a queue of wake signals (`Wake.Signal`'s JSON, one per append).
+ *
+ * A batch is one run of the drain (`Drain.run` of `@causalog/projection-hosting`) within `budget`: each projector of
+ * `classes` whose events a signal of the batch names is stepped to the store's head. A message whose projectors all
+ * reached the head (or were stepped by whoever holds their lock) is acked, as is one no projector of `classes` reads;
+ * one whose projectors the run left behind (the budget ran out, a step failed, a row is paused) is retried, and the
+ * queue's `maxRetries` and `retryDelay` apply. A body that is not a wake signal is acked, since a retry would never
+ * read it, with one warning log that names the message id.
+ *
+ * Provide the handler the store (the Layer {@link layerPostgres} returns) and a `SqlClient` on the projectors'
+ * database, as per request. The drain runs no setup and never fails: every problem is a projector's outcome.
+ * Leases, the long-running runtime and the shared feed are not for this host.
+ *
+ * **Example** (The drain of a wake queue)
+ *
+ * ```ts
+ * import { Effect, Layer, Stream } from "effect"
+ * import type { SqlClient } from "effect/sql"
+ * import * as CausalogCloudflare from "@causalog/alchemy/Cloudflare"
+ * import { Library, library } from "./library.js"
+ *
+ * // The stack's Hyperdrive connection (`Cloudflare.Hyperdrive.Connection(…)`).
+ * type Connection = Parameters<typeof CausalogCloudflare.layerPostgres>[1]
+ *
+ * // The Worker's construction phase. `projectors` are the declared projectors (`Projector.for(library)…build()`),
+ * // `target` a client on their database; `consume` is what `Cloudflare.Queues.consumeQueueMessages` takes.
+ * export const construct = (
+ *   connection: Connection,
+ *   projectors: ReadonlyArray<CausalogCloudflare.DrainProjector>,
+ *   target: Layer.Layer<SqlClient.SqlClient>
+ * ) =>
+ *   Effect.gen(function* () {
+ *     const store = yield* CausalogCloudflare.layerPostgres(library, connection, { tableName: "library_events" })
+ *     const process = CausalogCloudflare.drain(Library, {
+ *       classes: ["INTERACTIVE", "NEAR"],
+ *       budget: "20 seconds",
+ *       projectors,
+ *     })
+ *     const consume = (stream: Stream.Stream<CausalogCloudflare.DrainMessage>) =>
+ *       process(stream).pipe(Effect.provide(Layer.merge(store, target)))
+ *     return { consume }
+ *   })
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
+ */
+export function drain(
+	model: Model.Model,
+	options: DrainOptions & { readonly budget: Duration.Input }
+): (stream: Stream.Stream<DrainMessage>) => Effect.Effect<void, never, DrainServices>
+export function drain(
+	model: Model.Model,
+	options: DrainOptions
+): (stream: Stream.Stream<DrainMessage>) => Effect.Effect<void, never, DrainServices | Budget>
+export function drain(
+	model: Model.Model,
+	options: DrainOptions
+): (stream: Stream.Stream<DrainMessage>) => Effect.Effect<void, never, DrainServices | Budget> {
+	const classes = new Set(options.classes)
+	const units = (options.projectors ?? [])
+		.filter((projector) => Option.exists(classOf(projector), (c) => classes.has(c)))
+		.map((projector) => projector.catchUp)
+	const budget = options.budget === undefined ? undefined : Duration.fromInputUnsafe(options.budget)
+	return (stream) =>
+		Effect.gen(function* () {
+			const messages = yield* Stream.runCollect(stream)
+			const signals: Array<{ readonly message: DrainMessage; readonly signal: Wake.Signal }> = []
+			for (const message of messages) {
+				const decoded = yield* Effect.exit(
+					typeof message.body === "string" ? decodeSignalText(message.body) : decodeSignalValue(message.body)
+				)
+				if (decoded._tag === "Success") signals.push({ message, signal: decoded.value })
+				else {
+					yield* Effect.logWarning("@causalog/alchemy: a queue message is not a wake signal; acked").pipe(
+						Effect.annotateLogs({ message_id: message.id })
+					)
+					message.ack()
+				}
+			}
+			const readers = (signal: Wake.Signal) =>
+				units.filter((unit) => unit.tags.some((tag) => signal.tags.includes(tag)))
+			const woken = units.filter((unit) => signals.some(({ signal }) => readers(signal).includes(unit)))
+			if (woken.length === 0) {
+				for (const { message } of signals) message.ack()
+				return
+			}
+			const run = { units: woken, concurrency: 1 }
+			const report = yield* budget === undefined ? Drain.run(run) : Drain.run({ ...run, budget })
+			const reached = (unit: (typeof units)[number]) =>
+				Option.exists(HashMap.get(report.byUnit, unit.id), Drain.reachedHead)
+			for (const { message, signal } of signals) {
+				if (readers(signal).every(reached)) message.ack()
+				else message.retry()
+			}
+		}).pipe(Effect.annotateLogs({ model: model.name }))
+}
