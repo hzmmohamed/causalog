@@ -144,6 +144,8 @@ interface Reading {
 	readonly ratio: number | undefined
 	readonly ratioGauge: number | undefined
 	readonly healthGauge: number | undefined
+	/** The ms from just before `Warm.health` to just after the gauges were read. */
+	readonly span: number
 }
 
 const HEALTH_CODE: Readonly<Record<string, number>> = { ok: 0, late: 1, stale: 2 }
@@ -173,18 +175,23 @@ describePg("#204 freshness per query", () => {
 						/** `Warm.health(model)`'s entry for the query, and the two gauges read right after it. */
 						const read = (start: number) =>
 							Effect.gen(function* () {
+								const t0 = yield* Clock.currentTimeMillis
 								// @ts-expect-error #204: not built yet
 								const report = yield* Effect.suspend((): Effect.Effect<unknown, unknown, SqlClient.SqlClient> => ProjectionPostgres.Warm.health(model).pipe(Effect.provide(warm), Effect.provide(store)))
 								const entry = (report as ReadonlyArray<{ readonly query: string; readonly ratio: number; readonly health: string }>).find(
 									(h) => h.query === query.name
 								)
 								const now = yield* Clock.currentTimeMillis
+								const ratioGauge = yield* gauge("causalog_query_lag_ratio", query.name)
+								const healthGauge = yield* gauge("causalog_query_health", query.name)
+								const t1 = yield* Clock.currentTimeMillis
 								return {
 									at: now - start,
 									health: entry?.health,
 									ratio: entry?.ratio,
-									ratioGauge: yield* gauge("causalog_query_lag_ratio", query.name),
-									healthGauge: yield* gauge("causalog_query_health", query.name),
+									ratioGauge,
+									healthGauge,
+									span: t1 - t0,
 								} satisfies Reading
 							})
 
@@ -227,11 +234,12 @@ describePg("#204 freshness per query", () => {
 						const late = readings.filter((r) => r.at > 7_000)
 						expect(late.some((r) => r.health === "stale" && r.ratio! > 3), label).toBe(true)
 						expect(late.some((r) => r.healthGauge === 2), label).toBe(true)
-						// At every read, the ratio gauge carries the report's ratio (within 1 second of lag, 0.5 at 2 seconds, for
-						// a gauge set on its own schedule), and the health gauge the code of that ratio's health.
+						// At every read, the ratio gauge carries the report's ratio: they differ by no more than the lag can grow
+						// between the two (the read's span over the 2-second requirement). The health gauge is the code of that
+						// ratio's health.
 						for (const r of readings) {
 							expect(r.ratioGauge, label).toBeDefined()
-							expect(Math.abs(r.ratioGauge! - r.ratio!), label).toBeLessThanOrEqual(0.5)
+							expect(Math.abs(r.ratioGauge! - r.ratio!), label).toBeLessThanOrEqual(r.span / 2_000 + 1e-9)
 							expect(r.healthGauge, label).toBe(r.ratioGauge! > 3 ? 2 : r.ratioGauge! > 1 ? 1 : 0)
 							expect(HEALTH_CODE[r.health!], label).toBe(r.ratio! > 3 ? 2 : r.ratio! > 1 ? 1 : 0)
 						}
