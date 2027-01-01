@@ -49,6 +49,7 @@ interface AlarmProps {
 	readonly Statistic?: string
 	readonly Period?: number
 	readonly EvaluationPeriods?: number
+	readonly DatapointsToAlarm?: number
 	readonly Threshold?: number
 	readonly ComparisonOperator?: string
 	readonly TreatMissingData?: string
@@ -132,6 +133,7 @@ const checkSix = (
 		expect(ageAlarm.Statistic, `${model.name} ${wakeClass}: the maximum`).toBe("Maximum")
 		expect(ageAlarm.Period, `${model.name} ${wakeClass}: 60-second periods`).toBe(60)
 		expect(ageAlarm.EvaluationPeriods, `${model.name} ${wakeClass}: 2 periods in a row`).toBe(2)
+		expect(ageAlarm.DatapointsToAlarm ?? ageAlarm.EvaluationPeriods, `${model.name} ${wakeClass}: both periods breach`).toBe(2)
 		expect(ageAlarm.ComparisonOperator, `${model.name} ${wakeClass}: above the limit`).toBe("GreaterThanThreshold")
 		expect(ageAlarm.Threshold, `${model.name} ${wakeClass}: the limit in seconds`).toBe(age[wakeClass])
 		expect(ageAlarm.TreatMissingData, `${model.name} ${wakeClass}: missing data is not breaching`).toBe("notBreaching")
