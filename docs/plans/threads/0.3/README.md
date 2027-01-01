@@ -177,7 +177,7 @@ Status is one of `not started`, `in progress`, `PR open`, `merged`. Each thread 
 | PR174 | not started | | |
 | PR175 | merged | [#677](https://github.com/hzmmohamed/causalog/pull/677) (criteria [#671](https://github.com/hzmmohamed/causalog/pull/671)) | factory |
 | PR176 | merged | [#667](https://github.com/hzmmohamed/causalog/pull/667) (criteria [#666](https://github.com/hzmmohamed/causalog/pull/666)) | factory |
-| PR177 | not started | | |
+| PR177 | PR open | [#692](https://github.com/hzmmohamed/causalog/pull/692) (criteria [#679](https://github.com/hzmmohamed/causalog/pull/679)) | factory |
 | PR178 | not started | | |
 | PR179 | not started | | |
 | PR180 | not started | | |
