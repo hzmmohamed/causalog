@@ -6,7 +6,7 @@ import { Actor, Commands, Model } from "causalog"
 import { Effect, Result } from "effect"
 import { Verify } from "@causalog/testing"
 
-import { CasesAboutScan, company, courier, makeOpenCase, queries } from "./Company.ts"
+import { CasesAboutScan, company, Company, Courier, courier, makeOpenCase, queries } from "./Company.ts"
 import { AssignPackage, CourierOnboarded, DepotOpened, OpenCase, PackageRegistered, ResolveCase, ScanPackage, ShiftStarted } from "./Company.ts"
 import { AResolvedCaseStaysResolved, OneAssignmentPerPackage } from "./Company.ts"
 
@@ -59,14 +59,15 @@ export const OfflineCases = Model.make("Company", {
 		}),
 		AResolvedCaseStaysResolved,
 	],
+	actor: Courier,
 })
 
 /** `Verify.model` over `model` with {@link verifyOptions}; the courier who scans in a checked sequence is Amira. */
-export const verify = (model: typeof OfflineCases) =>
+export const verify = (model: typeof Company | typeof OfflineCases) =>
 	Verify.model(model, verifyOptions).pipe(Actor.provide(courier("Amira")))
 
 /** {@link verify} as a promise for the demo: whether it passed, and the report either way. */
-export const runVerify = async (model: typeof OfflineCases) => {
+export const runVerify = async (model: typeof Company | typeof OfflineCases) => {
 	const result = await Effect.runPromise(Effect.result(verify(model)))
 	return Result.isSuccess(result)
 		? { passed: true, report: result.success }
