@@ -30,6 +30,7 @@ import type { CatchUpUnit } from "../CatchUp.js"
 import { raw } from "../SqlIntent.js"
 import * as ProjectorTesting from "../testing.js"
 import * as Warm from "../Warm.js"
+import * as Declared from "../Projector.js"
 
 import type { Duration } from "effect"
 import type { AnyQuery } from "../../../causalog/src/QueryRegistry.js"
@@ -385,6 +386,41 @@ describePg("Warm.leftovers and Warm.drop beyond the criteria", () => {
 							expect(refused._tag).toBe("StorageRejected")
 							expect(refused.message).toContain(declared.id)
 							expect(yield* snapshot(schema)).toEqual(before)
+						})
+					)
+				})
+			).pipe(Effect.provide(ProjectorTesting.layer)),
+		30_000
+	)
+
+	it.live(
+		"a query a declared projector answers has no warm unit, and its projector is never a leftover",
+		() =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const store = yield* ProjectorTesting.memoryStore(registry)
+					yield* appendCounted(store, 1, 20)
+					const head = yield* headOf(store)
+					yield* ProjectorTesting.withScratchSchema("warm_declared", (schema) =>
+						Effect.gen(function* () {
+							const declared = declaredIn(schema)
+							const rowsOf = Declared.query(declared, "DeclaredRows", {
+								description: "The declared rows.",
+								params: {},
+								read: () =>
+									Effect.flatMap(SqlClient.SqlClient, (sql) =>
+										sql.unsafe<{ readonly n: number }>(`SELECT n FROM ${quoteIdent(schema)}.declared_rows`).withoutTransform
+									),
+								materialize: Causalog.Materialize.alwaysWarm(),
+							}) as unknown as AnyQuery
+							const model = Causalog.Model.make("Counting", { events: registry, commands: [], queries: [rowsOf] })
+							expect(Warm.projectors(model, { schema })).toEqual([])
+
+							yield* Effect.provide(declared.catchUp.setup, store)
+							yield* stepToHead(declared.catchUp, store, head)
+							expect(yield* Warm.leftovers(model, { schema })).toEqual([])
+							const empty = Causalog.Model.make("Counting", { events: registry, commands: [], queries: [] })
+							expect(yield* Warm.leftovers(empty, { schema })).toEqual([])
 						})
 					)
 				})

@@ -37,7 +37,7 @@
 	},
 	"@causalog/projection-postgres": {
 		"total": 42,
-		"members": 343
+		"members": 349
 	},
 	"@causalog/sqlite": {
 		"total": 2,
