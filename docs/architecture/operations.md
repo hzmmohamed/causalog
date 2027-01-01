@@ -106,7 +106,23 @@ back, and a commit token from before the restore is refused.
   `@causalog/projection-postgres` sets `causalog_pool_used`, `causalog_pool_pending` and `causalog_pool_acquiring`
   from `PgClient.poolStats`, tagged `pool`.
 - **Logs** carry the span context; no payload is logged at any level by default, and personal fields never are.
-- **Alarms** come from the manifest (L15): one per freshness class, dead-letter depth, admission refusal rate.
+- **Alarms** on AWS: `CausalogAws.alarms(model, { notify?, age?, deadLetters? })` declares six CloudWatch alarms per
+  model, two on each of its wake queues (L15, Q-7). `<Model>Wake<CLASS>Age` fires when the queue's oldest message
+  (`ApproximateAgeOfOldestMessage`, its maximum per minute) has been over its limit two minutes in a row: that
+  class's projectors are behind, or the drain function is not running. The limit is 1 minute for INTERACTIVE and
+  NEAR and 3 minutes for ANALYTIC, whose messages wait up to a minute by design; SQS reports the age once a minute,
+  so a limit under a minute is refused, and an alarm fires about three minutes after a drain stops (five for
+  ANALYTIC), not within a query's freshness requirement. `<Model>Wake<CLASS>DeadLetters` fires on 1 message or more
+  in the class's dead-letter queue (`ApproximateNumberOfMessagesVisible`): a wake its drain failed 5 times. While a
+  long fill runs, a message whose projector is still behind can land there too; redrive the queue once the fill is
+  done. Missing data is not breaching, and with `notify` each alarm tells those ARNs (an SNS topic) when it fires and
+  when it clears. Cloudflare has no alarm to declare: its alerting (beta.88) offers none on a queue's backlog.
+  How a function's metrics leave it: a Lambda function or a Worker sets the Effect metrics above in its own
+  process, which ends after the invocation, so nothing reads them unless the host's tracer Layer exports them (an
+  OTLP exporter the application provides); the library exports none itself. The alarms read only what SQS reports
+  to CloudWatch, so they need no exporter. The query lag gauges are set by the long-running `Warm.layer` only, and
+  the pool gauges by `PoolGauges.layer` in a process that stays up: a function opens its pool per execution, so no
+  alarm is declared on either.
 
 ## 3. Errors
 

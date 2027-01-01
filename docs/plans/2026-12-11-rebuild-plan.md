@@ -1590,6 +1590,7 @@ Decisions: DR-30 to DR-34 (DR-34 gates C12).
 #### L15. Alarms and telemetry from the manifest
 
 - **Milestone** 0.3 · **size** S · **depends on** L06, T39, Q09 · **detail** [`architecture/alchemy-integration.md`](../architecture/alchemy-integration.md)
+- **Done in #TBD (closes #211):** `CausalogAws.alarms(model, { notify?, age?, deadLetters? })` declares six CloudWatch alarms per model (Q-7): on each wake queue's `ApproximateAgeOfOldestMessage` (Maximum, 60-second periods, 2 of 2 over the limit: 1 minute for INTERACTIVE and NEAR, 3 for ANALYTIC), and on each dead-letter queue's `ApproximateNumberOfMessagesVisible` (1 or more), missing data not breaching, with logical ids `<Model>Wake<CLASS>Age` and `<Model>Wake<CLASS>DeadLetters`. Both limits are set per class; an age under a minute is refused, since SQS reports the age once a minute. `notify` is each alarm's alarm and OK action. `CloudWatch` is pinned. "Telemetry" is documentation (`operations.md` §2): how a function's metrics leave it. Not done: the done-when within a query's requirement (about three minutes, Q-7), alarms on query lag and pool gauges (nothing reads them on a function), a Cloudflare alarm (beta.88 has none on a queue's backlog), seeing an alarm fire in an account (the owner's check).
 
 #### L16. CLI for the path without Alchemy
 
