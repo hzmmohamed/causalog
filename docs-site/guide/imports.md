@@ -35,6 +35,7 @@ the one that runs it.
 | `@causalog/postgres` | public | `Postgres`, `PostgresStoreOptions` | The Postgres store ([Deploying](./deploying)) |
 | `@causalog/sqlite` | public | `Sqlite`, `SqliteStoreOptions` | The SQLite store ([Stores](./stores)) |
 | `@causalog/kv` | public | `Kv`, `KvStoreOptions`, `KeyValueEntry` | The key-value store ([Stores](./stores)) |
+| `@causalog/do` | public | `DurableObjectStorage`, `SqlStorage`, `Limits` | A Cloudflare Durable Object's SQL storage, as causalog calls it, and its limits |
 
 ## Serving, sync and the client
 
@@ -57,6 +58,7 @@ the one that runs it.
 | `@causalog/testing` | public | `Verify`, `Story`, `expectDomainMap` | Checking a model ([Verify](./verify), [Stories](./stories)) |
 | `@causalog/testing/store` | public, for store authors | `Conformance`, `runDifferential`, `Capabilities` | The store laws a store passes ([Store authors](./store-authors)) |
 | `@causalog/testing/sync` | public | `SyncLaws`, `SyncReplicas` | A hub and devices in one process |
+| `@causalog/do/testing` | public | `DurableObjectStorage` | A Durable Object's SQL storage in Node, refusing what the object refuses (`DurableObjectStorage.make`) |
 | `@causalog/testing/internal` | public, but not for applications: the laws' internal parts | `Explore`, `Replicas`, `StoreLaws`, `Shrink` | The parts `Verify.model` and the store laws are built from |
 
 ## Deploying
@@ -90,4 +92,4 @@ where a type error or a go-to-definition finds a declaration. Never import from 
 
 | Import | Kind |
 |---|---|
-| `causalog/types/*`, `@causalog/api/types/*`, `@causalog/atom/types/*`, `@causalog/auth-oidc/types/*`, `json-logic-effect/types/*`, `@causalog/kv/types/*`, `@causalog/postgres/types/*`, `@causalog/projection-hosting/types/*`, `@causalog/projection/types/*`, `@causalog/projection-postgraphile/types/*`, `@causalog/projection-postgres/types/*`, `@causalog/sqlite/types/*`, `@causalog/sync/types/*`, `@causalog/testing/types/*` | internal: type declarations only |
+| `causalog/types/*`, `@causalog/api/types/*`, `@causalog/atom/types/*`, `@causalog/auth-oidc/types/*`, `@causalog/do/types/*`, `json-logic-effect/types/*`, `@causalog/kv/types/*`, `@causalog/postgres/types/*`, `@causalog/projection-hosting/types/*`, `@causalog/projection/types/*`, `@causalog/projection-postgraphile/types/*`, `@causalog/projection-postgres/types/*`, `@causalog/sqlite/types/*`, `@causalog/sync/types/*`, `@causalog/testing/types/*` | internal: type declarations only |

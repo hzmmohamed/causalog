@@ -23,9 +23,13 @@
  * its `exports` reaches, through value imports, a module that imports `effect/sql`, a SQL driver (`@effect/sql-pg`,
  * `pg`, `@effect/sql-sqlite-node`), `pgsql-parser` or `effect-qb`: those are `@causalog/projection-postgres`'s.
  *
+ * And when, in `packages/do/src` (`@causalog/do`, C02), its root entry (`index.ts`) reaches, through value imports, a
+ * Node built-in or the testing entry (`testing.ts`, the shim over `node:sqlite`): a Worker loads the root.
+ *
  * Plain Node (>= 22.18 strips the types); uses the root `typescript` dev dependency to parse.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { builtinModules } from "node:module";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import ts from "typescript";
 
@@ -206,6 +210,16 @@ for (const pkg of readdirSync(packagesDir).sort()) {
 			}
 			if (clean) console.log(`  ${subpath} (${name(entry)}) reaches no SQL, no parser and no effect-qb`);
 		}
+	}
+	if (pkg === "do") {
+		const index = join(srcDir, "index.ts");
+		const testing = join(srcDir, "testing.ts");
+		const isNode = (spec: string) => spec.startsWith("node:") || builtinModules.includes(spec);
+		const node = valuePath(graph, index, (v) => [...(externals.get(v) ?? [])].some(isNode));
+		if (node) failures.push(`${pkg}: index.ts reaches a Node built-in by value imports: ${node.map(name).join(" -> ")}`);
+		const shim = valuePath(graph, index, (v) => v === testing || [...(externals.get(v) ?? [])].includes("@causalog/do/testing"));
+		if (shim) failures.push(`${pkg}: index.ts reaches the testing entry by value imports: ${shim.map(name).join(" -> ")}`);
+		if (!node && !shim) console.log("  index.ts reaches no Node built-in and not the testing entry");
 	}
 	if (pkg !== "causalog") continue;
 	for (const [module, specs] of externals)

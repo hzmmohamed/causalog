@@ -13,6 +13,8 @@ export default defineConfig((options: Options) => ({
 	splitting: true,
 	treeshake: true,
 	sourcemap: true,
+	// `node:sqlite` has no bare name: tsup would strip the prefix and the shim would import a package `sqlite`.
+	removeNodeProtocol: false,
 	format: ["cjs", "esm"],
 	...options,
 }))

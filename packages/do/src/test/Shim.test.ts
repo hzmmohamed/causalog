@@ -1,0 +1,109 @@
+/**
+ * The shim's paths that the criteria tests of #213 (`packages/sqlite/src/test/DurableObjectShim.test.ts`) do not
+ * reach: the other transaction words, a query of several statements, the values it binds and refuses, and a
+ * transaction inside another of the other kind.
+ */
+import { describe, expect, it } from "vitest"
+
+import { Limits } from "../index.js"
+import { DurableObjectStorage } from "../testing.js"
+
+const withStorage = (f: (storage: DurableObjectStorage.Shim) => void | Promise<void>) => async () => {
+	const storage = DurableObjectStorage.make()
+	try {
+		await f(storage)
+	} finally {
+		storage.close()
+	}
+}
+
+const stored = (storage: DurableObjectStorage.Shim): ReadonlyArray<unknown> =>
+	storage.sql
+		.exec<{ n: number }>("SELECT n FROM scans ORDER BY n")
+		.toArray()
+		.map((row) => row.n)
+
+describe("the Durable Object shim", () => {
+	it(
+		"refuses END and RELEASE as it refuses BEGIN, and a transaction word in any statement of a query",
+		withStorage((storage) => {
+			for (const query of ["END", "release causalog_shim_1", "SELECT 1; BEGIN", "SELECT 1;\n-- next\nrollback"]) {
+				expect(() => storage.sql.exec(query), query).toThrow(/transactionSync/)
+			}
+			expect(storage.sql.exec("SELECT 'a;BEGIN' AS v").one()).toEqual({ v: "a;BEGIN" })
+			expect(storage.sql.exec(`SELECT 1 AS "BEGIN"`).one()).toEqual({ BEGIN: 1 })
+		})
+	)
+
+	it(
+		"runs a query of several statements, the last one's rows in its cursor, and binds only a query of one",
+		withStorage((storage) => {
+			const cursor = storage.sql.exec(
+				"CREATE TABLE scans (n INTEGER); INSERT INTO scans VALUES (1); /* two */ INSERT INTO scans VALUES (2); SELECT n FROM scans ORDER BY n;"
+			)
+			expect(cursor.toArray()).toEqual([{ n: 1 }, { n: 2 }])
+			expect(() => storage.sql.exec("INSERT INTO scans VALUES (?); SELECT 1", 3)).toThrow(/one statement/)
+			expect(stored(storage)).toEqual([1, 2])
+		})
+	)
+
+	it(
+		"binds a typed array as a blob and refuses a value a Durable Object does not bind",
+		withStorage((storage) => {
+			storage.sql.exec("CREATE TABLE blobs (b)")
+			storage.sql.exec("INSERT INTO blobs VALUES (?)", new Uint8Array([5, 6, 7]).subarray(1))
+			const blob = storage.sql.exec<{ b: ArrayBuffer }>("SELECT b FROM blobs").one().b
+			expect(Array.from(new Uint8Array(blob))).toEqual([6, 7])
+			for (const value of [true, 1n, undefined, { n: 1 }]) {
+				expect(() => storage.sql.exec("SELECT ? AS v", value), String(value)).toThrow(TypeError)
+			}
+		})
+	)
+
+	it(
+		"counts a string's bytes against a value's limit",
+		withStorage((storage) => {
+			const text = "é".repeat(Limits.rowBytes / 2 + 1)
+			expect(text.length).toBeLessThan(Limits.rowBytes)
+			expect(() => storage.sql.exec("SELECT length(?) AS n", text)).toThrow(/Limits.rowBytes/)
+		})
+	)
+
+	it(
+		"gives one() no row as an error, and raw() both columns of one name",
+		withStorage((storage) => {
+			expect(() => storage.sql.exec("SELECT 1 AS n WHERE 0").one()).toThrow(/exactly one/)
+			const cursor = storage.sql.exec("SELECT 1 AS n, 2 AS n")
+			expect(cursor.columnNames).toEqual(["n", "n"])
+			expect([...cursor.raw()]).toEqual([[1, 2]])
+			expect(storage.sql.exec("CREATE TABLE t (x)").columnNames).toEqual([])
+		})
+	)
+
+	it(
+		"discards a transactionSync inside transaction() with it, and keeps a rolled-back transaction's value",
+		withStorage(async (storage) => {
+			storage.sql.exec("CREATE TABLE scans (n INTEGER)")
+			const value = await storage.transaction(async (txn) => {
+				storage.transactionSync(() => storage.sql.exec("INSERT INTO scans VALUES (1)"))
+				await Promise.resolve()
+				storage.sql.exec("INSERT INTO scans VALUES (2)")
+				txn.rollback()
+				return "discarded"
+			})
+			expect(value).toBe("discarded")
+			expect(stored(storage)).toEqual([])
+
+			await storage.transaction(async () => {
+				storage.sql.exec("INSERT INTO scans VALUES (3)")
+				expect(() =>
+					storage.transactionSync(() => {
+						storage.sql.exec("INSERT INTO scans VALUES (4)")
+						throw new Error("inner")
+					})
+				).toThrow("inner")
+			})
+			expect(stored(storage)).toEqual([3])
+		})
+	)
+})
