@@ -100,7 +100,7 @@ export interface DurableObjectStorage {
 	 * Runs the async `closure` in a transaction: what it wrote is kept when its promise resolves, and discarded when it
 	 * rejects or calls `txn.rollback()`. An object runs one at a time: a second call made while one runs starts when the
 	 * first has finished, so a rollback of one never discards the other's writes. A call made inside the closure nests
-	 * in it. A statement run outside it during one of its `await`s is not queued, and is part of it.
+	 * in it, and two such calls that overlap run one after the other too. A statement run outside it during one of its `await`s is not queued, and is part of it.
 	 */
 	transaction<T>(closure: (txn: DurableObjectTransaction) => Promise<T>): Promise<T>
 }
