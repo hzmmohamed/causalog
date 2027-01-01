@@ -514,6 +514,7 @@ QL03a, T36a and Q06). QL08 stays later.
   intent per reducer, the witness per reducer, the `Option` rule for empty reducers, and how `groupBy` keys meet
   T36a's creating-event rule. States which of `Fold`'s kinds and `rows(handlers)` it replaces.
 - **Done when:** the note is accepted, and `queries.md`'s fold table lists the reducers with their columns.
+  **Accepted by the owner on 2027-01-01** (#236); see [`reducers.md`](reducers.md).
 
 #### QL02. Spike: the company example's folds as reducers
 
