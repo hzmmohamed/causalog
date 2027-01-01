@@ -82,7 +82,7 @@ A retry gives the same answer. The error names what to change in the calling cod
 | `ChainRefUnresolved` | 400 | A chain's backlink names a node the chain does not define earlier, an input slot nothing satisfied, or null | Define the node first, or fill the slot |
 | `DraftPayloadInvalid` | 400 | A chain node's payload failed to decode or encode with its event's schema | Give the node a payload of its schema |
 | `EventTagMismatched` | 404 | The event with the requested id has a different tag than the caller expected | Ask for the id with its own tag |
-| `PositionAhead` | 409 | A read-your-writes token names a position past the store's head | Pass a token this store issued |
+| `PositionAhead` | 409 | A read-your-writes token names a position past the store's head, which this store never issued; or, for a declared projector's query (`Projector.query`), past the projector's checkpoint, still behind the head | Past the head: pass a token this store issued. Past a checkpoint: the one case a retry resolves, once the projector catches up ([Queries](./queries#a-declared-projector-s-tables-as-a-query)) |
 | `PositionFromAnotherInstance` | 409 | A read or an append named a position another store instance issued; a restore is another instance | Read again from this instance |
 | `QueryBoundExceeded` | 422 | A query with a `bound` and no materialisation policy selects more events than the bound | Narrow the query, or give it a policy ([Queries](./queries#bounds-and-materialisation-policies)) |
 | `QueryUnserved` | 503 | A query read from a declared projector's tables (`Projector.query`) was run with no `Warm.layer` in context that keeps it | Provide `Warm.layer` with the model the query is in ([Queries](./queries#a-declared-projector-s-tables-as-a-query)) |

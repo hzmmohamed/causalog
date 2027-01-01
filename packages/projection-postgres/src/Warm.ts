@@ -882,8 +882,9 @@ const declaredReadOf = (query: object): DeclaredRead | undefined =>
 	(query as { readonly [key: symbol]: DeclaredRead | undefined })[Symbol.for("@causalog/projection-postgres/Projector.query")]
 
 /**
- * A declared query's answer and its projector's checkpoint, read in one read-only, repeatable-read transaction: the
- * answer is the tables' as of that checkpoint. It first waits for the projector's setup to make a checkpoint. A SQL
+ * A declared query's answer and its projector's checkpoint, read in one read-only, repeatable-read transaction (inside
+ * a caller's transaction, before and after the rows until the two agree): the answer is the tables' as of that
+ * checkpoint. It first waits for the projector's setup to make a checkpoint. A SQL
  * failure of the read is a `StorageFailure`; another failure is a defect.
  */
 const readDeclared = (name: string, keeper: Keeper, read: DeclaredRead["read"], params: unknown) =>
@@ -902,14 +903,28 @@ const readDeclared = (name: string, keeper: Keeper, read: DeclaredRead["read"], 
 			}),
 			Effect.mapError((e) => (e === "none" ? storageFailureOf(undefined, `Warm.layer: no checkpoint for "${name}"`) : e))
 		)
-		return yield* sql.withTransaction(
-			Effect.gen(function* () {
-				yield* sql.unsafe("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-				const checkpoint = Option.getOrThrow(yield* keeper.checkpoint)
-				const value = yield* read(params)
-				return { value, checkpoint }
-			})
-		).pipe(
+		// Inside a caller's transaction on this client the isolation level is the caller's, and a nested one would be a
+		// savepoint, which cannot set it: read the checkpoint before and after the rows instead, again until they agree
+		// (every batch the projector commits moves its checkpoint with its rows).
+		const inTransaction = Option.isSome(yield* Effect.serviceOption(sql.transactionService))
+		const answer = inTransaction
+			? Effect.gen(function* () {
+					while (true) {
+						const before = Option.getOrThrow(yield* keeper.checkpoint)
+						const value = yield* read(params)
+						const after = Option.getOrThrow(yield* keeper.checkpoint)
+						if (before === after) return { value, checkpoint: before }
+					}
+				})
+			: sql.withTransaction(
+					Effect.gen(function* () {
+						yield* sql.unsafe("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+						const checkpoint = Option.getOrThrow(yield* keeper.checkpoint)
+						const value = yield* read(params)
+						return { value, checkpoint }
+					})
+				)
+		return yield* answer.pipe(
 			Effect.catch((e) =>
 				SqlError.isSqlError(e) ? Effect.fail(storageError(`Queries.run ${name}`)(e)) : Effect.die(e)
 			)
@@ -1129,12 +1144,24 @@ export const layer = (
 
 			// A declared projector keeps its own id and tables: one run for every query over it, `alwaysWarm` when any
 			// of them asks so, else `warmOnActivity` with the shortest `idle`.
-			const declaredBy = new Map<string, { readonly projector: BuiltRuntimeProjector; readonly policies: Array<Materialize.WarmOnActivity | Materialize.AlwaysWarm> }>()
+			const declaredBy = new Map<
+				string,
+				{
+					readonly projector: BuiltRuntimeProjector
+					readonly policies: Array<Materialize.WarmOnActivity | Materialize.AlwaysWarm>
+					readonly first: QueryRegistry.AnyQuery
+				}
+			>()
 			for (const query of model.queries) {
 				const declared = declaredReadOf(query)
 				const policy = query.materialize
 				if (declared === undefined || policy === undefined || policy._tag === "Lazy") continue
-				const one = declaredBy.get(declared.projector.id) ?? { projector: declared.projector, policies: [] }
+				const one = declaredBy.get(declared.projector.id) ?? { projector: declared.projector, policies: [], first: query }
+				// Two declarations under one id: the layer keeps the first, and answers the second from its tables.
+				if (JSON.stringify(one.first.declared?.declaration) !== JSON.stringify(query.declared?.declaration))
+					yield* Effect.logWarning(
+						`Warm.layer: ${query.name} and ${one.first.name} declare different projectors with the id "${declared.projector.id}"; the layer keeps the one ${one.first.name} declares`
+					)
 				one.policies.push(policy)
 				declaredBy.set(declared.projector.id, one)
 			}

@@ -105,8 +105,10 @@ per loan, deleted by its return; the reference's `Projector.query` has the whole
 
 The answer's `position` is the projector's checkpoint: the point up to which its tables include every event, which
 is behind the head while the projector catches up. So a read-your-writes token past the checkpoint
-(`{ after: result }`) fails with `PositionAhead` instead of being answered from tables that do not include it yet;
-retry it once the projector has caught up. Without the layer `Queries.run` fails with `QueryUnserved` (its `query`):
+(`{ after: result }`) fails with `PositionAhead` instead of being answered from tables that do not include it yet.
+That token is one this store issued, behind its head, and it is the one case of `PositionAhead` a retry resolves:
+retry once the projector has caught up. A token past the head itself was never issued by this store, and a retry
+gives the same answer. Without the layer `Queries.run` fails with `QueryUnserved` (its `query`):
 there is no fold to answer otherwise. Such a query takes no `upTo` and no `explain`, and `Queries.watch` does not take
 it. Its fingerprint covers the projector's declaration (its schema, tables, events and version), so adding a column
 is a changed query in `Deployment.diff`; the read function is a function and is not hashed.

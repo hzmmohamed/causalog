@@ -16,7 +16,7 @@
  */
 import { describe, expect, it } from "@effect/vitest"
 import { SqlClient } from "effect/sql"
-import { Cause, Clock, Context, DateTime, Deferred, Duration, Effect, Exit, Layer, Option, Schedule, Schema, Stream } from "effect"
+import { Cause, Clock, Context, DateTime, Deferred, Duration, Effect, Exit, Layer, Logger, Option, Schedule, Schema, Stream } from "effect"
 
 import { describePg, pgLayer } from "../../../postgres/src/test/postgresFixtures.js"
 import { Postgres } from "../../../postgres/src/index.js"
@@ -683,6 +683,108 @@ describePg("declared queries on Postgres, beyond the criteria", () => {
 					})
 				)
 			}),
+		30_000
+	)
+})
+
+describePg("declared queries over one projector", () => {
+	const openLoansWith = (schema: string, name: string, materialize: Causalog.Materialize.AlwaysWarm | Causalog.Materialize.WarmOnActivity) =>
+		ProjectionPostgres.Projector.query(libraryProjector(schema), name, {
+			params: { book: kit.Id("BookAdded") },
+			read: openLoansRead(schema),
+			materialize,
+		})
+
+	it.live(
+		"one alwaysWarm query keeps the projector always warm, whatever the others over it ask",
+		() =>
+			withLayer(
+				"merge_always",
+				(schema) => [
+					openLoansWith(schema, "OnActivity", Causalog.Materialize.warmOnActivity({ idle: "1 hour" })),
+					openLoansWith(schema, "Always", Causalog.Materialize.alwaysWarm()),
+				],
+				(env) =>
+					Effect.gen(function* () {
+						// No read: the projector runs from the layer's start and follows the head.
+						yield* appendSteps(env.store, seed)
+						yield* checkpointReaches(env.schema, PROJECTOR, yield* headOf(env.store), "10 seconds")
+					})
+			),
+		30_000
+	)
+
+	it.live(
+		"of two warmOnActivity queries, the shorter idle stops the projector",
+		() =>
+			withLayer(
+				"merge_idle",
+				(schema) => [
+					openLoansWith(schema, "Long", Causalog.Materialize.warmOnActivity({ idle: "1 hour" })),
+					openLoansWith(schema, "Short", Causalog.Materialize.warmOnActivity({ idle: "300 millis" })),
+				],
+				(env) =>
+					Effect.gen(function* () {
+						const [long] = env.model.queries as unknown as ReadonlyArray<unknown>
+						const { ids } = yield* appendSteps(env.store, seed)
+						const head = yield* headOf(env.store)
+						// A read starts it; it catches up, then 300 ms pass with no read.
+						yield* runIn(env, long, { book: ids["a"] })
+						yield* checkpointReaches(env.schema, PROJECTOR, head, "10 seconds")
+						yield* Effect.sleep("1500 millis")
+						// Stopped: an event appended now is not taken, though its idle ticks would take it while running.
+						yield* appendSteps(env.store, [
+							{ name: "a4", at: 50, tag: "BookLoaned", payload: {}, backlinks: { book: ids["a"]!, member: ids["m4"]! } },
+						])
+						yield* Effect.sleep("1500 millis")
+						expect(yield* checkpointOf(env.schema, PROJECTOR)).toBe(head)
+					})
+			),
+		30_000
+	)
+
+	it.live(
+		"two different declarations under one id: the layer keeps the first, and warns",
+		() =>
+			Effect.gen(function* () {
+				const warnings: Array<string> = []
+				const capture = Logger.make(({ logLevel, message }) => {
+					if (logLevel === "Warn") warnings.push((Array.isArray(message) ? message : [message]).map(String).join(" "))
+				})
+				yield* withLayer(
+					"two_declarations",
+					(schema) => [
+						ProjectionPostgres.Projector.query(libraryProjector(schema), "Narrow", { params: {}, read: bookCountRead(schema) }),
+						ProjectionPostgres.Projector.query(libraryProjector(schema, { dueColumn: true }), "Wide", {
+							params: {},
+							read: bookCountRead(schema),
+						}),
+					],
+					() => Effect.void
+				).pipe(Effect.provide(Logger.layer([capture], { mergeWithExisting: true })))
+				expect(warnings.filter((w) => w.includes("Wide and Narrow declare different projectors")), JSON.stringify(warnings)).toHaveLength(1)
+			}),
+		30_000
+	)
+
+	it.live(
+		"a declared query run inside a caller's transaction answers at the checkpoint",
+		() =>
+			withLayer(
+				"in_transaction",
+				(schema) => [openLoansWith(schema, "OpenLoansOf", Causalog.Materialize.alwaysWarm())],
+				(env) =>
+					Effect.gen(function* () {
+						const [openLoans] = env.model.queries as unknown as ReadonlyArray<unknown>
+						const { ids } = yield* appendSteps(env.store, seed)
+						const head = yield* headOf(env.store)
+						yield* checkpointReaches(env.schema, PROJECTOR, head, "10 seconds")
+						const sql = yield* SqlClient.SqlClient
+						const answered = yield* sql.withTransaction(runIn(env, openLoans, { book: ids["a"] }))
+						expect(seqOf(answered.position)).toBe(head)
+						expect(sorted(answered.value)).toEqual(sorted([ids["a1"], ids["a2"], ids["a3"]]))
+					})
+			),
 		30_000
 	)
 })

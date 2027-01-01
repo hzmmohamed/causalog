@@ -256,7 +256,7 @@ const entries = {
 	PositionAhead: expected(
 		"query",
 		409,
-		"A read-your-writes token (`Queries.run(…, { after })`) names a position past the store's head: not one this store issued, so it is refused at once rather than waited on.",
+		"A read-your-writes token (`Queries.run(…, { after })`) names a position past what the answer includes, refused at once rather than waited on. Two cases: past the store's head, a position this store never issued (a retry gives the same answer); or, for a query read from a declared projector's tables (`Projector.query`), past the projector's checkpoint, a position behind the head that the tables do not include yet (a retry once the projector catches up is answered).",
 	),
 	QueryBoundExceeded: expected(
 		"query",
