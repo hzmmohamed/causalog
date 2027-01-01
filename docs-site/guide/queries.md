@@ -57,12 +57,12 @@ A policy, `materialize` in `Query.make`, lifts the bound and says how the answer
   query's first read until `idle` passes with no read (15 minutes when left out).
 
 A host keeps the warm tables with `Warm.layer(model, { schema })` from `@causalog/projection-postgres`: given to
-`Queries.run`, it runs the projectors of the model's `alwaysWarm` queries (one, for as long as the layer runs) and of
-its `warmOnActivity` queries (one each, started by the query's first read and stopped when `idle` passes with no
-read), keeps their tables in `schema`, and answers a query from its table when the table is at the frontier asked for.
+`Queries.run`, it runs a projector for each of the model's `alwaysWarm` queries (for as long as the layer runs) and
+`warmOnActivity` queries (started by the query's first read and stopped when `idle` passes with no read), keeps their tables in `schema`, and answers a query from its table when the table is at the frontier asked for.
 While a table catches up, and without the layer, the query's other engines answer it, as they do a `lazy` one. A fold
 with no warm table (a `list` of a function, a `reduce`) keeps none, and the layer logs a warning naming it. The policy
-is part of the query's fingerprint, so changing it shows in the deployment manifest (`Deployment.diff`).
+is part of the query's fingerprint, so changing it shows in the deployment manifest (`Deployment.diff`): a query whose
+policy, fold or sources change gets a new warm table, which its projector fills from the start.
 
 ### A query's own SQL, and the shadow read
 

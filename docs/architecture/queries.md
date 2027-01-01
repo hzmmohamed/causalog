@@ -291,10 +291,14 @@ Built in Q07's first half (PR163, #202):
   and stands in for one in `QueryUnbounded`. Its kind, not its idle time, is part of the fingerprint (§10).
 - **Running them** (Q07-3, T45c #512): `Warm.layer(model, { schema })` from `@causalog/projection-postgres` (T45-2)
   runs the warm projectors (`reducers.md` §5) the `alwaysWarm` and `warmOnActivity` queries ask for, and provides
-  `WarmFolds`: the core's root never reaches the projector runtime (T43). The `alwaysWarm` queries share one projector,
-  run under its lease for the layer's life; each `warmOnActivity` query has its own, started by a read (the other
-  engines answer that read) and interrupted once `idle` passes with no read, counted from the later of the last read
-  and the run going live. A read answers from the tables only when the projector's checkpoint is exactly the
+  `WarmFolds`: the core's root never reaches the projector runtime (T43). Each warm query has its own projector, with the id
+  `warm_<table>`, after its main table `w_<name>_<fingerprint>`: a query whose fold, sources or policy change in a
+  later deployment gets a new table and a new projector that replays from the start (the old ones are left as they
+  were), so a table is never behind a checkpoint that is not its own. Their leases share one session (the process's
+  `LeaseSession`, else the layer's own). An `alwaysWarm` query's projector runs for the layer's life; a
+  `warmOnActivity` one starts on a read (the other engines answer that read) and is interrupted once `idle` passes
+  with no read, in standby as when live, not counting its setup or replay. A run that ends on its own (a poisoned
+  event) starts again on the next read. A read answers from the tables only when the projector's checkpoint is exactly the
   frontier's sequence, before and after the rows; the projectors' idle tick is 250 ms, so the checkpoint follows the
   head past events no warm query reads. Without the layer the policies are declarations and the other engines
   answer.

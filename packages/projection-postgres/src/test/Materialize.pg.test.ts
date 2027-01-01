@@ -12,7 +12,7 @@
  */
 import { expect, it } from "@effect/vitest"
 import { SqlClient } from "effect/sql"
-import { Effect, Layer, Option, Schedule } from "effect"
+import { Effect, Layer, Logger, Option, Schedule } from "effect"
 import * as fc from "fast-check"
 
 import { describePg, pgLayer } from "../../../postgres/src/test/postgresFixtures.js"
@@ -223,6 +223,212 @@ describePg("#512 the warm layer on Postgres", () => {
 				expect(plain(third.value)).toEqual(plain((yield* reference).value))
 				yield* checkpointReaches(schema, newHead, "10 seconds")
 				yield* SqlClient.SqlClient.pipe(Effect.flatMap((sql) => sql.unsafe(`DROP SCHEMA IF EXISTS ${quoteIdent(schema)} CASCADE`)))
+			}).pipe(Effect.scoped, Effect.provide(connection)),
+		30_000
+	)
+})
+
+// ============================================================================
+// The warm layer beyond its criteria: deployments, mixed policies, a run that ends
+// ============================================================================
+
+const kit = queryKit(shop)
+
+/** A query over every item, with `fold` and `materialize`. */
+const overItems = (name: string, fold: (f: never) => unknown, materialize?: Causalog.Materialize.Policy): AnyQuery =>
+	kit.Query.make(name, {
+		description: `${name} over every item.`,
+		params: {},
+		sources: () => kit.Filter.tag("ItemListed"),
+		fold: fold as never,
+		bound: { events: 1000 },
+		...(materialize === undefined ? {} : { materialize }),
+	}) as unknown as AnyQuery
+
+/** The id of the projector that keeps `query`'s tables. */
+const projectorIdOf = (query: AnyQuery) => {
+	const analysis = ProjectionPostgres.Warm.analyse(query)
+	if (analysis._tag !== "Warmable") throw new Error(`${query.name} is not warmable`)
+	return `warm_${analysis.plan.table}`
+}
+
+/** Waits until the checkpoint of each of `ids` is `seq`; fails after `within`. */
+const checkpointsReach = (schema: string, ids: ReadonlyArray<string>, seq: number, within: Duration.Input) =>
+	checkpoints(schema).pipe(
+		Effect.flatMap((rows) =>
+			ids.every((id) => rows.some((r) => r.id === id && r.n === seq))
+				? Effect.void
+				: Effect.fail(`checkpoints ${JSON.stringify(rows)}, not yet at ${seq} for ${ids.join(", ")}`)
+		),
+		Effect.retry({ while: () => true, schedule: Schedule.spaced("50 millis") }),
+		Effect.timeoutOrElse({ duration: within, orElse: () => checkpoints(schema).pipe(Effect.flatMap((rows) => Effect.fail(`not at ${seq} in time: ${JSON.stringify(rows)}`))) })
+	)
+
+/** A store opened with `n` items: 1 + n events, one chain. */
+const openStore = <S,>(store: Context.Context<S | EventStore>, name: string, n: number) =>
+	Effect.provide(
+		Effect.flatMap(EventStore, (s) => {
+			let chain = DraftEventChain.make(shop).add("store", { tag: "StoreOpened", payload: { name }, backlinks: {} }) as never as {
+				add: (k: string, f: unknown) => unknown
+			}
+			for (let i = 0; i < n; i++)
+				chain = chain.add(`item${i}`, (ctx: { refs: { store: never } }) => ({
+					tag: "ItemListed",
+					payload: { sku: `${name}-${i}`, price: 10 + i, featured: i % 2 === 0 },
+					backlinks: { store: ctx.refs.store },
+				})) as typeof chain
+			return s.append(chain as never)
+		}),
+		store
+	)
+
+/** Asks `query` with and without the layer, and checks the two answers are alike; returns the warm count after. */
+const answersAsReference = <S,>(query: AnyQuery, warm: Context.Context<WarmFolds>, store: Context.Context<S | EventStore>) =>
+	Effect.gen(function* () {
+		const reference = yield* Queries.run(query as never, {} as never, { explain: true }).pipe(Effect.provide(store))
+		const answer = yield* Queries.run(query as never, {} as never).pipe(Effect.provide(warm), Effect.provide(store))
+		expect(answer.position, query.name).toEqual(reference.position)
+		expect(plain(answer.value), query.name).toEqual(plain(reference.value))
+	})
+
+describePg("the warm layer: deployments, mixed policies, a run that ends", () => {
+	it.live(
+		"a query added, changed or moved to alwaysWarm in a later deployment answers as the reference",
+		() =>
+			Effect.gen(function* () {
+				const table = "events_materialize_redeploy"
+				const schema = "zz_projtest_materialize_redeploy"
+				const sql = yield* SqlClient.SqlClient
+				const store = yield* Layer.build(Postgres.layer(shop, { tableName: table }))
+				yield* sql.unsafe(`DELETE FROM ${quoteIdent(table)}`)
+				yield* scratch(schema)
+
+				// The first deployment: a count kept always warm, the dearest price kept on activity.
+				const count = overItems("ItemCount", (f: any) => f.count(), Causalog.Materialize.alwaysWarm())
+				const dearest = overItems("Dearest", (f: any) => f.max("ItemListed", "payload.price"), Causalog.Materialize.warmOnActivity({ idle: "30 seconds" }))
+				yield* openStore(store, "north", 4)
+				yield* Effect.scoped(
+					Effect.gen(function* () {
+						const counts = new Map<string, number>()
+						const first = Causalog.Model.make("Shop", { events: shop, commands: [], queries: [count, dearest] })
+						const warm = yield* Layer.build(Layer.provide(counting(counts), ProjectionPostgres.Warm.layer(first, { schema }))).pipe(Effect.provide(store))
+						yield* answersAsReference(dearest, warm, store)
+						yield* checkpointsReach(schema, [projectorIdOf(count), projectorIdOf(dearest)], yield* headOf(store), "10 seconds")
+					})
+				)
+
+				// Events while no layer runs, then the second deployment: the count's fold changed (a sum now), a new set
+				// of skus, and the dearest price moved to alwaysWarm.
+				yield* openStore(store, "south", 3)
+				const head = yield* headOf(store)
+				const changed = overItems("ItemCount", (f: any) => f.sum("ItemListed", "payload.price"), Causalog.Materialize.alwaysWarm())
+				const added = overItems("ItemSkus", (f: any) => f.set("ItemListed", "payload.sku"), Causalog.Materialize.alwaysWarm())
+				const moved = overItems("Dearest", (f: any) => f.max("ItemListed", "payload.price"), Causalog.Materialize.alwaysWarm())
+				const queries = [changed, added, moved]
+				const counts = new Map<string, number>()
+				const second = Causalog.Model.make("Shop", { events: shop, commands: [], queries })
+				const warm = yield* Layer.build(Layer.provide(counting(counts), ProjectionPostgres.Warm.layer(second, { schema }))).pipe(Effect.provide(store))
+				yield* checkpointsReach(schema, queries.map(projectorIdOf), head, "10 seconds")
+				for (const query of queries) yield* answersAsReference(query, warm, store)
+				for (const query of queries) expect(counts.get(query.name) ?? 0, `warm answers of ${query.name}`).toBeGreaterThanOrEqual(1)
+				yield* sql.unsafe(`DROP SCHEMA IF EXISTS ${quoteIdent(schema)} CASCADE`)
+			}).pipe(Effect.scoped, Effect.provide(connection)),
+		30_000
+	)
+
+	it.live(
+		"a model mixing the policies: each warm query has its projector, the others none, and a fold with no table is named in a warning",
+		() =>
+			Effect.gen(function* () {
+				const table = "events_materialize_mixed"
+				const schema = "zz_projtest_materialize_mixed"
+				const sql = yield* SqlClient.SqlClient
+				const store = yield* Layer.build(Postgres.layer(shop, { tableName: table }))
+				yield* sql.unsafe(`DELETE FROM ${quoteIdent(table)}`)
+				yield* scratch(schema)
+				yield* openStore(store, "north", 3)
+
+				const always = overItems("ItemCount", (f: any) => f.count(), Causalog.Materialize.alwaysWarm())
+				const onRead = overItems("Dearest", (f: any) => f.max("ItemListed", "payload.price"), Causalog.Materialize.warmOnActivity({ idle: "30 seconds" }))
+				const lazy = overItems("LazySkus", (f: any) => f.set("ItemListed", "payload.sku"), Causalog.Materialize.lazy())
+				const none = overItems("PlainSkus", (f: any) => f.set("ItemListed", "payload.sku"))
+				const noTable = overItems("SkuList", (f: any) => f.list((e: { payload: { sku: string } }) => e.payload.sku), Causalog.Materialize.alwaysWarm())
+				const model = Causalog.Model.make("Shop", { events: shop, commands: [], queries: [always, onRead, lazy, none, noTable] })
+
+				const warnings: Array<string> = []
+				const capture = Logger.layer(
+					[
+						Logger.make(({ logLevel, message }) => {
+							if (logLevel === "Warn") warnings.push((Array.isArray(message) ? message : [message]).map(String).join(" "))
+						}),
+					],
+					{ mergeWithExisting: true }
+				)
+				const counts = new Map<string, number>()
+				const warm = yield* Layer.build(Layer.provide(counting(counts), ProjectionPostgres.Warm.layer(model, { schema }))).pipe(
+					Effect.provide(store),
+					Effect.provide(capture)
+				)
+				expect(warnings.filter((w) => w.includes("SkuList"))).toHaveLength(1)
+				expect(warnings.filter((w) => /ItemCount|Dearest|LazySkus|PlainSkus/.test(w))).toEqual([])
+
+				// Only the alwaysWarm query's projector runs before a read.
+				const head = yield* headOf(store)
+				yield* checkpointsReach(schema, [projectorIdOf(always)], head, "10 seconds")
+				expect((yield* checkpoints(schema)).map((r) => r.id)).toEqual([projectorIdOf(always)])
+
+				// Every query answers as the reference; the read starts the warmOnActivity one, and no other starts.
+				for (const query of model.queries) yield* answersAsReference(query, warm, store)
+				yield* checkpointsReach(schema, [projectorIdOf(always), projectorIdOf(onRead)], head, "10 seconds")
+				expect((yield* checkpoints(schema)).map((r) => r.id).sort()).toEqual([projectorIdOf(always), projectorIdOf(onRead)].sort())
+
+				// Both follow new events, and answer from their tables.
+				yield* openStore(store, "south", 2)
+				yield* checkpointsReach(schema, [projectorIdOf(always), projectorIdOf(onRead)], yield* headOf(store), "10 seconds")
+				for (const query of [always, onRead]) yield* answersAsReference(query, warm, store)
+				expect(counts.get("ItemCount") ?? 0).toBeGreaterThanOrEqual(1)
+				expect(counts.get("Dearest") ?? 0).toBeGreaterThanOrEqual(1)
+				for (const name of ["LazySkus", "PlainSkus", "SkuList"]) expect(counts.get(name) ?? 0, name).toBe(0)
+				yield* sql.unsafe(`DROP SCHEMA IF EXISTS ${quoteIdent(schema)} CASCADE`)
+			}).pipe(Effect.scoped, Effect.provide(connection)),
+		30_000
+	)
+
+	it.live(
+		"a warmOnActivity run that ends after it went live starts again on the next read",
+		() =>
+			Effect.gen(function* () {
+				const table = "events_materialize_restart"
+				const schema = "zz_projtest_materialize_restart"
+				const sql = yield* SqlClient.SqlClient
+				const store = yield* Layer.build(Postgres.layer(shop, { tableName: table }))
+				yield* sql.unsafe(`DELETE FROM ${quoteIdent(table)}`)
+				yield* scratch(schema)
+				yield* openStore(store, "north", 2)
+
+				const query = overItems("ItemCount", (f: any) => f.count(), Causalog.Materialize.warmOnActivity({ idle: "30 seconds" }))
+				const model = Causalog.Model.make("Shop", { events: shop, commands: [], queries: [query] })
+				const warm = yield* Layer.build(ProjectionPostgres.Warm.layer(model, { schema })).pipe(Effect.provide(store))
+				const id = projectorIdOf(query)
+				yield* answersAsReference(query, warm, store)
+				const head = yield* headOf(store)
+				yield* checkpointsReach(schema, [id], head, "10 seconds")
+
+				// The run ends on its own: its table is gone, so the next item cannot be written.
+				const analysis = ProjectionPostgres.Warm.analyse(query)
+				if (analysis._tag !== "Warmable") throw new Error("not warmable")
+				yield* sql.unsafe(`ALTER TABLE ${quoteIdent(schema)}.${quoteIdent(analysis.plan.table)} RENAME TO aside`)
+				yield* openStore(store, "south", 1)
+				const newHead = yield* headOf(store)
+				yield* Effect.sleep("2 seconds")
+				expect((yield* checkpoints(schema)).find((r) => r.id === id)?.n).toBe(head)
+
+				// The table is back; a read (well within idle) starts the run again, and it reaches the new head.
+				yield* sql.unsafe(`ALTER TABLE ${quoteIdent(schema)}.aside RENAME TO ${quoteIdent(analysis.plan.table)}`)
+				yield* answersAsReference(query, warm, store)
+				yield* checkpointsReach(schema, [id], newHead, "10 seconds")
+				yield* answersAsReference(query, warm, store)
+				yield* sql.unsafe(`DROP SCHEMA IF EXISTS ${quoteIdent(schema)} CASCADE`)
 			}).pipe(Effect.scoped, Effect.provide(connection)),
 		30_000
 	)

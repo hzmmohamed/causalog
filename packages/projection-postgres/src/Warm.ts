@@ -1,11 +1,12 @@
 
-import { Clock, Context, DateTime, Duration, Effect, Fiber, Layer, Option, Ref, Schema as S, Semaphore, Stream, SubscriptionRef } from "effect"
+import { Clock, Context, DateTime, Deferred, Duration, Effect, Fiber, Layer, Option, Ref, Schema as S, Semaphore, SubscriptionRef } from "effect"
 import type { Scope } from "effect"
 import * as SqlClient from "effect/sql/SqlClient"
 import type * as SqlError from "effect/sql/SqlError"
 import * as Declaration from "./Declaration.js"
 import type { DeclarationItem } from "./Declaration.js"
 import type { AnyEvent } from "./Lookup.js"
+import { LeaseSession, makeSession } from "./Lease.js"
 import * as Runtime from "./Runtime.js"
 import type { BuiltRuntimeProjector, HandlerSpec, RuntimeSpec } from "./Runtime.js"
 import type { FilterExpr, LineageEventFilter, Position } from "causalog/store"
@@ -771,35 +772,45 @@ export const storedRows = (plan: WarmPlan, schema: string, params: unknown) =>
 	})
 
 /**
- * The projector's checkpoint (the last sequence its tables include), if it has one: none before its setup made the
- * checkpoint table.
+ * Reads a projector's checkpoint (the last sequence its tables include), if it has one: none before a setup made the
+ * checkpoint table. Once the table is seen, it is not looked for again.
  */
-const checkpointOf = (schema: string, projectorId: string) =>
-	Effect.flatMap(SqlClient.SqlClient, (sql) =>
-		sql.unsafe<{ readonly present: boolean }>(`SELECT to_regclass($1) IS NOT NULL AS present`, [
-			`${SqlText.quoteIdent(schema)}.projection_checkpoints`,
-		]).withoutTransform.pipe(
-			Effect.flatMap(([table]) =>
-				table?.present !== true
-					? Effect.succeed([])
-					: sql.unsafe<{ readonly n: string | number }>(
-							`SELECT last_sequence_number AS n FROM ${SqlText.quoteIdent(schema)}.projection_checkpoints WHERE projection_id = $1`,
-							[projectorId]
-						).withoutTransform
-			)
-		)
-	).pipe(Effect.map((rows) => (rows[0] === undefined ? Option.none() : Option.some(Number(rows[0].n)))))
+const checkpointReader = (schema: string, projectorId: string) => {
+	const table = `${SqlText.quoteIdent(schema)}.projection_checkpoints`
+	let present = false
+	return Effect.gen(function* () {
+		const sql = yield* SqlClient.SqlClient
+		if (!present) {
+			const [found] = yield* sql.unsafe<{ readonly present: boolean }>(`SELECT to_regclass($1) IS NOT NULL AS present`, [table])
+				.withoutTransform
+			if (found?.present !== true) return Option.none<number>()
+			present = true
+		}
+		const rows = yield* sql.unsafe<{ readonly n: string | number }>(
+			`SELECT last_sequence_number AS n FROM ${table} WHERE projection_id = $1`,
+			[projectorId]
+		).withoutTransform
+		return rows[0] === undefined ? Option.none<number>() : Option.some(Number(rows[0].n))
+	})
+}
 
-/** A plan's stored answer when its projector's checkpoint is exactly `frontier`'s sequence, read before and after. */
-const readStored = (plan: WarmPlan, projector: RuntimeSpec, params: unknown, frontier: Position) => {
+/**
+ * A plan's stored answer when its projector's checkpoint is exactly `frontier`'s sequence, read before and after the
+ * rows (a batch committed in between: `None`).
+ */
+const readStored = (
+	plan: WarmPlan,
+	schema: string,
+	checkpoint: Effect.Effect<Option.Option<number>, SqlError.SqlError, SqlClient.SqlClient>,
+	params: unknown,
+	frontier: Position
+) => {
 	const seq = Option.map(decodePosition(frontier), (p) => p.seq)
 	if (Option.isNone(seq)) return Effect.succeed(Option.none())
 	return Effect.gen(function* () {
-		const before = yield* checkpointOf(projector.schema, projector.id)
-		if (!Option.contains(before, seq.value)) return Option.none()
-		const rows = yield* storedRows(plan, projector.schema, params)
-		const after = yield* checkpointOf(projector.schema, projector.id)
-		if (!Option.contains(after, seq.value)) return Option.none()
+		if (!Option.contains(yield* checkpoint, seq.value)) return Option.none()
+		const rows = yield* storedRows(plan, schema, params)
+		if (!Option.contains(yield* checkpoint, seq.value)) return Option.none()
 		return Option.some(answerFrom(plan, rows))
 	}).pipe(Effect.mapError(storageError("WarmFolds.read")))
 }
@@ -808,18 +819,22 @@ const readStored = (plan: WarmPlan, projector: RuntimeSpec, params: unknown, fro
  * `WarmFolds` over a warm projector's stored tables: a query it keeps is
  * answered from its rows when the projector's checkpoint is exactly the
  * frontier's sequence, read before and after the rows (a batch committed in
- * between: `None`, and the next engine answers).
+ * between: `None`, and the next engine answers). Before the projector's setup
+ * made its checkpoint table, every read is `None`.
  */
 export const reads = (warm: WarmProjector): Layer.Layer<WarmFolds, never, SqlClient.SqlClient> =>
 	Layer.effect(
 		WarmFolds,
 		Effect.map(SqlClient.SqlClient, (sql) => {
 			const byQuery = new Map(warm.plans.map((p) => [p.query.name, p]))
+			const checkpoint = checkpointReader(warm.spec.schema, warm.spec.id)
 			return {
 				read: (query: QueryRegistry.AnyQuery, params: unknown, frontier: Position) => {
 					const plan = byQuery.get(query.name)
 					if (plan === undefined || plan.query !== query) return Effect.succeed(Option.none())
-					return readStored(plan, warm.spec, params, frontier).pipe(Effect.provideService(SqlClient.SqlClient, sql))
+					return readStored(plan, warm.spec.schema, checkpoint, params, frontier).pipe(
+						Effect.provideService(SqlClient.SqlClient, sql)
+					)
 				},
 			}
 		})
@@ -848,77 +863,106 @@ export interface LayerOptions {
  */
 const IDLE_TICK: Duration.Duration = Duration.millis(250)
 
+/** How often a `warmOnActivity` projector's watch looks at its run's phase and its last read. */
+const WATCH_TICK: Duration.Duration = Duration.millis(50)
+
 /** What the layer needs: the database of the warm tables, and the store the projectors read. */
 type LayerRequirements = SqlClient.SqlClient | EventStoreReader | Sequenced
 
-/** A `warmOnActivity` query's projector: started by a read, stopped by `idle` with no read. */
-interface OnActivity {
-	/** Records a read, and starts the projector when it is not running. */
+/**
+ * The id of the projector that keeps `plan`'s tables. It is named after the plan's main table, which is named after
+ * the query's name and fingerprint: a query whose fold, sources or policy change gets a new table and a new
+ * projector, which replays from the start, while its old checkpoint and tables are left as they were.
+ */
+const projectorIdOf = (plan: WarmPlan): string => `warm_${plan.table}`
+
+/** One warm query's projector, as the layer runs it. */
+interface Kept {
+	readonly plan: WarmPlan
+	/** The projector's checkpoint. */
+	readonly checkpoint: Effect.Effect<Option.Option<number>, SqlError.SqlError, SqlClient.SqlClient>
+	/** Records a read, and starts the projector when it is not running (never started, stopped idle, or ended). */
 	readonly touch: Effect.Effect<void>
 }
 
+/** A run of a projector, told apart from the runs before it. */
+interface RunOf {
+	readonly fiber: Fiber.Fiber<void, unknown>
+}
+
 /**
- * Runs `projector` in `scope` from the first {@link OnActivity.touch} until `idle` passes with no touch. The idle
- * time counts from the later of the last touch and the moment the run went live, so a run is not stopped during its
- * setup or replay.
+ * Keeps one query's projector. It runs from the first {@link Kept.touch} (at once for `alwaysWarm`) and, once it ends
+ * on its own (a poisoned event), from the next touch again. With `idle`, a watch stops it when `idle` passes with no
+ * touch, in standby (another process holds the lease) as when live; the time spent in setup or replay does not count.
  */
-const onActivity = (
+const keep = (
+	plan: WarmPlan,
 	projector: BuiltRuntimeProjector,
-	idle: Duration.Duration,
+	idle: Option.Option<Duration.Duration>,
 	scope: Scope.Scope,
 	context: Context.Context<LayerRequirements>
-): Effect.Effect<OnActivity> =>
+): Effect.Effect<Kept> =>
 	Effect.gen(function* () {
 		const lock = yield* Semaphore.make(1)
 		const lastTouch = yield* Ref.make(0)
-		const running = yield* Ref.make<Option.Option<Fiber.Fiber<void, unknown>>>(Option.none())
-		const idleMillis = Duration.toMillis(idle)
+		const running = yield* Ref.make<Option.Option<RunOf>>(Option.none())
+		/** The run being stopped: the next one waits for it, so the two never hold the lease together. */
+		const stopping = yield* Ref.make<Option.Option<Fiber.Fiber<void, unknown>>>(Option.none())
 
-		/** Stops the run once idle; runs beside it, so a run that ends on its own ends this too. */
-		const watch = (run: Fiber.Fiber<void, unknown>): Effect.Effect<void> =>
+		/** Whether `run` is still the current run. */
+		const isCurrent = (run: RunOf) => Effect.map(Ref.get(running), (r) => Option.isSome(r) && r.value === run)
+
+		const watch = (run: RunOf, idleMillis: number): Effect.Effect<void> =>
 			Effect.gen(function* () {
-				const live = SubscriptionRef.changes(projector.status).pipe(
-					Stream.filter((s) => s.phase === "live"),
-					Stream.take(1),
-					Stream.runDrain
-				)
-				const ended = yield* Effect.raceFirst(Effect.as(live, false), Effect.as(Fiber.await(run), true))
-				if (ended) return yield* lock.withPermit(Ref.set(running, Option.none()))
-				const liveAt = yield* Clock.currentTimeMillis
-				while (true) {
-					const since = Math.max(liveAt, yield* Ref.get(lastTouch))
-					const wait = since + idleMillis - (yield* Clock.currentTimeMillis)
-					if (wait > 0) {
-						yield* Effect.sleep(Duration.millis(wait))
-						continue
+				let busyAt = yield* Clock.currentTimeMillis
+				while (yield* isCurrent(run)) {
+					const now = yield* Clock.currentTimeMillis
+					const phase = (yield* SubscriptionRef.get(projector.status)).phase
+					if (phase === "setup" || phase === "replaying") busyAt = now
+					if (Math.max(busyAt, yield* Ref.get(lastTouch)) + idleMillis <= now) {
+						const stop = yield* lock.withPermit(
+							Effect.gen(function* () {
+								if (!(yield* isCurrent(run))) return false
+								if ((yield* Ref.get(lastTouch)) + idleMillis > (yield* Clock.currentTimeMillis)) return false
+								yield* Ref.set(running, Option.none())
+								yield* Ref.set(stopping, Option.some(run.fiber))
+								return true
+							})
+						)
+						if (stop) return yield* Fiber.interrupt(run.fiber)
 					}
-					const stopped = yield* lock.withPermit(
-						Effect.gen(function* () {
-							const last = Math.max(liveAt, yield* Ref.get(lastTouch))
-							if (last + idleMillis > (yield* Clock.currentTimeMillis)) return false
-							yield* Fiber.interrupt(run)
-							yield* Ref.set(running, Option.none())
-							return true
-						})
-					)
-					if (stopped) return
+					yield* Effect.sleep(WATCH_TICK)
 				}
 			})
 
+		/** Starts a run, under the lock. It waits for a run being stopped, and clears itself when it ends. */
 		const start = Effect.gen(function* () {
-			const run = yield* Effect.forkIn(Effect.provide(projector.run, context), scope)
+			const before = yield* Ref.getAndSet(stopping, Option.none())
+			const ended = yield* Deferred.make<RunOf>()
+			const body = Effect.gen(function* () {
+				if (Option.isSome(before)) yield* Fiber.await(before.value)
+				yield* Effect.exit(Effect.provide(projector.run, context))
+			}).pipe(
+				Effect.ensuring(
+					Effect.flatMap(Deferred.await(ended), (run) =>
+						lock.withPermit(Ref.update(running, (r) => (Option.isSome(r) && r.value === run ? Option.none() : r)))
+					)
+				)
+			)
+			const run: RunOf = { fiber: yield* Effect.forkIn(body, scope) }
+			yield* Deferred.succeed(ended, run)
 			yield* Ref.set(running, Option.some(run))
-			yield* Effect.forkIn(watch(run), scope)
+			if (Option.isSome(idle)) yield* Effect.forkIn(watch(run, Duration.toMillis(idle.value)), scope)
 		})
 
-		return {
-			touch: Effect.gen(function* () {
-				yield* Ref.set(lastTouch, yield* Clock.currentTimeMillis)
-				yield* lock.withPermit(
-					Effect.flatMap(Ref.get(running), (fiber) => (Option.isSome(fiber) ? Effect.void : start))
-				)
-			}),
-		}
+		const touch = Effect.gen(function* () {
+			yield* Ref.set(lastTouch, yield* Clock.currentTimeMillis)
+			if (Option.isSome(yield* Ref.get(running))) return
+			yield* lock.withPermit(Effect.flatMap(Ref.get(running), (r) => (Option.isSome(r) ? Effect.void : start)))
+		})
+
+		if (Option.isNone(idle)) yield* touch
+		return { plan, checkpoint: checkpointReader(projector.schema, projector.id), touch }
 	})
 
 /**
@@ -926,16 +970,22 @@ const onActivity = (
  * given this layer, reads a warm query's answer from its table when the table is exactly at the frontier asked for,
  * and falls back to the other engines (fold cache, reducer SQL, the fold) when it is not.
  *
- * - The `Materialize.alwaysWarm()` queries share one projector, which runs for as long as the layer does.
- * - Each `Materialize.warmOnActivity({ idle })` query has its own projector. It starts on the query's first read (which
- *   the other engines answer while it catches up) and stops when `idle` passes with no read; the next read starts it
- *   again, from where it stopped.
+ * Each warm query has its own projector, named after the query's name and fingerprint: a query whose fold, sources or
+ * policy change in a later deployment gets new tables, which its new projector fills from the start.
+ *
+ * - A `Materialize.alwaysWarm()` query's projector runs for as long as the layer does.
+ * - A `Materialize.warmOnActivity({ idle })` query's projector starts on the query's first read (which the other
+ *   engines answer while it catches up) and stops when `idle` passes with no read; the next read starts it again,
+ *   from where it stopped.
+ * - A projector that ends on its own (an event its handlers cannot write, logged as it stops) starts again on the
+ *   query's next read.
  * - A `Materialize.lazy()` query, or one with no policy, keeps no table. So does a query whose fold has no warm table
  *   (a `list` of a function, a `reduce`): the layer logs a warning naming it, and the other engines answer it.
  *
  * The tables and the projectors' checkpoints are in `schema`, which must exist. Each projector runs under its lease,
- * so several processes with this layer share the work: one keeps a given projector at a time. Not for a function
- * host, which cannot hold a lease.
+ * so several processes with this layer share the work: one keeps a given projector at a time. The leases are held on
+ * one connection: the process's lease session when it provides one, else the layer's own. Not for a function host,
+ * which cannot hold a lease.
  *
  * **Example** (Keeping the catalogue's size warm)
  *
@@ -972,55 +1022,42 @@ export const layer = (model: Model.Model, options: LayerOptions): Layer.Layer<Wa
 		WarmFolds,
 		Effect.gen(function* () {
 			const scope = yield* Effect.scope
-			const context = yield* Effect.context<LayerRequirements>()
-			const sql = Context.get(context, SqlClient.SqlClient)
-			const policyOf = (q: QueryRegistry.AnyQuery) => q.materialize?._tag ?? "Lazy"
-			const warmQueries = model.queries.filter((q) => policyOf(q) !== "Lazy")
-			const projectorOf = (id: string, queries: ReadonlyArray<QueryRegistry.AnyQuery>) => {
+			const given = yield* Effect.context<LayerRequirements>()
+			const sql = Context.get(given, SqlClient.SqlClient)
+			const kept = new Map<string, Kept>()
+			let context = given
+			for (const query of model.queries) {
+				const policy = query.materialize
+				if (policy === undefined || policy._tag === "Lazy") continue
+				const analysis = analyse(query)
+				if (analysis._tag === "NotWarmable") {
+					yield* Effect.logWarning(
+						`Warm.layer: ${analysis.query} keeps no warm table (${analysis.reason}); its other engines answer it`
+					)
+					continue
+				}
+				if (kept.size === 0 && Option.isNone(yield* Effect.serviceOption(LeaseSession))) {
+					const session = yield* Effect.provideService(makeSession(), SqlClient.SqlClient, sql)
+					context = Context.add(given, LeaseSession, session) as Context.Context<LayerRequirements>
+				}
 				const warm = projector({
-					id,
+					id: projectorIdOf(analysis.plan),
 					schema: options.schema,
 					registry: model.events,
-					queries,
+					queries: [query],
 					...(options.batchSize === undefined ? {} : { batchSize: options.batchSize }),
 				})
-				return { ...warm, spec: { ...warm.spec, idleTick: IDLE_TICK } }
-			}
-			/** A read of one query: the projector that keeps it, and what a read does first. */
-			const byQuery = new Map<string, { readonly plan: WarmPlan; readonly spec: RuntimeSpec; readonly touch: Effect.Effect<void> }>()
-
-			const always = projectorOf(
-				"warm",
-				warmQueries.filter((q) => policyOf(q) === "AlwaysWarm")
-			)
-			const activity: Array<{ readonly idle: Duration.Duration; readonly plan: WarmPlan }> = []
-			const refused = [...always.notWarmable]
-			for (const q of warmQueries)
-				if (q.materialize?._tag === "WarmOnActivity") {
-					const analysis = analyse(q)
-					if (analysis._tag === "Warmable") activity.push({ idle: q.materialize.idle, plan: analysis.plan })
-					else refused.push(analysis)
-				}
-			for (const r of refused)
-				yield* Effect.logWarning(`Warm.layer: ${r.query} keeps no warm table (${r.reason}); its other engines answer it`)
-
-			if (always.plans.length > 0) {
-				const built = Runtime.make(always.spec)
-				yield* Effect.forkIn(Effect.ignore(Effect.provide(built.run, context)), scope)
-				for (const plan of always.plans) byQuery.set(plan.query.name, { plan, spec: always.spec, touch: Effect.void })
-			}
-			for (const { idle, plan } of activity) {
-				const warm = projectorOf(`warm_${plan.table}`, [plan.query])
-				const kept = yield* onActivity(Runtime.make(warm.spec), idle, scope, context)
-				byQuery.set(plan.query.name, { plan, spec: warm.spec, touch: kept.touch })
+				const built = Runtime.make({ ...warm.spec, idleTick: IDLE_TICK })
+				const idle = policy._tag === "WarmOnActivity" ? Option.some(policy.idle) : Option.none()
+				kept.set(query.name, yield* keep(analysis.plan, built, idle, scope, context))
 			}
 
 			return {
 				read: (query: QueryRegistry.AnyQuery, params: unknown, frontier: Position) => {
-					const kept = byQuery.get(query.name)
-					if (kept === undefined || kept.plan.query !== query) return Effect.succeed(Option.none())
-					return kept.touch.pipe(
-						Effect.andThen(readStored(kept.plan, kept.spec, params, frontier)),
+					const one = kept.get(query.name)
+					if (one === undefined || one.plan.query !== query) return Effect.succeed(Option.none())
+					return one.touch.pipe(
+						Effect.andThen(readStored(one.plan, options.schema, one.checkpoint, params, frontier)),
 						Effect.provideService(SqlClient.SqlClient, sql)
 					)
 				},
