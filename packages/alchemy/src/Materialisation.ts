@@ -253,7 +253,7 @@ const redactedInput = (url: Input<ConnectionString>): Input<Redacted.Redacted<st
  * - A warm query keeps its previous generation's tables, so a rollback finds them filled, and drops the one before
  *   (`Warm.drop`) once the new one is filled. Removing the resource drops both generations it holds. A declared
  *   projector's tables are the application's, and are kept.
- * - A fill that runs out of `timeout` (30 minutes unless given) fails with {@link MaterialisationIncomplete}, naming
+ * - A fill that runs out of `timeout` (30 minutes unless given) fails with `MaterialisationIncomplete`, naming
  *   the query, its checkpoint and the head, and keeps what it committed: the next deploy goes on from there, and no
  *   event is applied twice.
  * - With `runOn`, the deploy asks the function for one slice at a time (`CausalogAws.serveBackfill` of
@@ -359,14 +359,12 @@ const plainOptions = (store: Postgres.LayoutOptions): Postgres.LayoutOptions => 
 // ============================================================================
 
 /**
- * A {@link Materialisation}'s fill did not reach the head: the apply ran out of its timeout, a handler failed, or
- * with `runOn` the function refused the slice or failed three times in a row (`cause`). What it committed stays, and
- * the next deploy goes on from `checkpoint`.
- *
- * @since 0.1.0
- * @experimental
+ * A {@link Materialisation}'s fill did not reach the head (`_tag: "MaterialisationIncomplete"`): the apply ran out of
+ * its timeout, a handler failed, or with `runOn` the function refused the slice or failed three times in a row
+ * (`cause`). What it committed stays, and the next deploy goes on from `checkpoint`. The deploy fails with it; it is
+ * matched by its tag.
  */
-export class MaterialisationIncomplete extends Data.TaggedError("MaterialisationIncomplete")<{
+class MaterialisationIncomplete extends Data.TaggedError("MaterialisationIncomplete")<{
 	/** The warm query's name, or the declared projector's id. */
 	readonly query: string
 	/** The unit's checkpoint when the fill stopped. */

@@ -2,8 +2,8 @@
 
 The AWS stack (`docs/architecture/alchemy-integration.md` §3.3): a writer Lambda function over the Postgres store on an
 Aurora PostgreSQL cluster, the wake as one SQS queue per class, and a drain function on those queues that keeps a
-projection of the scans, all from `@causalog/alchemy/Aws`. No `.ts` file here reads an environment variable: the
-deploy writes the bindings (the cluster's address and login secret, the queues) and grants each function exactly
+projection of the scans, and a backfill function through which a deploy's `Causalog.Materialisation` fills it
+(`runOn`), all from `@causalog/alchemy/Aws`. No `.ts` file here reads an environment variable: the deploy writes the bindings (the cluster's address and login secret, the queues) and grants each function exactly
 those.
 
 | File | What it is |
@@ -14,6 +14,7 @@ those.
 | `src/Writer.ts` | the writer function: `CausalogAws.layerPostgres` per execution, `CausalogAws.wake` once per instance |
 | `src/Scans.ts` | the drain's projector: each scan as a row of `shipping_read.scans`, INTERACTIVE |
 | `src/Drain.ts` | the drain function: `CausalogAws.consumeWakes` on the three queues, the store and the projectors' client per batch; a 60-second timeout |
+| `src/Backfill.ts` | the backfill function: `CausalogAws.serveBackfill`, inside the VPC, answers the slices of a deploy's `Causalog.Materialisation` with `runOn`; a 5-minute timeout |
 | `src/schema.ts` | the store's schema and the projector's tables, applied by hand until the stack applies them inside the VPC (todo L07), with the cluster's secret and, to verify TLS, the RDS CA bundle |
 
 The package's tests prove the Layers and the drain with stand-in bindings over a local Postgres

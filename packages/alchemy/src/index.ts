@@ -38,7 +38,6 @@ export {
 } from "./Gate.js"
 export {
 	Materialisation,
-	MaterialisationIncomplete,
 	MaterialisationProvider,
 	type BackfillAnswer,
 	type BackfillSlice,
