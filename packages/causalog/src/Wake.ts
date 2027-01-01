@@ -11,8 +11,9 @@
  *   `Freshness.interactiveTags`) is sent to `now` at once, and only there;
  * - any other signal is sent to `near`. The first one outside a window is
  *   sent at once and opens a window of `debounce`; the signals inside it are
- *   sent once more at its end, as one message with the latest position (the
- *   trailing send). The window is this instance's: two instances each send.
+ *   sent once more at its end, as one message with the latest position and
+ *   every tag they stored, each once (the trailing send). The window is this
+ *   instance's: two instances each send.
  *
  * `notify` never fails: a sink that fails or dies is logged and skipped, and
  * it is sent the next message it is due. An append therefore never fails
@@ -79,7 +80,7 @@ export class Wake extends Context.Service<
 	/**
 	 * A wake over two sinks of messages: `near` for NEAR signals (a leading
 	 * send, then one trailing send per `debounce` window with the latest
-	 * position), `now` for signals with an `interactiveTags` tag (each at
+	 * position and every tag stored inside the window), `now` for signals with an `interactiveTags` tag (each at
 	 * once). Returns the service's value, for `Layer.succeed(Wake, …)` or a
 	 * store's `onAppended`.
 	 *
@@ -109,7 +110,8 @@ export class Wake extends Context.Service<
 	}): { readonly notify: (signal: Wake.Signal) => Effect.Effect<void, never, R1 | R2> } {
 		const debounce = Duration.fromInputUnsafe(options.debounce)
 		const interactive = new Set(options.interactiveTags)
-		// This instance's NEAR window: open from a leading send until its end; the latest signal that came inside it.
+		// This instance's NEAR window: open from a leading send until its end; the signals that came inside it, as one:
+		// the latest position, and every tag any of them stored (a drain woken by it steps each projector they name).
 		// The window's end, and its trailing send, run on a detached fiber: they outlive the scope of the notify that
 		// opened it (an append's, a request's), and on a function host frozen between invocations the trailing send
 		// waits for the next thaw, or never comes if the instance is dropped. A drain woken later still reads the
@@ -131,7 +133,10 @@ export class Wake extends Context.Service<
 				Effect.suspend((): Effect.Effect<void, never, R1 | R2> => {
 					if (signal.tags.some((tag) => interactive.has(tag))) return send(options.now, signal, "now")
 					if (open) {
-						pending = signal
+						pending =
+							pending === undefined
+								? { position: signal.position, tags: [...new Set(signal.tags)] }
+								: { position: signal.position, tags: [...new Set([...pending.tags, ...signal.tags])] }
 						return Effect.void
 					}
 					open = true

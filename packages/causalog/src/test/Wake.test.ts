@@ -135,7 +135,7 @@ describe("Wake (L03)", () => {
 		})
 	)
 
-	it.effect.fails("#209: the signal sent at a window's end names every tag appended inside it", () =>
+	it.effect("#209: the signal sent at a window's end names every tag appended inside it", () =>
 		Effect.gen(function* () {
 			const decode = S.decodeUnknownSync(S.fromJsonString(Store.Wake.Signal))
 			const cases: ReadonlyArray<{
