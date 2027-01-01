@@ -35,6 +35,7 @@ const guides: DefaultTheme.SidebarItem = {
 		{ text: "Identity", link: "/guide/identity" },
 		{ text: "Sync between devices", link: "/guide/sync" },
 		{ text: "Offline answers", link: "/guide/offline" },
+		{ text: "Reactions", link: "/guide/reactions" },
 		{ text: "Reducers and query patterns", link: "/guide/query-language" },
 		{ text: "Command line", link: "/guide/cli" },
 		{ text: "Cost per deploy target", link: "/guide/cost" },

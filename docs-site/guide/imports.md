@@ -21,7 +21,7 @@ the one that runs it.
 
 | Import | Kind | Names | For |
 |---|---|---|---|
-| `causalog` | public | `Registry`, `Model`, `Command`, `Query`, `Requirement`, `Rule`, `Filter`, `Fold`, `Reducers`, `Commands`, `Queries`, `Actor`, `Authentication`, `EventId`, `StoredEvent`, `Rewrite`, `Deployment`, `DomainMap`, `DomainLint` | Defining a model and running it ([Define events](./events), [Commands](./commands), [Queries](./queries)) |
+| `causalog` | public | `Registry`, `Model`, `Command`, `Query`, `Requirement`, `Rule`, `Filter`, `Fold`, `Reducers`, `Commands`, `Queries`, `Reaction`, `Actor`, `Authentication`, `EventId`, `StoredEvent`, `Rewrite`, `Deployment`, `DomainMap`, `DomainLint` | Defining a model and running it ([Define events](./events), [Commands](./commands), [Queries](./queries)) |
 | `causalog/memory` | public | `Memory` | The memory store, for tests and the browser ([Stores](./stores)) |
 | `causalog/store` | public, for store authors | `EventStoreReader`, `EventStoreWriter`, `Position`, `Store`, `DraftEventChain`, `Backlinks` | The store contract a store implements and a caller reads ([Store authors](./store-authors)) |
 | `causalog/store/authoring` | public, for store authors | `projectLayer`, `readerOf`, `writerOf`, `EncodedEventNode`, `ReadContext`, `StoreLayout` | The kit a store is built from ([Store authors](./store-authors)) |
@@ -76,7 +76,7 @@ replaces them: for a read model, use a query and its materialisation policy inst
 |---|---|---|---|
 | `@causalog/projection` | public, leaving | `Combine`, `Intent`, `Freshness`, `ModelTable` | Read models in SQL tables |
 | `@causalog/projection/internal` | internal | `Ast`, `SqlText` | Its own parts |
-| `@causalog/projection-postgres` | public, leaving | `Runtime`, `CatchUp`, `Declaration`, `Setup` | The Postgres projector |
+| `@causalog/projection-postgres` | public, leaving | `Runtime`, `CatchUp`, `Declaration`, `Setup`, `ReactionCursor` | The Postgres projector, and a reaction's cursor ([Reactions](./reactions)) |
 | `@causalog/projection-postgres/qb` | public, leaving | `QbTable`, `QbSqlite` | Its query builder |
 | `@causalog/projection-postgres/testing` | public, leaving | `withProjector`, `withStore`, `Harness` | Its test harness |
 | `@causalog/projection-postgres/internal` | internal | `table`, `view`, `render` | Its own parts |
