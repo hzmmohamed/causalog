@@ -98,8 +98,7 @@ to the store's head within one budget, calling `onProgress({ unit, checkpoint, h
 the drain's (`Drain.DrainReport`). It never applies an event twice: an interrupted run, or one that failed, leaves
 what it committed, and the next goes on from each unit's checkpoint. Two runs at once share the work. The first unit
 it cannot fill ends the run with `Drain.UnitIncomplete`, naming the unit, its checkpoint and the head (a handler's
-failure, a setup that failed, the budget running out). The Alchemy resource that runs it at deploy is still to come
-(todo L08's second part).
+failure, a setup that failed, the budget running out). `Causalog.Materialisation`, below, runs it at deploy.
 
 A Worker is a short-lived host, so the projector's lease, its long-running runtime (`run`, which holds the lease
 and follows the store) and the shared feed are not for it: they need a process that stays up, as on a server or a
@@ -130,6 +129,44 @@ queue holds a message: a wake its drain failed 5 times. While a long fill runs, 
 behind can land there too. `notify` takes the SNS topics to tell when an alarm fires and when it clears; both limits
 can be set per class (`age: { NEAR: "5 minutes" }`, `deadLetters: { ANALYTIC: 10 }`). Cloudflare has no alarm to
 declare: its alerting offers none on a queue's backlog.
+
+### Warm queries, filled by the deploy
+
+`Causalog.Materialisation(id, { model, query, schema, url })`, in the stack after `Causalog.StoreSchema`, fills a
+`Materialize.alwaysWarm()` query's tables in `schema` to the store's head before the deploy returns: its apply is
+`Backfill.run` of that one unit, over `url` from the deploying machine. Alchemy prints each progress note
+(`CatalogueSize: 1200 of 5000 events`), and the resource's attributes name the query, its fingerprint and the head
+it reached. The second form, `Causalog.Materialisation(id, { projector, url })`, fills a declared projector the same
+way. The package's README has the whole stack.
+
+- **A deploy with nothing changed plans nothing.** A changed fold is another generation of tables: the deploy
+  plans an update and fills the new tables, while the old ones keep answering the old code. A declared projector's
+  `.version` bump replays it.
+- **One generation back is kept.** After the new tables are filled, the previous generation stays, so a rollback
+  finds its tables at the head; the one before it is dropped (`Warm.drop`). Removing the resource from the stack
+  drops both generations it holds. A declared projector's tables are the application's, and stay.
+- **A fill that runs out of time fails, and the next deploy goes on.** The apply waits `timeout` (30 minutes unless
+  given), then fails with `MaterialisationIncomplete`, naming the query, its checkpoint and the head. What it
+  committed stays: the next deploy goes on from that checkpoint, and no event is applied twice.
+- **The stack's state holds data, not code.** The query, the model and the projector stay in the deploying process;
+  the state holds the query's name, its fingerprint, the schema and the connection string as a `Redacted`. Alchemy
+  writes a `Redacted` value in the clear in its state unless the state store encrypts it, so keep the state where
+  only the deployers can read it.
+
+**A database the deploying machine cannot reach** (in a VPC's private subnets, as `examples/aws`'s): give the
+resource `runOn: { invoke, slice }` and no `url`, and the fill runs in slices on a function inside the network. The
+function answers each slice with `CausalogAws.serveBackfill(model, { schema, projectors, services })` in its
+construction phase; give it a timeout a few seconds above `slice`, and at most Lambda's 15 minutes.
+
+<<< @/../examples/aws/src/Backfill.ts
+
+The deploy's `invoke` calls that function with one request, `{ _tag: "BackfillSlice", query, fingerprint, slice }`
+as JSON (the AWS SDK's `Invoke`, with the deploying machine's credentials), and returns its answer, as a value or as
+the JSON the function returned. The deploy asks for slices until the unit is at the head. A slice that fails is
+retried, and the third failure in a row fails the apply with its cause. A function that runs other code than the
+deploy (another fingerprint) refuses the slice, and the apply fails at once. An interrupted deploy starts no further
+slice. The deploying machine cannot drop tables there, so with `runOn` a replaced generation is left for
+`Warm.leftovers` and `Warm.drop` to remove from inside the network.
 
 ## Without Alchemy
 

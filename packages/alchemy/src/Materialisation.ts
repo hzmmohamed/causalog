@@ -123,8 +123,8 @@ export interface MaterialisationProps {
 	readonly schema: string
 	/** The store's structural options, as the services are built with (`tableName`, `schema`). */
 	readonly store: Postgres.LayoutOptions
-	/** The connection the fill runs over, from the deploying machine. Unused with `runOn`. */
-	readonly url: Redacted.Redacted<string>
+	/** The connection the fill runs over, from the deploying machine; none with `runOn`. */
+	readonly url?: Redacted.Redacted<string>
 	/** Where the fill runs: on the deploying machine, or on a function (`runOn`), which alone reaches the database. */
 	readonly filledOn: "deploy" | "function"
 }
@@ -178,8 +178,11 @@ export interface MaterialisedProjector {
 
 /** What both forms of {@link MaterialisationOptions} take. */
 interface CommonOptions {
-	/** The connection the fill runs over, from the deploying machine (a secret, or another resource's output). */
-	readonly url: Input<ConnectionString>
+	/**
+	 * The connection the fill runs over, from the deploying machine (a secret, or another resource's output).
+	 * Required unless `runOn` is given; with it, the function reaches the database through its own binding.
+	 */
+	readonly url?: Input<ConnectionString>
 	/** The store's structural options, as the services are built with (`tableName`, `schema`). */
 	readonly store?: Postgres.LayoutOptions
 	/** How long the apply waits for the fill: 30 minutes unless given. A fill cut off stops; the next deploy goes on. */
@@ -254,7 +257,7 @@ const redactedInput = (url: Input<ConnectionString>): Input<Redacted.Redacted<st
  *   the query, its checkpoint and the head, and keeps what it committed: the next deploy goes on from there, and no
  *   event is applied twice.
  * - With `runOn`, the deploy asks the function for one slice at a time (`CausalogAws.serveBackfill` of
- *   `@causalog/alchemy/Aws` answers them) until the unit is at the head, and `url` is not used. A failed slice is
+ *   `@causalog/alchemy/Aws` answers them) until the unit is at the head; no `url` is needed. A failed slice is
  *   retried, and the third failure in a row fails the apply with its cause. An interrupted deploy starts no further
  *   slice.
  *
@@ -307,7 +310,9 @@ export const Materialisation = (id: string, options: MaterialisationOptions) =>
 				? {}
 				: { runOn: { invoke: options.runOn.invoke, slice: Duration.fromInputUnsafe(options.runOn.slice) } }
 		const store = plainOptions(options.store ?? {})
-		const url = redactedInput(options.url)
+		if (options.url === undefined && options.runOn === undefined)
+			return Effect.die(new Error(`Causalog.Materialisation("${id}"): give it a url, or runOn`))
+		const url = options.url === undefined ? {} : { url: redactedInput(options.url) }
 		if ("projector" in options) {
 			const projector = options.projector
 			const props = {
@@ -320,7 +325,7 @@ export const Materialisation = (id: string, options: MaterialisationOptions) =>
 				filledOn: options.runOn === undefined ? ("deploy" as const) : ("function" as const),
 			}
 			code.set(codeKey(id, props), { registry: projector.spec.registry, unit: projector, timeout, ...runOn })
-			return MaterialisationResource(id, { ...props, url })
+			return MaterialisationResource(id, { ...props, ...url })
 		}
 		const { model, query, schema } = options
 		const unit = Warm.projectors(model, { schema }).find((p) => p.query === query.name)
@@ -340,7 +345,7 @@ export const Materialisation = (id: string, options: MaterialisationOptions) =>
 			filledOn: options.runOn === undefined ? ("deploy" as const) : ("function" as const),
 		}
 		code.set(codeKey(id, props), { registry: model.events, unit, timeout, ...runOn })
-		return MaterialisationResource(id, { ...props, url })
+		return MaterialisationResource(id, { ...props, ...url })
 	})
 
 /** The structural options as plain data (the props are stored in the stack's state). */
@@ -499,8 +504,14 @@ const fillThere = (props: MaterialisationProps, code: Code, runOn: NonNullable<C
 const dropGeneration = (generation: { readonly unit: string; readonly schema: string }) =>
 	Warm.drop({ projector: generation.unit, tables: [] }, { schema: generation.schema })
 
-/** The provider of one mode: which connection it fills over. */
-const provider = (connection: (props: MaterialisationProps) => Redacted.Redacted<string>) =>
+/** The connection of props filled on the deploying machine (the constructor refuses one with neither url nor runOn). */
+const connection = (props: MaterialisationProps): Redacted.Redacted<string> => {
+	if (props.url === undefined) throw new Error(`Causalog.Materialisation: ${props.query} has no url`)
+	return props.url
+}
+
+/** The provider. */
+const provider = () =>
 	Provider.succeed(MaterialisationResource, {
 		reconcile: ({ id, news, output, session }) =>
 			Effect.gen(function* () {
@@ -571,6 +582,6 @@ const provider = (connection: (props: MaterialisationProps) => Redacted.Redacted
  */
 export const MaterialisationProvider = (): Layer.Layer<Provider.Provider<Materialisation>> =>
 	ProviderLayer.dual(MaterialisationResource, {
-		live: () => provider((props) => props.url),
-		local: () => provider((props) => props.url),
+		live: provider,
+		local: provider,
 	}) as Layer.Layer<Provider.Provider<Materialisation>>

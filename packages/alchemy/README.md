@@ -74,6 +74,64 @@ export default Alchemy.Stack(
   with `StoreLayoutTooNew`, naming both versions. Deleting it keeps the tables. Under `alchemy dev` (the local
   provider) it applies over `devUrl` when given, else `url`.
 
+## `Causalog.Materialisation`: warm queries filled by the deploy
+
+```ts example
+// alchemy.run.ts
+import * as Alchemy from "alchemy"
+import { Effect, Redacted, Schema as S } from "effect"
+import { Materialize, Model, Registry } from "causalog"
+import * as Causalog from "@causalog/alchemy"
+
+const events = Registry.define({
+	Shipping: { PackageRegistered: { payload: { ref: S.String }, oneFactPer: ["ref"] } },
+})
+const { Query, Filter } = Model.kit(events)
+const Registered = Query.make("Registered", {
+	description: "How many packages were registered.",
+	params: {},
+	sources: () => Filter.tag("PackageRegistered"),
+	fold: (f) => f.count(),
+	materialize: Materialize.alwaysWarm(),
+})
+const Company = Model.make("Company", { events, commands: [], queries: [Registered], rules: [] })
+
+const databaseUrl = Redacted.make(process.env["DATABASE_URL"] ?? "postgres://postgres@localhost:5432/company")
+
+export default Alchemy.Stack(
+	"Company",
+	{ providers: Causalog.providers(), state: Alchemy.localState() },
+	Effect.gen(function* () {
+		yield* Causalog.StoreSchema("events", { model: Company, url: databaseUrl })
+		// Filled to the store's head before the deploy returns; its progress is printed as it goes.
+		const registered = yield* Causalog.Materialisation("Registered", {
+			model: Company,
+			query: Registered,
+			schema: "warm",
+			url: databaseUrl,
+		})
+		return { registered: registered.head }
+	})
+)
+```
+
+- **`Causalog.Materialisation(id, { model, query, schema, url, store?, timeout?, runOn? })`** fills an
+  `alwaysWarm` query's tables in `schema` to the store's head before the deploy returns (`Backfill.run` of
+  `@causalog/projection-hosting`, over `url` from the deploying machine), printing `<query>: <checkpoint> of <head>
+  events` as it goes. Its attributes are `{ query, fingerprint, head }`. `{ projector, url }` fills a declared
+  projector instead, and replays it when its `.version` changes.
+- A deploy with nothing changed plans nothing; a changed fold fills the new generation of tables, keeps the previous
+  one (a rollback finds it filled) and drops the one before. Removing the resource drops the generations it holds; a
+  declared projector's tables stay.
+- A fill that runs out of `timeout` (30 minutes) fails with `MaterialisationIncomplete`, naming the query, its
+  checkpoint and the head; the next deploy goes on from there, and no event is applied twice.
+- The props are plain data: the query's name and fingerprint, the schema and `url` as a `Redacted`. Alchemy writes a
+  `Redacted` in the clear in its state unless the state store encrypts it. The query and the model stay in the
+  deploying process, so construct the resource in the stack's program.
+- `runOn: { invoke, slice }`, with no `url`, fills in slices on a function inside the database's network
+  (`CausalogAws.serveBackfill` answers them): a failed slice is retried, the third failure in a row fails the apply,
+  and an interrupted deploy starts no further slice.
+
 ## `./Cloudflare`
 
 `layerPostgres(registry, connection, options?)` (L05a): the Postgres store of `registry` in a Worker over Hyperdrive
@@ -201,5 +259,13 @@ when it clears.
 const alarms = yield* CausalogAws.alarms(Shipping, { notify: [topic.topicArn], age: { NEAR: "5 minutes" } })
 ```
 
+`serveBackfill(model, { schema, projectors?, services, margin? })`: registers, in a function's construction phase,
+the listener that answers `Causalog.Materialisation`'s `runOn` slices (`backfill(model, { schema, projectors? })` is
+the listener alone). A slice request `{ _tag: "BackfillSlice", query, fingerprint, slice }` fills that warm query's
+tables, or the declared projector's, for the slice's time less a margin (a quarter, at most 3 seconds), and answers
+`{ _tag: "BackfillProgress", unit, checkpoint, head }`; a query the function does not hold, or one whose fingerprint
+differs from the deploy's, answers `{ _tag: "BackfillRefused", query, message }` and changes nothing. Other events go
+to the function's other listeners. Give the function a timeout a few seconds above the deploy's `runOn.slice`.
+
 [`examples/aws`](../../examples/aws) is the whole stack: the network, the Aurora cluster, the queues, the alarms, the
-writer and the drain.
+writer, the drain, and the backfill function.
