@@ -147,9 +147,10 @@ const inputSlot = <Name extends string, Tag extends string>(
 type BacklinkValue<Tag extends string> = EventId<Tag> | NodeRef<Tag> | InputSlot<Tag>
 
 /**
- * Backlinks for an event in a chain, allowing all three types. A registry
- * optional backlink (`addBacklink` without `required: true`) stays optional
- * here too — a writer may omit the key entirely, exactly as `.add`'s
+ * Backlinks for an event in a chain, allowing all three types. An optional
+ * backlink of the registry (`Registry.optional(…)`, in `define` or in
+ * `addBacklink(tag, { key: Registry.optional("Tag") }, { migrate })`) stays
+ * optional here too: a writer may omit the key entirely, exactly as `.add`'s
  * `ConstrainedBacklinks` allows.
  *
  * @since 0.1.0
