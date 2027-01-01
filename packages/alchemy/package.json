@@ -87,6 +87,9 @@
 			"optional": true
 		}
 	},
+	"dependencies": {
+		"@causalog/projection-hosting": "workspace:^"
+	},
 	"devDependencies": {
 		"@alchemy.run/aws": "2.0.0-beta.88",
 		"@alchemy.run/cloudflare": "2.0.0-beta.88",
@@ -101,6 +104,8 @@
 		"causalog": "workspace:*",
 		"@causalog/api": "workspace:*",
 		"@causalog/postgres": "workspace:*",
+		"@causalog/projection": "workspace:*",
+		"@causalog/projection-postgres": "workspace:*",
 		"@causalog/testing": "workspace:*",
 		"pg": "^8.16.3",
 		"tsup": "^8.5.0",

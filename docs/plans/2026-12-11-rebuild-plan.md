@@ -1653,6 +1653,7 @@ Decisions: DR-30 to DR-34 (DR-34 gates C12).
 - **Milestone** 0.3 · **size** M · **depends on** T05–T08, T39, T40 · **detail** [`plans/2026-12-10-rebuild-todos.md`](2026-12-10-rebuild-todos.md)
 - **Also (Alchemy amendment):** Use `Cloudflare.Hyperdrive.Connect` and `SQL.PostgresLayer` (per-execution pool); the consumer is `consumeQueueMessages`; this is the AWS drain's body unchanged
 - **Review round 2:** The Worker's Postgres Layer exists from L05a (0.1); C13 adds the drain over Hyperdrive.
+- **Done in** #661 (from #224): `CausalogCloudflare.drain(model, { classes, budget?, projectors? })` in `@causalog/alchemy/Cloudflare` is `consumeQueueMessages`'s `process` function: one `Drain.run` of `@causalog/projection-hosting` per batch, over the declared projectors of `classes` that the batch's signals name, on the Worker's store Layer (`layerPostgres`, a pool per execution over `Hyperdrive.Connect`) and a client on the projectors' database. A message whose projectors reached the head is acked, one the run left behind is retried, and a body that is not `Wake.Signal` JSON is acked with one warning naming its id. `@causalog/projection-hosting` is a dependency of `@causalog/alchemy`. The guide (`deploying.md`, "The projectors") says leases, the long-running runtime and the feed are not for a Worker. Criteria tests in `packages/alchemy/src/test/WorkerDrain.test.ts`; a run under workerd stays the owner's check (N14).
 
 #### C15. Workers hygiene
 
