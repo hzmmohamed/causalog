@@ -12,7 +12,7 @@
  */
 import { expect, it } from "@effect/vitest"
 import { SqlClient } from "effect/sql"
-import { Clock, Context, Deferred, Effect, Layer, Metric, Option, Schedule } from "effect"
+import { Clock, Context, Deferred, Duration, Effect, Layer, Metric, Option, Schedule } from "effect"
 
 import { describePg, pgLayer } from "../../../postgres/src/test/postgresFixtures.js"
 import { Postgres } from "../../../postgres/src/index.js"
@@ -21,11 +21,12 @@ import { DraftEventChain } from "../../../causalog/src/DraftEventChain.js"
 import { EventStore } from "../../../causalog/src/EventStore.js"
 import { decodePosition } from "../../../causalog/src/Position.js"
 import { queryKit } from "../../../causalog/src/Query.js"
+import { WarmFolds } from "../../../causalog/src/WarmFolds.js"
 import { quoteIdent } from "../../../projection/src/SqlText.js"
 import * as ProjectionPostgres from "../index.js"
 import { shop } from "./WarmFixture.js"
 
-import type { Duration, Scope } from "effect"
+import type { Scope } from "effect"
 import type { AnyQuery } from "../../../causalog/src/QueryRegistry.js"
 
 const connection = pgLayer({ maxConnections: 8, applicationName: "query-freshness-it" })
@@ -149,7 +150,7 @@ interface Reading {
 const HEALTH_CODE: Readonly<Record<string, number>> = { ok: 0, late: 1, stale: 2 }
 
 describePg("#204 freshness per query", () => {
-	it.live.fails(
+	it.live(
 		"#204: a lagging warm query reads late, then stale, then ok",
 		() =>
 			Effect.gen(function* () {
@@ -163,7 +164,6 @@ describePg("#204 freshness per query", () => {
 				// The layer in a scope of its own: its projectors stop before the schema is dropped.
 				yield* Effect.scoped(
 					Effect.gen(function* () {
-						// @ts-expect-error #204: not built yet
 						const query = itemCount("LaggingItems", Causalog.Materialize.alwaysWarm({ freshness: "2 seconds" }))
 						const model = Causalog.Model.make("Shop", { events: shop, commands: [], queries: [query] })
 						const warm = yield* Layer.build(ProjectionPostgres.Warm.layer(model, { schema })).pipe(Effect.provide(store))
@@ -173,7 +173,6 @@ describePg("#204 freshness per query", () => {
 						/** `Warm.health(model)`'s entry for the query, and the two gauges read right after it. */
 						const read = (start: number) =>
 							Effect.gen(function* () {
-								// @ts-expect-error #204: not built yet
 								const report = yield* Effect.suspend((): Effect.Effect<unknown, unknown, SqlClient.SqlClient> => ProjectionPostgres.Warm.health(model).pipe(Effect.provide(warm), Effect.provide(store)))
 								const entry = (report as ReadonlyArray<{ readonly query: string; readonly ratio: number; readonly health: string }>).find(
 									(h) => h.query === query.name
@@ -245,7 +244,7 @@ describePg("#204 freshness per query", () => {
 		30_000
 	)
 
-	it.live.fails(
+	it.live(
 		"#204: the requirement is the query's, and a policy without one gets the default",
 		() =>
 			Effect.gen(function* () {
@@ -259,7 +258,6 @@ describePg("#204 freshness per query", () => {
 				// The layer in a scope of its own: its projectors stop before the schema is dropped.
 				yield* Effect.scoped(
 					Effect.gen(function* () {
-						// @ts-expect-error #204: not built yet
 						const strict = itemCount("StrictItems", Causalog.Materialize.alwaysWarm({ freshness: "1 second" }))
 						const relaxed = itemCount("DefaultItems", Causalog.Materialize.alwaysWarm())
 						const lazy = itemCount("LazyItems", Causalog.Materialize.lazy())
@@ -274,7 +272,6 @@ describePg("#204 freshness per query", () => {
 						const start = yield* Clock.currentTimeMillis
 						yield* openStore(store, "south", 2)
 						yield* Effect.sleep(`${Math.max(0, start + 3_000 - (yield* Clock.currentTimeMillis))} millis`)
-						// @ts-expect-error #204: not built yet
 						const report = yield* Effect.suspend((): Effect.Effect<unknown, unknown, SqlClient.SqlClient> => ProjectionPostgres.Warm.health(model).pipe(Effect.provide(warm), Effect.provide(store)))
 						const entries = report as ReadonlyArray<{ readonly query: string; readonly ratio: number; readonly health: string }>
 						const label = JSON.stringify(entries)
@@ -294,6 +291,63 @@ describePg("#204 freshness per query", () => {
 							expect(yield* gauge("causalog_query_lag_ratio", name), name).toBeUndefined()
 							expect(yield* gauge("causalog_query_health", name), name).toBeUndefined()
 						}
+					})
+				)
+				yield* sql.unsafe(`DROP SCHEMA IF EXISTS ${quoteIdent(schema)} CASCADE`)
+			}).pipe(Effect.scoped, Effect.provide(connection)),
+		30_000
+	)
+
+	it.live(
+		"a warmOnActivity query reports its lag only while its projector is kept",
+		() =>
+			Effect.gen(function* () {
+				const sql = yield* SqlClient.SqlClient
+				const table = "events_query_freshness_activity"
+				const schema = "zz_projtest_query_freshness_activity"
+				const store = yield* Layer.build(Postgres.layer(shop, { tableName: table }))
+				yield* sql.unsafe(`DELETE FROM ${quoteIdent(table)}`)
+				yield* scratch(schema)
+				yield* openStore(store, "north", 2)
+				yield* Effect.scoped(
+					Effect.gen(function* () {
+						const query = itemCount("ActiveItems", Causalog.Materialize.warmOnActivity({ freshness: "1 second" }))
+						const other = itemCount("OtherItems", Causalog.Materialize.alwaysWarm())
+						const model = Causalog.Model.make("Shop", { events: shop, commands: [], queries: [query, other] })
+						const warm = yield* Layer.build(ProjectionPostgres.Warm.layer(model, { schema })).pipe(Effect.provide(store))
+						const health = (of: Causalog.Model.Model) =>
+							ProjectionPostgres.Warm.health(of).pipe(Effect.provide(warm), Effect.provide(store))
+
+						// Never read: its projector is stopped and its table empty, and it reads ok, at 0, with its requirement.
+						yield* Effect.sleep("1500 millis")
+						const before = (yield* health(model)).find((h) => h.query === "ActiveItems")
+						expect(before).toMatchObject({ health: "ok", ratio: 0 })
+						expect(Duration.toMillis(before!.lag)).toBe(0)
+						expect(Duration.toMillis(before!.requirement)).toBe(1_000)
+						expect(yield* gauge("causalog_query_lag_ratio", "ActiveItems")).toBe(0)
+
+						// The default requirement is 5 seconds; a model of one query reads only that one.
+						const onlyOther = Causalog.Model.make("Shop", { events: shop, commands: [], queries: [other] })
+						const others = yield* health(onlyOther)
+						expect(others.map((h) => h.query)).toEqual(["OtherItems"])
+						expect(Duration.toMillis(others[0]!.requirement)).toBe(5_000)
+
+						// A read starts its projector: it catches up, then lags behind a lock like any warm query.
+						const at = yield* Effect.provide(
+							Effect.flatMap(EventStore, (s) => s.captureContext({})).pipe(Effect.map((c) => c.at)),
+							store
+						)
+						yield* Context.get(warm, WarmFolds).read(query, {}, at).pipe(Effect.provide(connection), Effect.orDie)
+						const { table: warmTable, projector } = warmTableOf(query)
+						yield* checkpointsReach(schema, [projector], yield* headOf(store), "10 seconds")
+						const release = yield* lockTables(schema, [warmTable])
+						yield* openStore(store, "south", 1)
+						yield* Effect.sleep("2500 millis")
+						const behind = (yield* health(model)).find((h) => h.query === "ActiveItems")
+						yield* release
+						expect(behind?.health, JSON.stringify(behind)).toBe("late")
+						expect(behind!.ratio).toBeGreaterThan(1)
+						expect(yield* gauge("causalog_query_health", "ActiveItems")).toBe(1)
 					})
 				)
 				yield* sql.unsafe(`DROP SCHEMA IF EXISTS ${quoteIdent(schema)} CASCADE`)

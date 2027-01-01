@@ -16,6 +16,12 @@
  *   `idle` with no read (15 minutes by default).
  * - `alwaysWarm()`: the warm table is kept for as long as the host runs.
  *
+ * Both warm policies take a freshness requirement, `freshness` (5 seconds by
+ * default): how far behind the store's head the warm table may fall. The
+ * host reports each warm query's lag against it, as a ratio and a health
+ * (`ok` up to 1×, `late` above 1×, `stale` above 3×): `Warm.health(model)`
+ * and the gauges `causalog_query_lag_ratio` and `causalog_query_health`.
+ *
  * The policies are declarations here: a host keeps the warm tables with
  * `Warm.layer(model, { schema })` from `@causalog/projection-postgres`, the
  * layer that runs their projectors. Without it, or for a query whose table
@@ -55,6 +61,8 @@ export interface WarmOnActivity {
 	readonly _tag: "WarmOnActivity"
 	/** How long with no read before the query's projector stops. */
 	readonly idle: Duration.Duration
+	/** How far behind the store's head the warm table may fall; {@link DEFAULT_FRESHNESS} when absent. */
+	readonly freshness?: Duration.Duration
 }
 
 /**
@@ -65,6 +73,8 @@ export interface WarmOnActivity {
  */
 export interface AlwaysWarm {
 	readonly _tag: "AlwaysWarm"
+	/** How far behind the store's head the warm table may fall; {@link DEFAULT_FRESHNESS} when absent. */
+	readonly freshness?: Duration.Duration
 }
 
 /**
@@ -82,6 +92,32 @@ export type Policy = Lazy | WarmOnActivity | AlwaysWarm
  * @public
  */
 export const DEFAULT_IDLE: Duration.Duration = Duration.minutes(15)
+
+/**
+ * A warm policy's freshness requirement when none is given: 5 seconds.
+ *
+ * @since 0.1.0
+ * @public
+ */
+export const DEFAULT_FRESHNESS: Duration.Duration = Duration.seconds(5)
+
+/**
+ * The freshness requirement of a warm policy: the one it was given, else {@link DEFAULT_FRESHNESS}.
+ *
+ * **Example** (Reading a query's freshness requirement)
+ *
+ * ```ts
+ * import { Duration } from "effect"
+ * import { Materialize } from "causalog"
+ *
+ * console.log(Duration.toSeconds(Materialize.freshnessOf(Materialize.alwaysWarm({ freshness: "2 seconds" })))) // 2
+ * console.log(Duration.toSeconds(Materialize.freshnessOf(Materialize.warmOnActivity()))) // 5
+ * ```
+ *
+ * @since 0.1.0
+ * @public
+ */
+export const freshnessOf = (policy: WarmOnActivity | AlwaysWarm): Duration.Duration => policy.freshness ?? DEFAULT_FRESHNESS
 
 /**
  * Nothing kept ahead of a read: the query is answered by its engines, a fold cache in context included.
@@ -109,7 +145,8 @@ export const DEFAULT_IDLE: Duration.Duration = Duration.minutes(15)
 export const lazy = (): Lazy => ({ _tag: "Lazy" })
 
 /**
- * The warm table kept from the query's first read until `idle` (15 minutes by default) passes with no read.
+ * The warm table kept from the query's first read until `idle` (15 minutes by default) passes with no read, with
+ * `freshness` (5 seconds by default) as how far behind the store's head it may fall.
  *
  * **Example** (Keeping a query warm while a desk is busy)
  *
@@ -132,13 +169,18 @@ export const lazy = (): Lazy => ({ _tag: "Lazy" })
  * @since 0.1.0
  * @public
  */
-export const warmOnActivity = (options?: { readonly idle?: Duration.Input }): WarmOnActivity => ({
+export const warmOnActivity = (options?: {
+	readonly idle?: Duration.Input
+	readonly freshness?: Duration.Input
+}): WarmOnActivity => ({
 	_tag: "WarmOnActivity",
 	idle: options?.idle === undefined ? DEFAULT_IDLE : Duration.fromInputUnsafe(options.idle),
+	...(options?.freshness === undefined ? {} : { freshness: Duration.fromInputUnsafe(options.freshness) }),
 })
 
 /**
- * The warm table kept for as long as the host runs.
+ * The warm table kept for as long as the host runs, with `freshness` (5 seconds by default) as how far behind the
+ * store's head it may fall.
  *
  * **Example** (Keeping the catalogue's size always warm)
  *
@@ -160,4 +202,7 @@ export const warmOnActivity = (options?: { readonly idle?: Duration.Input }): Wa
  * @since 0.1.0
  * @public
  */
-export const alwaysWarm = (): AlwaysWarm => ({ _tag: "AlwaysWarm" })
+export const alwaysWarm = (options?: { readonly freshness?: Duration.Input }): AlwaysWarm =>
+	options?.freshness === undefined
+		? { _tag: "AlwaysWarm" }
+		: { _tag: "AlwaysWarm", freshness: Duration.fromInputUnsafe(options.freshness) }

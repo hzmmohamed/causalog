@@ -6,7 +6,7 @@
  * The Postgres half, a warm table answering, is `@causalog/postgres`'s `Materialize.pg.test.ts`.
  */
 import { describe, expect, it } from "@effect/vitest"
-import { Effect, Layer, Stream } from "effect"
+import { Duration, Effect, Layer, Stream } from "effect"
 
 import * as Causalog from "../index.js"
 import * as Deployment from "../Deployment.js"
@@ -143,17 +143,13 @@ const booksWith = (materialize: Causalog.Materialize.Policy) =>
 	Query.make("Books", { description: "How many books were added.", params: {}, sources: () => Filter.tag("BookAdded"), fold: (f) => f.count(), materialize })
 
 describe("#204: the freshness requirement and the fingerprint", () => {
-	it.fails("#204: the freshness requirement is part of the query's fingerprint", () => {
+	it("#204: the freshness requirement is part of the query's fingerprint", () => {
 		const fingerprint = (materialize: Causalog.Materialize.Policy) => Deployment.queryFingerprint(booksWith(materialize) as AnyQuery)
 		const plain = fingerprint(Causalog.Materialize.alwaysWarm())
-		// @ts-expect-error #204: not built yet
 		const twoSeconds = fingerprint(Causalog.Materialize.alwaysWarm({ freshness: "2 seconds" }))
-		// @ts-expect-error #204: not built yet
 		const fiveSeconds = fingerprint(Causalog.Materialize.alwaysWarm({ freshness: "5 seconds" }))
 		expect(new Set([plain, twoSeconds, fiveSeconds]).size).toBe(3)
-		// @ts-expect-error #204: not built yet
 		const onActivity = fingerprint(Causalog.Materialize.warmOnActivity({ freshness: "2 seconds" }))
-		// @ts-expect-error #204: not built yet
 		const onActivityAgain = fingerprint(Causalog.Materialize.warmOnActivity({ freshness: "2 seconds" }))
 		expect(onActivityAgain).toBe(onActivity)
 	})
@@ -162,6 +158,33 @@ describe("#204: the freshness requirement and the fingerprint", () => {
 		// Recorded on the base, before the option existed: a deployed manifest that does not use it is unchanged.
 		expect(Deployment.queryFingerprint(booksWith(Causalog.Materialize.alwaysWarm()) as AnyQuery)).toBe("bciqoun7sl767askipmhcrlsy5f2hhdgivpt4sragocbiirmmpi3eiby")
 		expect(Deployment.queryFingerprint(booksWith(Causalog.Materialize.warmOnActivity()) as AnyQuery)).toBe("bciqawzlef465ofzseiph7oofp6rfezyetqi3vtycpcib56qf55gtgti")
+	})
+})
+
+describe("freshness requirements beyond #204's criteria", () => {
+	it("a warm policy's requirement is the one given, else 5 seconds", () => {
+		const { alwaysWarm, warmOnActivity, freshnessOf, DEFAULT_FRESHNESS } = Causalog.Materialize
+		expect(Duration.toMillis(DEFAULT_FRESHNESS)).toBe(5_000)
+		expect(Duration.toMillis(freshnessOf(alwaysWarm()))).toBe(5_000)
+		expect(Duration.toMillis(freshnessOf(warmOnActivity({ idle: "1 minute" })))).toBe(5_000)
+		expect(Duration.toMillis(freshnessOf(alwaysWarm({ freshness: "2 seconds" })))).toBe(2_000)
+		expect(Duration.toMillis(freshnessOf(warmOnActivity({ freshness: 750 })))).toBe(750)
+		// Given no requirement, the policy is what it was before the option existed.
+		expect(alwaysWarm()).toStrictEqual({ _tag: "AlwaysWarm" })
+		expect(Object.keys(warmOnActivity())).toStrictEqual(["_tag", "idle"])
+	})
+
+	it("the requirement, not the idle time, changes a warmOnActivity query's fingerprint", () => {
+		const fingerprint = (materialize: Causalog.Materialize.Policy) => Deployment.queryFingerprint(booksWith(materialize) as AnyQuery)
+		const { warmOnActivity, alwaysWarm } = Causalog.Materialize
+		expect(fingerprint(warmOnActivity({ idle: "1 minute", freshness: "2 seconds" }))).toBe(
+			fingerprint(warmOnActivity({ idle: "1 hour", freshness: "2 seconds" }))
+		)
+		expect(fingerprint(warmOnActivity({ freshness: "2 seconds" }))).not.toBe(fingerprint(warmOnActivity()))
+		// The same requirement on another kind of policy is still another policy.
+		expect(fingerprint(warmOnActivity({ freshness: "2 seconds" }))).not.toBe(fingerprint(alwaysWarm({ freshness: "2 seconds" })))
+		// The same duration written two ways is one requirement.
+		expect(fingerprint(alwaysWarm({ freshness: "2 seconds" }))).toBe(fingerprint(alwaysWarm({ freshness: 2_000 })))
 	})
 })
 

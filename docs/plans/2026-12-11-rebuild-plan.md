@@ -1551,6 +1551,7 @@ Decisions: DR-30 to DR-34 (DR-34 gates C12).
 #### Q09. Freshness per query: `lag / requirement` metric and health
 
 - **Milestone** 0.3 · **size** M · **depends on** Q07 · **detail** [`architecture/queries.md`](../architecture/queries.md) §7; operations.md §2
+- **Done in PR176 (#204):** `packages/causalog/src/Materialize.ts`: `Materialize.alwaysWarm({ freshness })` and `warmOnActivity({ idle, freshness })` take a requirement (a `Duration.Input`; `DEFAULT_FRESHNESS`, 5 seconds, NEAR's, when absent; `freshnessOf(policy)` reads it), and `Deployment.queryFingerprint` adds it when given, so a policy given none keeps its fingerprint. `packages/projection-postgres/src/Warm.ts` and `QueryFreshness.ts`: `Warm.layer` provides `Warm.WarmHealth`, and `Warm.health(model)` gives each warm query its `{ query, lag, requirement, ratio, health }`, where lag is the time since the oldest event past its warm table's checkpoint was appended (0 at the head, and 0 for a `warmOnActivity` query whose projector is stopped), `late` above 1× and `stale` above 3×. The layer sets the same reading every second, and at each `health` call, as `causalog_query_lag_ratio{query}` and `causalog_query_health{query}` (0, 1, 2). Lazy and unpolicied queries do not report. Not done here: alarms on the metric (L15); the feed's delivery counters stay.
 
 #### DOC04. Cost per deploy target
 

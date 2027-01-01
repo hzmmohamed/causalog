@@ -309,6 +309,15 @@ Built in Q07's first half (PR163, #202):
 `lag / requirement`, with a health state (`ok`, `late`, `stale`), and that replaces the per-projector freshness
 gauges. Span and metric names follow `docs/architecture/operations.md` §2.
 
+As built (Q09): the requirement is the warm policy's, `Materialize.alwaysWarm({ freshness })` or
+`warmOnActivity({ freshness })`, 5 seconds (NEAR's) when none is given. A query's lag is the time since the oldest
+event past its warm table's checkpoint was appended, 0 at the head. Its health is `ok` up to 1× the requirement,
+`late` above 1× and `stale` above 3×. `Warm.health(model)` from `@causalog/projection-postgres` reads it per warm
+query, and `Warm.layer` sets the gauges `causalog_query_lag_ratio{query}` and `causalog_query_health{query}` (0 ok,
+1 late, 2 stale) from the same reading. Only warm queries report: a lazy query, or one with no policy, is answered at
+the head, and a `warmOnActivity` query whose projector is stopped reads 0. A given requirement is part of the
+query's fingerprint (DR-76); a policy given none keeps the fingerprint it had.
+
 ## 8. Reactions (finding C-14)
 
 "When X happens, do Y" is a reaction:

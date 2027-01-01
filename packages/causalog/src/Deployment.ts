@@ -31,7 +31,7 @@
  * @since 0.1.0
  * @public
  */
-import { DateTime, Option, Schema, SchemaRepresentation } from "effect"
+import { DateTime, Duration, Option, Schema, SchemaRepresentation } from "effect"
 
 import { hashCanonical } from "./EventHash.js"
 import { probeSources } from "./QueryProbe.js"
@@ -317,9 +317,12 @@ const paramsDescription = (query: AnyQuery): unknown => {
  *   `AlwaysWarm`) as `materialize`, when the query has one, so a changed
  *   policy is a visible change; `warmOnActivity`'s idle time is not part of
  *   it. A query with no policy adds nothing, so its fingerprint is unchanged.
+ *   A warm policy's freshness requirement, when it was given, is part of it
+ *   too (`freshness`, in milliseconds); a policy given none adds nothing, so
+ *   its fingerprint is what it was before the option existed.
  *
  * The value is `hashCanonical` of `{ fingerprint: 2, name, params, sources }`
- * (and `fold`, `revisions`, `materialize` when described), where `2` is the
+ * (and `fold`, `revisions`, `materialize`, `freshness` when described), where `2` is the
  * version of this description (1 also described each leaf's advisory flag).
  *
  * **Example** (Finding a query's fingerprint in a manifest)
@@ -352,8 +355,15 @@ export const queryFingerprint = (query: AnyQuery): string => {
 	const base = { fingerprint: 2, name: query.name, params: paramsDescription(query), sources }
 	const fold = foldDescription(query)
 	const described = fold === undefined ? base : { ...base, ...fold }
-	// The policy's kind, not its tuning (`warmOnActivity`'s idle time keeps the same table).
-	return hashCanonical(query.materialize === undefined ? described : { ...described, materialize: query.materialize._tag })
+	// The policy's kind and its freshness requirement when given, not its idle time (which keeps the same table).
+	const policy = query.materialize
+	if (policy === undefined) return hashCanonical(described)
+	const freshness = policy._tag === "Lazy" ? undefined : policy.freshness
+	return hashCanonical(
+		freshness === undefined
+			? { ...described, materialize: policy._tag }
+			: { ...described, materialize: policy._tag, freshness: Duration.toMillis(freshness) }
+	)
 }
 
 /** The fold's part of the description: its spec and the read tags' revisions, for a fold whose logic is data. */
