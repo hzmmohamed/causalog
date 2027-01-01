@@ -311,12 +311,19 @@ gauges. Span and metric names follow `docs/architecture/operations.md` §2.
 
 As built (Q09): the requirement is the warm policy's, `Materialize.alwaysWarm({ freshness })` or
 `warmOnActivity({ freshness })`, 5 seconds (NEAR's) when none is given. A query's lag is the time since the oldest
-event past its warm table's checkpoint was appended, 0 at the head. Its health is `ok` up to 1× the requirement,
+event of its tags past its warm table's checkpoint was appended, 0 at the head. Its health is `ok` up to 1× the requirement,
 `late` above 1× and `stale` above 3×. `Warm.health(model)` from `@causalog/projection-postgres` reads it per warm
 query, and `Warm.layer` sets the gauges `causalog_query_lag_ratio{query}` and `causalog_query_health{query}` (0 ok,
 1 late, 2 stale) from the same reading. Only warm queries report: a lazy query, or one with no policy, is answered at
-the head, and a `warmOnActivity` query whose projector is stopped reads 0. A given requirement is part of the
-query's fingerprint (DR-76); a policy given none keeps the fingerprint it had.
+the head, and a `warmOnActivity` query reads 0 before its first read and after `idle` stopped its projector. When a
+read starts it again with events appended meanwhile, it reads its table's true lag, often `stale`, until the
+projector catches up, though the fallback answers its reads at the head all along. A run that ended on its own (an
+event its handlers cannot write) is not stopped: its lag grows until a read starts it again. The lag runs from the
+event's first append (`persistedAt`), in whichever store that was: an event replicated by sync keeps its device's
+time, not its arrival here (that is `synced_at`, which reads do not carry). So a device that reconnects with an hour
+of offline events makes the warm queries over their tags read about an hour behind, `stale`, until their
+projectors take them. A given requirement is part of the query's fingerprint (DR-76); a policy given none keeps the
+fingerprint it had.
 
 ## 8. Reactions (finding C-14)
 

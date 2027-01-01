@@ -100,7 +100,9 @@ back, and a commit token from before the restore is refused.
   reason; parked events per device; per warm query, `lag / requirement` and its health state (Q09,
   replacing per-projector freshness gauges): `Warm.layer` from `@causalog/projection-postgres` sets
   `causalog_query_lag_ratio` and `causalog_query_health` (0 ok, 1 late above 1×, 2 stale above 3×), tagged `query`,
-  which `Warm.health(model)` reads too; pool gauges per database pool (T39-2): `PoolGauges.layer({ pool, every })` from
+  which `Warm.health(model)` reads too. The lag runs from each event's first append, so events a device synced
+  after a time offline read as old as they are, `stale` until the projector takes them, and a reconnect can raise
+  the gauges for that while (`queries.md` §7); pool gauges per database pool (T39-2): `PoolGauges.layer({ pool, every })` from
   `@causalog/projection-postgres` sets `causalog_pool_used`, `causalog_pool_pending` and `causalog_pool_acquiring`
   from `PgClient.poolStats`, tagged `pool`.
 - **Logs** carry the span context; no payload is logged at any level by default, and personal fields never are.

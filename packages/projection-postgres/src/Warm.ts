@@ -886,7 +886,12 @@ interface Kept {
 	readonly plan: WarmPlan
 	/** The query's freshness requirement. */
 	readonly requirement: Duration.Duration
-	/** Whether the projector is kept now: always for `alwaysWarm`; for `warmOnActivity`, between a read and `idle`. */
+	/** The tags the projector takes: an event of another tag is no lag. */
+	readonly tags: ReadonlyArray<string>
+	/**
+	 * Whether the projector is kept now: always for `alwaysWarm`; for `warmOnActivity`, unless it was never started or
+	 * its idle watch stopped it. A run that ended on its own is still kept: its table falls behind until a read.
+	 */
 	readonly kept: Effect.Effect<boolean>
 	/** The projector's checkpoint. */
 	readonly checkpoint: Effect.Effect<Option.Option<number>, SqlError.SqlError, SqlClient.SqlClient>
@@ -918,6 +923,8 @@ const keep = (
 		const running = yield* Ref.make<Option.Option<RunOf>>(Option.none())
 		/** The run being stopped: the next one waits for it, so the two never hold the lease together. */
 		const stopping = yield* Ref.make<Option.Option<Fiber.Fiber<void, unknown>>>(Option.none())
+		/** Whether no run is wanted: before the first touch of a `warmOnActivity` query, and after its watch stopped it. */
+		const idleStopped = yield* Ref.make(Option.isSome(idle))
 
 		/** Whether `run` is still the current run. */
 		const isCurrent = (run: RunOf) => Effect.map(Ref.get(running), (r) => Option.isSome(r) && r.value === run)
@@ -936,6 +943,7 @@ const keep = (
 								if ((yield* Ref.get(lastTouch)) + idleMillis > (yield* Clock.currentTimeMillis)) return false
 								yield* Ref.set(running, Option.none())
 								yield* Ref.set(stopping, Option.some(run.fiber))
+								yield* Ref.set(idleStopped, true)
 								return true
 							})
 						)
@@ -965,6 +973,7 @@ const keep = (
 			const run: RunOf = { fiber: yield* Effect.forkIn(restore(body), scope) }
 			yield* Deferred.succeed(ended, run)
 			yield* Ref.set(running, Option.some(run))
+			yield* Ref.set(idleStopped, false)
 			if (Option.isSome(idle)) yield* Effect.forkIn(restore(watch(run, Duration.toMillis(idle.value))), scope)
 		}))
 
@@ -975,8 +984,15 @@ const keep = (
 		})
 
 		if (Option.isNone(idle)) yield* touch
-		const kept = Option.isNone(idle) ? Effect.succeed(true) : Effect.map(Ref.get(running), Option.isSome)
-		return { plan, requirement, kept, checkpoint: checkpointReader(projector.schema, projector.id), touch }
+		const kept = Effect.map(Ref.get(idleStopped), (stopped) => !stopped)
+		return {
+			plan,
+			requirement,
+			tags: projector.eventTags,
+			kept,
+			checkpoint: checkpointReader(projector.schema, projector.id),
+			touch,
+		}
 	})
 
 /**
@@ -1075,34 +1091,29 @@ export const layer = (
 
 			const store = { reader: Context.get(given, EventStoreReader), sequenced: Context.get(given, Sequenced) }
 			const setGauges = yield* QueryFreshness.makeGauges
-			/** Each kept query's freshness, with its gauges set from the same reading. */
-			const readHealth = Effect.forEach(
-				[...kept.values()],
-				(one) =>
-					Effect.gen(function* () {
-						const checkpoint = yield* one.checkpoint.pipe(Effect.mapError(storageError("Warm.health")))
-						// A `warmOnActivity` query whose projector is stopped is answered at the head by its other engines.
-						const { lag, at } = (yield* one.kept)
-							? yield* QueryFreshness.lagOf(store, Option.getOrElse(checkpoint, () => 0))
-							: { lag: Duration.zero, at: yield* Clock.currentTimeMillis }
-						const ratio = QueryFreshness.ratioOf(lag, one.requirement)
-						yield* setGauges(one.plan.query.name, ratio, at)
-						return {
-							query: one.plan.query.name,
-							lag,
-							requirement: one.requirement,
-							ratio,
-							health: QueryFreshness.healthOf(ratio),
-						} satisfies QueryHealth
-					}),
-				{ concurrency: 4 }
-			).pipe(Effect.provideService(SqlClient.SqlClient, sql))
+			/** One kept query's freshness, with its gauges set from the same reading. */
+			const readOne = (one: Kept) =>
+				Effect.gen(function* () {
+					const checkpoint = yield* one.checkpoint.pipe(Effect.mapError(storageError("Warm.health")))
+					// A `warmOnActivity` query whose watch stopped its projector is answered at the head by its other engines.
+					const { lag, at } = (yield* one.kept)
+						? yield* QueryFreshness.lagOf(store, Option.getOrElse(checkpoint, () => 0), one.tags)
+						: { lag: Duration.zero, at: yield* Clock.currentTimeMillis }
+					const ratio = QueryFreshness.ratioOf(lag, one.requirement)
+					yield* setGauges(one.plan.query.name, ratio, at)
+					return {
+						query: one.plan.query.name,
+						lag,
+						requirement: one.requirement,
+						ratio,
+						health: QueryFreshness.healthOf(ratio),
+					} satisfies QueryHealth
+				}).pipe(Effect.provideService(SqlClient.SqlClient, sql))
+			const readHealth = Effect.forEach([...kept.values()], readOne, { concurrency: 4 })
 			if (kept.size > 0)
 				yield* Effect.forkIn(
 					Effect.repeat(
-						readHealth.pipe(
-							Effect.catchCause((cause) => Effect.logDebug("Warm.layer: a freshness reading failed", cause))
-						),
+						QueryFreshness.eachApart([...kept.values()].map((one) => ({ query: one.plan.query.name, reading: readOne(one) }))),
 						Schedule.spaced(HEALTH_TICK)
 					),
 					scope
@@ -1129,8 +1140,15 @@ export const layer = (
 /**
  * One warm query's freshness, as {@link health} reads it.
  *
- * - `lag`: how long ago the oldest event past its warm table's checkpoint was appended; zero at the store's head, and
- *   zero for a `Materialize.warmOnActivity` query whose projector is stopped (its other engines answer it at the head).
+ * - `lag`: how long ago the oldest event its warm table has not taken was first appended; zero at the store's head.
+ *   A `Materialize.warmOnActivity` query reads zero before its first read and after `idle` stopped its projector
+ *   (its other engines answer it at the head). When a read starts it again with events appended meanwhile, it reads
+ *   the table's true lag, often `stale`, until the projector catches up, though its reads are answered at the head
+ *   all along. A projector that ended on its own (an event its handlers cannot write) is not stopped: its query's
+ *   lag grows until a read starts it again.
+ *   The time is the event's first append, in whichever store that was: an event replicated by sync keeps its
+ *   device's time, so a device reconnecting with a backlog of offline events makes the queries over their tags read
+ *   as far behind as the oldest of them until their projectors take them.
  * - `requirement`: its policy's `freshness`, 5 seconds by default.
  * - `ratio`: `lag / requirement`.
  * - `health`: `ok` up to 1×, `late` above 1×, `stale` above 3×.

@@ -70,7 +70,10 @@ Both warm policies take a freshness requirement, how far behind the store's head
 left out. `Warm.health(model)`, under the layer, gives each warm query its lag (the time since the oldest event its
 table has not taken was appended, 0 at the head), its requirement, their ratio and a health: `ok` up to 1×, `late`
 above 1×, `stale` above 3×. The layer sets the same reading as the gauges `causalog_query_lag_ratio` and
-`causalog_query_health` (0, 1 or 2), tagged `query`. A given requirement is part of the fingerprint, so setting one
+`causalog_query_health` (0, 1 or 2), tagged `query`. A `warmOnActivity` query reads 0 while nothing keeps it (before
+its first read, and after `idle`), and its table's true lag while a read restarts it. The lag runs from each
+event's first append, so a device that syncs after a time offline makes its events read as old as they are until
+their projector takes them. A given requirement is part of the fingerprint, so setting one
 gives the query a new warm table; a policy given none keeps its fingerprint.
 
 ### A query's own SQL, and the shadow read
