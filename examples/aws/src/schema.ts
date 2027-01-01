@@ -1,4 +1,5 @@
-// The store's schema, applied once by hand until the stack applies it inside the VPC (todo L07): from a host that
+// The store's schema and the drain's projector tables, applied once by hand until the stack applies them inside the
+// VPC (todo L07): from a host that
 // reaches the cluster (AWS CloudShell in a VPC environment on the network's private subnets, for instance), with
 // the cluster's login as its secret holds it (`aws secretsmanager get-secret-value … --query SecretString`).
 //
@@ -13,7 +14,8 @@ import { PgClient } from "@effect/sql-pg"
 import { Effect, Redacted } from "effect"
 import { Postgres } from "@causalog/postgres"
 
-import { tableName } from "./Shipping.ts"
+import { projectors } from "./Scans.ts"
+import { shipping, tableName } from "./Shipping.ts"
 
 /** Where and as whom: the cluster's endpoint, the secret's login, and the CA bundle to verify against, if any. */
 export interface Target {
@@ -23,9 +25,16 @@ export interface Target {
 	readonly ca?: string
 }
 
-/** Applies the store's layout on `target`; answers the table and the steps it applied. */
+/** Applies the store's layout and sets the drain's projectors up on `target`; answers the table and the steps it applied. */
 export const apply = (target: Target) =>
-	Postgres.migrate({ tableName }).pipe(
+	Effect.gen(function* () {
+		const migrated = yield* Postgres.migrate({ tableName })
+		// A projector's setup reads the store's head: the function's store, on the same client.
+		yield* Effect.forEach(projectors, (projector) => projector.catchUp.setup, { discard: true }).pipe(
+			Effect.provide(Postgres.layerServerless(shipping, { tableName, syncQueue: false }))
+		)
+		return migrated
+	}).pipe(
 		Effect.provide(
 			PgClient.layer({
 				host: target.host,

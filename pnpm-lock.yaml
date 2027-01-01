@@ -245,6 +245,12 @@ importers:
       '@causalog/postgres':
         specifier: workspace:*
         version: link:../../packages/postgres
+      '@causalog/projection':
+        specifier: workspace:*
+        version: link:../../packages/projection
+      '@causalog/projection-postgres':
+        specifier: workspace:*
+        version: link:../../packages/projection-postgres
       '@effect/sql-pg':
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1)
