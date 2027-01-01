@@ -30,7 +30,7 @@
  *
  * @module
  */
-import { Console, Data, Effect, FileSystem, Layer, Option, Path, Schema as S, Sink, Stdio, Stream, Terminal } from "effect"
+import { Console, Effect, FileSystem, Layer, Option, Path, Schema as S, Sink, Stdio, Stream, Terminal } from "effect"
 import { Argument, CliConfig, Command, Flag, GlobalFlag } from "effect/cli"
 import { ChildProcessSpawner } from "effect/process"
 import { EventStore, Model, Queries } from "causalog"
@@ -38,6 +38,9 @@ import { Footprint } from "causalog/store"
 import { EventStoreReader } from "causalog/store"
 import { readerOf } from "causalog/store/authoring"
 import type { Verify } from "@causalog/testing"
+
+import { deployCommands } from "./Deploy.js"
+import { fail, Failure, messageOf } from "./Failure.js"
 
 /**
  * What the tool reaches outside itself: the network, the environment, files.
@@ -58,12 +61,13 @@ export interface MainOptions {
 	 * `causalog` bin gives none, so there `--params` fails.
 	 */
 	readonly store?: Layer.Layer<EventStore, unknown>
+	/**
+	 * Imports a package by name: the Postgres packages `migrate`, `backfill` and `manifest` read (`@causalog/postgres`,
+	 * `@effect/sql-pg`, `@causalog/projection-postgres`, `@causalog/projection-hosting`), which are your project's.
+	 * `import(name)` unless given; a package it fails to import is named, with the command to install it.
+	 */
+	readonly importPackage?: (name: string) => Promise<unknown>
 }
-
-/** A failure of the tool: its message on standard error, and the exit code. */
-class Failure extends Data.TaggedError("CliFailure")<{ readonly message: string; readonly exitCode: 1 | 2 }> {}
-
-const fail = (message: string) => Effect.fail(new Failure({ message, exitCode: 1 }))
 
 /** An error the `Api` answered with (tagged JSON), as a failure; one that names its `requirement` is a refusal. */
 const answeredError = (status: number, body: unknown): Failure => {
@@ -439,8 +443,6 @@ const watch = (connection: Connection, query: string, params: unknown) =>
 
 // --- inspect ---
 
-const messageOf = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
-
 /** JSON when it encodes, else the value's text. */
 const showValue = (value: unknown): string => {
 	try {
@@ -460,10 +462,14 @@ const encodeAnswer = (query: { readonly answer?: S.Top }, value: unknown) =>
 		? Effect.succeed(value)
 		: S.encodeUnknownEffect(S.toCodecJson(query.answer as S.Codec<unknown, unknown>))(value)
 
-/** A model module, loaded: its one `Model`, and its `verify` export (`Verify.model`'s options) if it has one. */
+/**
+ * A model module, loaded: its one `Model`, its `verify` export (`Verify.model`'s options) if it has one, and its
+ * `deploy` export as it is (what the deploy commands read).
+ */
 interface ModelModule {
 	readonly model: Model.Model
 	readonly verify: object | undefined
+	readonly deploy: unknown
 }
 
 const isModel = (value: unknown): value is Model.Model =>
@@ -492,7 +498,11 @@ const loadModule = (file: string): Effect.Effect<ModelModule, Failure> =>
 			)
 		}
 		const verify = exports["verify"]
-		return { model: models[0]!, verify: typeof verify === "object" && verify !== null ? verify : undefined }
+		return {
+			model: models[0]!,
+			verify: typeof verify === "object" && verify !== null ? verify : undefined,
+			deploy: exports["deploy"],
+		}
 	})
 
 /** The query of `model` named `name`. */
@@ -800,8 +810,10 @@ const command = (options: MainOptions = {}, fields: ReadonlyArray<readonly [stri
 	)
 
 	return Command.make("causalog").pipe(
-		Command.withDescription("Talk to a served causalog Api: its commands and queries; inspect a model."),
-		Command.withSubcommands([describe, run, query, watchCommand, inspect])
+		Command.withDescription(
+			"Talk to a served causalog Api: its commands and queries; inspect a model; deploy it to Postgres without Alchemy."
+		),
+		Command.withSubcommands([describe, run, query, watchCommand, inspect, ...deployCommands(options, loadModule)])
 	)
 }
 
