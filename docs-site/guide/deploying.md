@@ -105,11 +105,21 @@ A Worker is a short-lived host, so the projector's lease, its long-running runti
 and follows the store) and the shared feed are not for it: they need a process that stays up, as on a server or a
 Kubernetes runner. The Worker only steps, within each batch's budget.
 
-**AWS** (RDS and a Lambda function, the second stack of `docs/architecture/alchemy-integration.md` §3.3) has its
-writer side: `@causalog/alchemy/Aws` gives the Postgres store on a function over `RDS.Connect`
-(`CausalogAws.layerPostgres`) and the wake as one SQS queue per class (`CausalogAws.wake`, `CausalogAws.wakeQueues`), and
-`examples/aws` deploys a writer over an Aurora cluster with them, reading no environment variable. The drain that
-consumes the queues is still to come (todo L06), and so is applying the store's schema inside the VPC (L07).
+**AWS** (RDS and Lambda functions, the second stack of `docs/architecture/alchemy-integration.md` §3.3):
+`@causalog/alchemy/Aws` gives the Postgres store on a function over `RDS.Connect` (`CausalogAws.layerPostgres`), the
+wake as one SQS queue per class (`CausalogAws.wake`, `CausalogAws.wakeQueues`) and the drain on those queues.
+`CausalogAws.consumeWakes(model, { projectors, services })`, in the drain function's construction phase, subscribes it
+to the three queues: INTERACTIVE's batches are not gathered, NEAR's are gathered for up to 2 seconds, and ANALYTIC's,
+sent every append, for up to a minute, so an ANALYTIC projector runs at most a minute behind. There is no schedule,
+so an idle stack invokes nothing and sends the database no query. Each batch is a drain run by the Worker's rules,
+within the invocation's remaining time less a margin (`CausalogAws.layerBudget`); a message left behind is named in
+the batch response and delivered again. Give the drain function a timeout of at most 60 seconds: the queues'
+visibility timeouts are six times that plus the batching window, as AWS advises (6 minutes, 6 minutes 2 seconds for
+NEAR, 7 minutes for ANALYTIC), fixed because the writer declares the same queues without knowing the drain's timeout.
+A longer timeout means a batch whose function crashed or timed out waits up to that long before it is delivered again; in exchange, a batch Lambda throttles is not counted towards the dead-letter queue's 5 receives. AWS refuses a drain timeout above the visibility timeout; one between 60 seconds and it risks a
+batch delivered again while it still runs. `examples/aws` deploys a writer and a drain over
+an Aurora cluster with them, reading no environment variable. Applying the store's schema inside the VPC is still to
+come (L07).
 
 ## Without Alchemy
 

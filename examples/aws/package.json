@@ -3,7 +3,7 @@
 	"private": true,
 	"version": "0.0.0",
 	"type": "module",
-	"description": "The shipping company's writer on AWS (docs/architecture/alchemy-integration.md \u00a73.3): a Lambda function over the Postgres store on Aurora through RDS.Connect, and the wake as one SQS queue per class, wired by Alchemy.",
+	"description": "The shipping company on AWS (docs/architecture/alchemy-integration.md \u00a73.3): a writer Lambda function over the Postgres store on Aurora through RDS.Connect, the wake as one SQS queue per class, and a drain function on those queues, wired by Alchemy.",
 	"license": "MIT",
 	"scripts": {
 		"deploy": "alchemy deploy",
@@ -16,6 +16,8 @@
 		"causalog": "workspace:*",
 		"@causalog/alchemy": "workspace:*",
 		"@causalog/postgres": "workspace:*",
+		"@causalog/projection": "workspace:*",
+		"@causalog/projection-postgres": "workspace:*",
 		"pg": "^8.16.3"
 	},
 	"devDependencies": {

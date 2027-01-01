@@ -283,7 +283,7 @@ const millisOf = (input: Duration.Input | undefined) =>
 	input === undefined ? 0 : Duration.toMillis(Duration.fromInputUnsafe(input))
 
 describePg("CausalogAws.drain (#209)", () => {
-	it.live.fails(
+	it.live(
 		"#209: an SQS batch of wakes steps the projectors and a read sees the projection",
 		() =>
 			Effect.gen(function* () {
@@ -294,7 +294,6 @@ describePg("CausalogAws.drain (#209)", () => {
 						expect(setup.signals).toHaveLength(2)
 						const event = sqsEvent(setup.signals.map((signal) => encodeSignal(signal)))
 
-						// @ts-expect-error #209: not built yet
 						const consume: AwsDrain = CausalogAws.drain(Counter, {
 							classes: ["INTERACTIVE", "NEAR"],
 							projectors: [setup.interactive, setup.near],
@@ -318,7 +317,6 @@ describePg("CausalogAws.drain (#209)", () => {
 						yield* setup.append("Counted", [4, 5])
 						const event = sqsEvent(setup.signals.map((signal) => encodeSignal(signal)))
 
-						// @ts-expect-error #209: not built yet
 						const consume: AwsDrain = CausalogAws.drain(Counter, {
 							classes: ["INTERACTIVE", "NEAR"],
 							projectors: [setup.interactive, setup.near],
@@ -336,7 +334,7 @@ describePg("CausalogAws.drain (#209)", () => {
 		30_000
 	)
 
-	it.live.fails(
+	it.live(
 		"#209: a batch answers per message, by the same rules as the Worker's drain",
 		() =>
 			Effect.gen(function* () {
@@ -357,7 +355,6 @@ describePg("CausalogAws.drain (#209)", () => {
 						const capturing = Logger.make(({ logLevel, message, fiber }) => {
 							if (logLevel === "Warn") warnings.push(logText(message, fiber.getRef(References.CurrentLogAnnotations)))
 						})
-						// @ts-expect-error #209: not built yet
 						const consume: AwsDrain = CausalogAws.drain(Counter, {
 							classes: ["INTERACTIVE", "NEAR"],
 							projectors: [setup.interactive, setup.near, setup.broken],
@@ -386,7 +383,6 @@ describePg("CausalogAws.drain (#209)", () => {
 						expect(setup.signals.map((signal) => signal.tags)).toEqual([["Noted"]])
 						const event = sqsEvent(setup.signals.map((signal) => encodeSignal(signal)))
 
-						// @ts-expect-error #209: not built yet
 						const consume: AwsDrain = CausalogAws.drain(Counter, {
 							classes: ["INTERACTIVE"],
 							projectors: [setup.interactive, setup.near],
@@ -451,13 +447,11 @@ const loan = (seq: number) => ({ position: sequencePosition(seq), tags: ["LoanOp
 const book = (seq: number) => ({ position: sequencePosition(seq), tags: ["BookAdded"] })
 
 describe("CausalogAws.wake (#209)", () => {
-	it.effect.fails("#209: every append reaches the minute queue, and an idle model runs nothing", () =>
+	it.effect("#209: every append reaches the minute queue, and an idle model runs nothing", () =>
 		Effect.gen(function* () {
 			// The queues: ANALYTIC as well, with its dead-letter queue, under the model's logical ids.
 			const declared = yield* CausalogAws.wakeQueues(Lending).pipe(Effect.provide(stackLayer()))
-			// @ts-expect-error #209: not built yet
 			const analyticQueue = declared.ANALYTIC as unknown as DeclaredQueue
-			// @ts-expect-error #209: not built yet
 			const analyticDeadLetter = declared.deadLetters.ANALYTIC as unknown as DeclaredQueue
 			expect(analyticQueue.LogicalId).toBe("LendingWakeANALYTIC")
 			expect(analyticDeadLetter.LogicalId).toBe("LendingWakeANALYTICDeadLetter")
@@ -469,7 +463,6 @@ describe("CausalogAws.wake (#209)", () => {
 				Effect.gen(function* () {
 					const stack = stackLayer()
 					const queues = yield* CausalogAws.wakeQueues(Lending).pipe(Effect.provide(stack))
-					// @ts-expect-error #209: not built yet
 					const analyticFqn: string = queues.ANALYTIC.FQN
 					const fqn = { INTERACTIVE: queues.INTERACTIVE.FQN, NEAR: queues.NEAR.FQN, ANALYTIC: analyticFqn }
 					const sinks = recordingSinks(failing(fqn))
@@ -550,7 +543,7 @@ const handlerContextOf = (remainingMillis: number) => ({
 })
 
 describePg("CausalogAws.consumeWakes (#209)", () => {
-	it.live.fails(
+	it.live(
 		"#209: consumeWakes subscribes one function to the three queues",
 		() =>
 			withSetup("aws_drain_c5_events", (setup) =>
@@ -559,7 +552,6 @@ describePg("CausalogAws.consumeWakes (#209)", () => {
 					const stack = stackOf()
 					// The function's construction phase: one call subscribes it to the wake's queues.
 					const subscribe = typed<void, unknown, Construction>()(
-						// @ts-expect-error #209: not built yet
 						CausalogAws.consumeWakes(Counter, {
 							projectors: [setup.interactive, setup.near, setup.analytic],
 							services: Layer.succeedContext(setup.context),
@@ -589,7 +581,6 @@ describePg("CausalogAws.consumeWakes (#209)", () => {
 					expect(millisOf(near.queue.Props.visibilityTimeout)).toBeGreaterThanOrEqual(60_000)
 					expect(millisOf(analytic.queue.Props.visibilityTimeout)).toBeGreaterThanOrEqual(180_000)
 
-					// @ts-expect-error #209: not built yet
 					const handler = Layer.succeed(Internal.Lambda.HandlerContext, handlerContextOf(20_000))
 
 					// An empty batch runs no SQL statement.
@@ -630,7 +621,7 @@ describePg("CausalogAws.consumeWakes (#209)", () => {
 		30_000
 	)
 
-	it.live.fails(
+	it.live(
 		"#209: the drain's budget is the invocation's remaining time less a margin",
 		() =>
 			Effect.gen(function* () {
@@ -641,9 +632,7 @@ describePg("CausalogAws.consumeWakes (#209)", () => {
 					[10_000, "1 second", 9_000],
 					[2_000, undefined, 0],
 				] as const) {
-					// @ts-expect-error #209: not built yet
 					const handler = Layer.succeed(Internal.Lambda.HandlerContext, handlerContextOf(left))
-					// @ts-expect-error #209: not built yet
 					const layer: Layer.Layer<Budget> = Layer.provide(CausalogAws.layerBudget(margin === undefined ? {} : { margin }), handler)
 					const read = yield* remaining.pipe(Effect.provide(layer))
 					expect(Duration.toMillis(read), `${left} ms left, margin ${margin ?? "default"}`).toBe(expected)
@@ -654,7 +643,6 @@ describePg("CausalogAws.consumeWakes (#209)", () => {
 					Effect.gen(function* () {
 						const source = recordingEventSource()
 						const subscribe = typed<void, unknown, Construction>()(
-							// @ts-expect-error #209: not built yet
 							CausalogAws.consumeWakes(Counter, {
 								projectors: [setup.interactive],
 								services: Layer.succeedContext(setup.context),
@@ -665,7 +653,6 @@ describePg("CausalogAws.consumeWakes (#209)", () => {
 						yield* setup.append("Counted", [1, 2])
 						const event = sqsEvent(setup.signals.map((signal) => encodeSignal(signal)))
 
-						// @ts-expect-error #209: not built yet
 						const handler = Layer.succeed(Internal.Lambda.HandlerContext, handlerContextOf(2_000))
 						const response = yield* invoke(consumerOf(source.registered, "CounterWakeINTERACTIVE"), event, handler)
 
@@ -674,6 +661,53 @@ describePg("CausalogAws.consumeWakes (#209)", () => {
 					})
 				)
 			}),
+		30_000
+	)
+
+	it.live(
+		"consumeWakes: a given budget or margin, and services that fail to build",
+		() =>
+			withSetup("aws_drain_options_events", (setup) =>
+				Effect.gen(function* () {
+					/** The NEAR queue's consumer of `consumeWakes` with `options`, over the NEAR projector. */
+					const nearConsumer = (options: {
+						readonly budget?: Duration.Input
+						readonly margin?: Duration.Input
+						readonly services?: Layer.Layer<Services, string>
+					}) =>
+						Effect.gen(function* () {
+							const source = recordingEventSource()
+							yield* CausalogAws.consumeWakes(Counter, {
+								projectors: [setup.near],
+								services: options.services ?? Layer.succeedContext(setup.context),
+								...(options.budget === undefined ? {} : { budget: options.budget }),
+								...(options.margin === undefined ? {} : { margin: options.margin }),
+							}).pipe(Effect.provide(Layer.mergeAll(source.layer, stackLayer())))
+							return consumerOf(source.registered, "CounterWakeNEAR")
+						})
+					const latest = () => sqsEvent([encodeSignal(setup.signals[setup.signals.length - 1]!)])
+
+					// A given budget: no handler context is read.
+					yield* setup.append("Noted", [1])
+					const budgeted = yield* nearConsumer({ budget: "20 seconds" })
+					expect(failedIds(yield* invoke(budgeted, latest(), Layer.empty))).toEqual([])
+					expect(yield* setup.checkpoint(setup.near)).toBe(yield* setup.head)
+
+					// A margin of 1 second leaves 1 of 2 seconds: enough for the step.
+					yield* setup.append("Noted", [2])
+					const margined = yield* nearConsumer({ margin: "1 second" })
+					const handler = Layer.succeed(Internal.Lambda.HandlerContext, handlerContextOf(2_000))
+					expect(failedIds(yield* invoke(margined, latest(), handler))).toEqual([])
+					expect(yield* setup.checkpoint(setup.near)).toBe(yield* setup.head)
+
+					// Services that fail to build fail the batch, so SQS delivers every message again.
+					yield* setup.append("Noted", [3])
+					const broken = yield* nearConsumer({ budget: "20 seconds", services: Layer.effectContext(Effect.fail("down")) })
+					const exit = yield* Effect.exit(invoke(broken, latest(), Layer.empty))
+					expect(exit._tag).toBe("Failure")
+					expect(yield* setup.checkpoint(setup.near)).toBeLessThan(yield* setup.head)
+				})
+			),
 		30_000
 	)
 })

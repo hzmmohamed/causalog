@@ -6,7 +6,7 @@ Alchemy resources and Layers for causalog. It is the only package of the reposit
 `pnpm alchemy-imports` enforces both.
 
 Entries: `.` (deploy-time constructs, L07), `./Cloudflare` (the Worker's Postgres Layer, L05a, `serve`, L13, and `drain`, C13)
-and `./Aws` (the Postgres store on a Lambda function and the wake's queues, L05b). Peers: `causalog`,
+and `./Aws` (the Postgres store on a Lambda function and the wake's queues, L05b, and the drain on them, L06). Peers: `causalog`,
 `@causalog/postgres`, `@causalog/api`, `@effect/sql-pg`, `pg`, `effect`, `alchemy` and, for `./Cloudflare`,
 `@alchemy.run/cloudflare`, for `./Aws`, `@alchemy.run/aws`, in the range [`COMPATIBILITY.md`](COMPATIBILITY.md)
 lists as tested. Each of the two is needed only by its entry.
@@ -141,9 +141,10 @@ TLS is encrypted but does not verify the server's certificate (what `RDS.Connect
 
 `wake(model, { interactiveTags, debounce? })`: the `Wake` over the model's queues, `Wake.fromSinks` with an
 `SQS.QueueSink` on each. A signal with an `interactiveTags` tag goes to the INTERACTIVE queue at once; every other
-goes to NEAR, debounced per instance (2 seconds unless given). Build it once per instance, in the construction
-phase. `wakeQueues(model)` declares the queues: one per class, each with a dead-letter queue, under logical ids from
-the model's name, so the writer's wake and a drain's event source name the same queues. `fromSqs(event)` reads an
+goes to NEAR, debounced per instance (2 seconds unless given); every signal also goes to the ANALYTIC queue at once.
+Build it once per instance, in the construction phase. `wakeQueues(model)` declares the queues: one per class
+(INTERACTIVE, NEAR, ANALYTIC), each with a dead-letter queue, under logical ids from the model's name, so the writer's
+wake and the drain's `consumeWakes` name the same queues. `fromSqs(event)` reads an
 SQS batch back as `{ signals: [{ messageId, signal }], failed: [{ messageId }] }`; a body that is not a signal is a
 failed item, not a failure.
 
@@ -160,4 +161,34 @@ export default class Writer extends AWS.Lambda.Function<Writer>()(
 ) {}
 ```
 
-[`examples/aws`](../../examples/aws) is the whole stack: the network, the Aurora cluster, the queues and the writer.
+`consumeWakes(model, { projectors, services, budget?, margin? })`: subscribes the drain function to the three queues,
+in its construction phase (with `AWS.Lambda.QueueEventSource` provided). The INTERACTIVE queue's batches are not
+gathered and step the INTERACTIVE and NEAR projectors; NEAR's are gathered for up to 2 seconds, with the same
+projectors; ANALYTIC's for up to a minute, and step every projector. There is no schedule: an idle model invokes
+nothing and sends the database no query. Each batch builds `services` (the store and a `SqlClient` on the projectors'
+database) and runs `drain` within `budget`, or within the invocation's remaining time less `margin` (3 seconds), which
+`layerBudget({ margin? })` reads from Lambda's handler context. An empty batch builds nothing. `drain(model, {
+classes, budget?, projectors? })` is one queue's handler: the Lambda SQS event in, the partial-batch response out, by
+the Worker drain's rules (a message left behind is named in `batchItemFailures`; a body that is not a signal is
+deleted, with one warning naming its id). The queues' visibility timeouts follow AWS's advice for a drain function
+whose timeout is at most 60 seconds: six times that plus the batching window (6 minutes, 6 minutes 2 seconds for NEAR,
+7 minutes for ANALYTIC). They are fixed, since the writer and the stack declare the same queues without knowing the
+drain's timeout. A longer timeout means a batch whose function crashed or timed out waits up to that long before it is delivered again; in exchange, a batch Lambda throttles is not counted towards the dead-letter queue's 5 receives. A drain timeout above the visibility timeout is refused by AWS; one between
+60 seconds and it risks a batch delivered again while it still runs.
+
+```ts
+export default class Drain extends AWS.Lambda.Function<Drain>()(
+	"Drain",
+	{ main: import.meta.url, timeout: Duration.seconds(60) },
+	Effect.gen(function* () {
+		const { events } = yield* Database
+		const store = yield* CausalogAws.layerPostgres(shipping, events.cluster, { connect: { secret: events.secret } })
+		const services = Layer.merge(store.pipe(Layer.provide(Wake.layerNone)), projectorsClient)
+		yield* CausalogAws.consumeWakes(Shipping, { projectors, services })
+		return {}
+	}).pipe(Effect.provide(Layer.mergeAll(AWS.RDS.ConnectHttp, AWS.Lambda.QueueEventSource)))
+) {}
+```
+
+[`examples/aws`](../../examples/aws) is the whole stack: the network, the Aurora cluster, the queues, the writer and
+the drain.

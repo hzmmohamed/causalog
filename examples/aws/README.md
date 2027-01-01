@@ -1,20 +1,23 @@
-# The shipping company's writer on AWS
+# The shipping company on AWS
 
-The writer side of the AWS stack (`docs/architecture/alchemy-integration.md` §3.3): a Lambda function over the
-Postgres store on an Aurora PostgreSQL cluster, and the wake as one SQS queue per class, all from
-`@causalog/alchemy/Aws`. No `.ts` file here reads an environment variable: the deploy writes the bindings (the
-cluster's address and login secret, the queues) and grants the function exactly those.
+The AWS stack (`docs/architecture/alchemy-integration.md` §3.3): a writer Lambda function over the Postgres store on an
+Aurora PostgreSQL cluster, the wake as one SQS queue per class, and a drain function on those queues that keeps a
+projection of the scans, all from `@causalog/alchemy/Aws`. No `.ts` file here reads an environment variable: the
+deploy writes the bindings (the cluster's address and login secret, the queues) and grants each function exactly
+those.
 
 | File | What it is |
 |---|---|
-| `alchemy.run.ts` | the stack: the model's gate, the network and the cluster, the wake's queues (`CausalogAws.wakeQueues`, called once here), the writer |
+| `alchemy.run.ts` | the stack: the model's gate, the network and the cluster, the wake's queues (`CausalogAws.wakeQueues`, called once here), the writer, the drain |
 | `src/Shipping.ts` | the model: a package registered, then scanned; a scan is INTERACTIVE |
 | `src/Database.ts` | the VPC, the security groups and the Aurora cluster, yielded by the stack and the writer alike |
-| `src/Writer.ts` | the function: `CausalogAws.layerPostgres` per execution, `CausalogAws.wake` once per instance |
-| `src/schema.ts` | the store's schema, applied by hand until the stack applies it inside the VPC (todo L07), with the cluster's secret and, to verify TLS, the RDS CA bundle |
+| `src/Writer.ts` | the writer function: `CausalogAws.layerPostgres` per execution, `CausalogAws.wake` once per instance |
+| `src/Scans.ts` | the drain's projector: each scan as a row of `shipping_read.scans`, INTERACTIVE |
+| `src/Drain.ts` | the drain function: `CausalogAws.consumeWakes` on the three queues, the store and the projectors' client per batch; a 60-second timeout |
+| `src/schema.ts` | the store's schema and the projector's tables, applied by hand until the stack applies them inside the VPC (todo L07), with the cluster's secret and, to verify TLS, the RDS CA bundle |
 
-The drain that consumes the queues is todo L06. The package's tests prove the Layers with stand-in bindings over a
-local Postgres (`packages/alchemy/src/test/Aws*.test.ts`); a run in an AWS account is the check below.
+The package's tests prove the Layers and the drain with stand-in bindings over a local Postgres
+(`packages/alchemy/src/test/Aws*.test.ts`); a run in an AWS account is the check below.
 
 ## The store's TLS
 
@@ -43,7 +46,7 @@ pnpm exec alchemy deploy --stage <stage>
 The deploy prints the stack's outputs. Set them in the shell (bash):
 
 ```sh
-URL=<url>; CLUSTER=<cluster>; SECRET=<secret>; NEAR=<near>; INTERACTIVE=<interactive>
+URL=<url>; CLUSTER=<cluster>; SECRET=<secret>
 ```
 
 Apply the store's schema once, from a host in the VPC: AWS CloudShell, "Create VPC environment", on one of the
@@ -61,14 +64,19 @@ rm secret.json
 ```
 
 The login is read from the secret's JSON, so its password needs no encoding. Then, from any shell with the outputs
-set, append through the function and read the queues:
+set, append through the writer:
 
 ```sh
 curl -X POST "$URL?ref=PKG-1"                               # a registration: NEAR
 curl -X POST "$URL?package=<id from the answer>&at=depot"   # a scan: INTERACTIVE
-aws sqs receive-message --queue-url "$NEAR"
-aws sqs receive-message --queue-url "$INTERACTIVE"
 ```
 
-Each answer carries the append's position; each queue holds one message, the JSON of a `Wake.Signal` with that
-position and its tag. `pnpm exec alchemy destroy --stage <stage>` removes the stack.
+Each answer carries the append's position. The drain consumes the queues, so they stay empty; within about a second
+of the scan, its row is in the projection. From the CloudShell above, with the secret's username, and its password
+when asked:
+
+```sh
+psql "host=$CLUSTER dbname=shipping user=<username> sslmode=require" -c "SELECT * FROM shipping_read.scans"
+```
+
+`pnpm exec alchemy destroy --stage <stage>` removes the stack.

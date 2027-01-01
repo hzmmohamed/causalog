@@ -4,23 +4,27 @@
  *     import * as CausalogAws from "@causalog/alchemy/Aws"
  *
  * This entry holds the Postgres store on a function ({@link layerPostgres}, over `RDS.Connect`), the wake as one SQS
- * queue per class ({@link wake}, {@link wakeQueues}), and {@link fromSqs}, which reads an SQS batch back as wake
- * signals. Drains, schedules, archive, blobs and identity come later
- * (`docs/architecture/alchemy-integration.md` §3.2). No environment variable is read: the deploy writes the
+ * queue per class ({@link wake}, {@link wakeQueues}), {@link fromSqs}, which reads an SQS batch back as wake
+ * signals, and the drain on those queues: {@link consumeWakes} subscribes one function to all three, {@link drain}
+ * is one queue's handler, and {@link layerBudget} gives it the invocation's time. Archive, blobs and identity come
+ * later (`docs/architecture/alchemy-integration.md` §3.2). No environment variable is read: the deploy writes the
  * bindings, and the function reaches the database and the queues through them.
  *
  * @module
  */
 import { PgClient } from "@effect/sql-pg"
-import { Duration, Effect, Layer, Redacted, Schema as S, Sink } from "effect"
+import { Duration, Effect, Layer, Redacted, Schema as S, Sink, Stream } from "effect"
 import { Postgres } from "@causalog/postgres"
 import type { PostgresStoreOptions } from "@causalog/postgres"
-import { Wake } from "causalog/store"
+import { Budget, Wake } from "causalog/store"
+import type { EventStoreReader, Sequenced } from "causalog/store"
 import type { Registry } from "causalog"
 import { storageFailureOf } from "causalog/store/authoring"
 import type { Model } from "causalog"
-import { RDS, SQS, Stack } from "./internal/alchemy.js"
+import type { SqlClient } from "effect/sql"
+import { Lambda, RDS, SQS, Stack } from "./internal/alchemy.js"
 import type { RuntimeContext } from "./internal/alchemy.js"
+import * as SharedDrain from "./internal/drain.js"
 
 // --- layerPostgres ---
 
@@ -187,34 +191,64 @@ export interface WakeQueues {
 	readonly INTERACTIVE: SQS.Queue
 	/** Every other signal, debounced per instance. */
 	readonly NEAR: SQS.Queue
+	/**
+	 * Every signal, each sent at once: its consumer gathers them for up to a minute ({@link consumeWakes}), and wakes
+	 * the ANALYTIC projectors. An idle model sends it nothing, so nothing runs.
+	 */
+	readonly ANALYTIC: SQS.Queue
 	/** Where a message goes after it was received 5 times without being deleted. */
 	readonly deadLetters: {
 		readonly INTERACTIVE: SQS.Queue
 		readonly NEAR: SQS.Queue
+		readonly ANALYTIC: SQS.Queue
 	}
 }
 
 /** How many receives a wake message gets before it moves to its dead-letter queue. */
 const deadLetterAfter = 5
 
+/** The wake's classes, each with its queue. */
+type WakeClass = "INTERACTIVE" | "NEAR" | "ANALYTIC"
+
+/**
+ * How long a received message stays hidden: six times a drain function's timeout of 60 seconds, plus the consumer's
+ * batching window, as AWS advises for a Lambda event source. Fixed, not derived from the drain function: the writer
+ * and the stack declare the same queues and do not know its timeout.
+ */
+const visibilityTimeout: Record<WakeClass, Duration.Input> = {
+	INTERACTIVE: "6 minutes",
+	NEAR: "362 seconds",
+	ANALYTIC: "7 minutes",
+}
+
 /** One class's queue and its dead-letter queue, with logical ids from the model's name. */
-const classQueue = (model: string, wakeClass: string) =>
+const classQueue = (model: string, wakeClass: WakeClass) =>
 	Effect.gen(function* () {
 		const declare = yield* SQS.Queue
 		const deadLetter = yield* declare(`${model}Wake${wakeClass}DeadLetter`, {
 			messageRetentionPeriod: "14 days",
 		})
 		const queue = yield* declare(`${model}Wake${wakeClass}`, {
+			visibilityTimeout: visibilityTimeout[wakeClass],
 			redrivePolicy: { deadLetterTargetArn: deadLetter.queueArn, maxReceiveCount: deadLetterAfter },
 		})
 		return { queue, deadLetter }
 	})
 
 /**
- * The wake's queues in the stack: one SQS queue per wake class (`INTERACTIVE`, `NEAR`), each with a dead-letter
- * queue, under logical ids made from the model's name (`<Model>WakeINTERACTIVE`, `<Model>WakeNEAR`, and
- * `…DeadLetter`). The ids are stable, so every call in one stack names the same queues: the writer's
- * {@link wake} and the drain's event source agree without either passing a URL.
+ * The wake's queues in the stack: one SQS queue per wake class (`INTERACTIVE`, `NEAR`, `ANALYTIC`), each with a
+ * dead-letter queue, under logical ids made from the model's name (`<Model>WakeINTERACTIVE`, `<Model>WakeNEAR`,
+ * `<Model>WakeANALYTIC`, and `…DeadLetter`). The ids are stable, so every call in one stack names the same queues:
+ * the writer's {@link wake} and the drain's {@link consumeWakes} agree without either passing a URL.
+ *
+ * A received message stays hidden for six times a drain function's timeout of 60 seconds plus its consumer's batching
+ * window, as AWS advises: 6 minutes (INTERACTIVE), 6 minutes 2 seconds (NEAR), 7 minutes (ANALYTIC). The values are
+ * fixed, since the writer and the stack declare the same queues and do not know the drain function's timeout. A batch
+ * whose function crashed or timed out therefore waits up to that long before it is delivered again; in exchange, a
+ * batch Lambda throttles is not counted towards the 5 receives after which a message moves to its dead-letter queue,
+ * where it is kept 14 days. A drain function's timeout above the visibility timeout is refused by AWS when the
+ * event-source mapping is created; one between 60 seconds and the visibility timeout is accepted, but a batch may
+ * then be delivered again while it is still running.
  *
  * Call it in the stack, or in a function's construction phase; it needs only the stack.
  *
@@ -225,11 +259,11 @@ const classQueue = (model: string, wakeClass: string) =>
  * import * as CausalogAws from "@causalog/alchemy/Aws"
  * import { Library } from "./library.js"
  *
- * // The stack's body, once: `LibraryWakeINTERACTIVE`, `LibraryWakeNEAR` and their dead-letter queues.
- * // `CausalogAws.wake(Library, …)` in a function names the same queues.
+ * // The stack's body, once: `LibraryWakeINTERACTIVE`, `LibraryWakeNEAR`, `LibraryWakeANALYTIC` and their
+ * // dead-letter queues. `CausalogAws.wake(Library, …)` in a function names the same queues.
  * export const resources = Effect.gen(function* () {
  *   const queues = yield* CausalogAws.wakeQueues(Library)
- *   return { interactive: queues.INTERACTIVE.queueUrl, near: queues.NEAR.queueUrl }
+ *   return { interactive: queues.INTERACTIVE.queueUrl, near: queues.NEAR.queueUrl, analytic: queues.ANALYTIC.queueUrl }
  * })
  * ```
  *
@@ -242,10 +276,12 @@ export const wakeQueues = (model: Model.Model): Effect.Effect<WakeQueues, never,
 		yield* Stack
 		const interactive = yield* classQueue(model.name, "INTERACTIVE")
 		const near = yield* classQueue(model.name, "NEAR")
+		const analytic = yield* classQueue(model.name, "ANALYTIC")
 		return {
 			INTERACTIVE: interactive.queue,
 			NEAR: near.queue,
-			deadLetters: { INTERACTIVE: interactive.deadLetter, NEAR: near.deadLetter },
+			ANALYTIC: analytic.queue,
+			deadLetters: { INTERACTIVE: interactive.deadLetter, NEAR: near.deadLetter, ANALYTIC: analytic.deadLetter },
 		}
 	})
 
@@ -272,11 +308,14 @@ const bodies = <E, R>(sink: Sink.Sink<void, SQS.QueueSinkEntry, ReadonlyArray<SQ
 /**
  * The {@link Wake} of a function, over the model's {@link wakeQueues}: `Wake.fromSinks` with an `SQS.QueueSink` on
  * each queue. A signal with an `interactiveTags` tag goes to INTERACTIVE at once; any other goes to NEAR, debounced
- * per instance (`debounce`, 2 seconds unless given). Each message is the JSON of a `Wake.Signal`. `notify` never
- * fails: a send that fails is logged, and the append it follows has committed.
+ * per instance (`debounce`, 2 seconds unless given). Every signal also goes to ANALYTIC at once, whose consumer
+ * gathers them for a minute: it wakes the ANALYTIC projectors, and repairs a NEAR trailing send lost when the
+ * function was frozen inside its window. Each message is the JSON of a `Wake.Signal`. `notify` never fails: a send
+ * that fails is logged, the other queues are still sent theirs, and the append it follows has committed.
  *
  * Build it in the function's construction phase, so its window outlives one execution, and provide it under
- * {@link layerPostgres}'s Layer. It binds a sender to each queue: the deploy grants `sqs:SendMessage` on those two only.
+ * {@link layerPostgres}'s Layer. It binds a sender to each queue: the deploy grants `sqs:SendMessage` on those three
+ * only.
  *
  * **Example** (Waking the drains after each append)
  *
@@ -324,13 +363,33 @@ export const wake = (
 			const queues = yield* wakeQueues(model)
 			const now = yield* SQS.QueueSink(queues.INTERACTIVE)
 			const near = yield* SQS.QueueSink(queues.NEAR)
-			return Wake.fromSinks({
+			const analytic = bodies(yield* SQS.QueueSink(queues.ANALYTIC))
+			const classed = Wake.fromSinks({
 				now: bodies(now),
 				near: bodies(near),
 				debounce: options.debounce ?? "2 seconds",
 				interactiveTags: options.interactiveTags,
 			})
+			return {
+				// Neither send waits for the other; neither fails.
+				notify: (signal: Wake.Signal) =>
+					Effect.all([classed.notify(signal), sendEvery(analytic, signal)], { concurrency: 2, discard: true }),
+			}
 		})
+	)
+
+const encodeSignal = S.encodeEffect(S.fromJsonString(Wake.Signal))
+
+/** Sends `signal` to the ANALYTIC queue; never fails, a failure or a defect is logged. */
+const sendEvery = <E, R>(sink: Sink.Sink<unknown, string, unknown, E, R>, signal: Wake.Signal) =>
+	encodeSignal(signal).pipe(
+		Effect.flatMap((message) => Stream.run(Stream.make(message), sink)),
+		Effect.exit,
+		Effect.flatMap((exit) =>
+			exit._tag === "Success"
+				? Effect.void
+				: Effect.logWarning("wake send failed", { to: "ANALYTIC", position: signal.position, cause: exit.cause })
+		)
 	)
 
 // --- fromSqs ---
@@ -394,4 +453,286 @@ export const fromSqs = (event: SqsEvent): Effect.Effect<SqsWakes> =>
 			else failed.push({ messageId: record.messageId })
 		}
 		return { signals, failed }
+	})
+
+// --- drain ---
+
+/**
+ * A declared projector as {@link drain} steps it: the one `Projector.for(registry)…build()` of
+ * `@causalog/projection-postgres` returns, or anything with its catch-up unit.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
+export interface DrainProjector extends SharedDrain.Projector {}
+
+/**
+ * The options of {@link drain}.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
+export interface AwsDrainOptions {
+	/**
+	 * The freshness classes this handler steps: the tiers its projectors declare (`Freshness.INTERACTIVE`, `NEAR` or
+	 * `ANALYTIC`, or the tier of `Freshness.of(duration)`). A projector of another class, or with no declared
+	 * freshness, is left alone.
+	 */
+	readonly classes: ReadonlyArray<"INTERACTIVE" | "NEAR" | "ANALYTIC">
+	/**
+	 * The budget of one batch's run: no step starts after it, and the one in flight rolls back. Without it, the run
+	 * reads the `Budget` service of `causalog/store` when it starts ({@link layerBudget}'s, from the invocation).
+	 */
+	readonly budget?: Duration.Input
+	/** The declared projectors, set up by the deploy step (the drain runs no setup); none by default. */
+	readonly projectors?: ReadonlyArray<DrainProjector>
+}
+
+/**
+ * Lambda's partial-batch response, as {@link drain} answers it: the message ids to deliver again. Every other
+ * message of the batch is deleted.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
+export interface SqsBatchResponse {
+	readonly batchItemFailures: Array<{ readonly itemIdentifier: string }>
+}
+
+/**
+ * The handler of a wake queue's batches that steps the declared projectors of `classes`: it takes the Lambda SQS
+ * event (`SQS.consumeQueueMessages`'s handler is given it) and answers Lambda's partial-batch response.
+ *
+ * A batch is one run of the drain (`Drain.run` of `@causalog/projection-hosting`) within `budget`: each projector of
+ * `classes` whose events a signal of the batch names is stepped to the store's head. A message whose projectors all
+ * reached the head (or were stepped by whoever holds their lock) is deleted, as is one no projector of `classes`
+ * reads; one whose projectors the run left behind (the budget ran out, a step failed, a row is paused) is named in
+ * `batchItemFailures`, so SQS delivers it again after the queue's visibility timeout, and moves it to the
+ * dead-letter queue after 5 receives. A body that is not a wake signal is deleted, since a retry would never read it,
+ * with one warning log that names the message id. These are the rules of `CausalogCloudflare.drain`.
+ *
+ * The projectors of a batch are stepped one at a time, so a slow one can use up the budget: the ones after it end
+ * short of the head and their messages are delivered again.
+ *
+ * Provide the handler the store (the Layer {@link layerPostgres} returns) and a `SqlClient` on the projectors'
+ * database, both built per invocation. The drain runs no setup and never fails: every problem is a projector's
+ * outcome. {@link consumeWakes} subscribes a function to the three queues with it.
+ *
+ * **Example** (The handler of one wake queue)
+ *
+ * ```ts
+ * import { Effect, Layer } from "effect"
+ * import type { SqlClient } from "effect/sql"
+ * import * as CausalogAws from "@causalog/alchemy/Aws"
+ * import { Library } from "./library.js"
+ *
+ * // `projectors` are the declared projectors (`Projector.for(library)…build()`); `services` builds the store
+ * // (`CausalogAws.layerPostgres`'s Layer) and the projectors' client, per invocation.
+ * export const handlerOf = (
+ *   projectors: ReadonlyArray<CausalogAws.DrainProjector>,
+ *   services: Layer.Layer<CausalogAws.AwsPostgresServices | SqlClient.SqlClient>
+ * ) => {
+ *   const process = CausalogAws.drain(Library, { classes: ["INTERACTIVE", "NEAR"], budget: "20 seconds", projectors })
+ *   // What `SQS.consumeQueueMessages(queue, handler)` takes.
+ *   return (event: CausalogAws.SqsEvent) => process(event).pipe(Effect.provide(services))
+ * }
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
+ */
+export function drain(
+	model: Model.Model,
+	options: AwsDrainOptions & { readonly budget: Duration.Input }
+): (event: SqsEvent) => Effect.Effect<SqsBatchResponse, never, SqlClient.SqlClient | EventStoreReader | Sequenced>
+export function drain(
+	model: Model.Model,
+	options: AwsDrainOptions
+): (
+	event: SqsEvent
+) => Effect.Effect<SqsBatchResponse, never, SqlClient.SqlClient | EventStoreReader | Sequenced | Budget>
+export function drain(
+	model: Model.Model,
+	options: AwsDrainOptions
+): (event: SqsEvent) => Effect.Effect<SqsBatchResponse, never, SharedDrain.Services | Budget> {
+	const step = SharedDrain.stepper(options)
+	return (event) =>
+		Effect.gen(function* () {
+			const { signals } = yield* SharedDrain.signalsOf(
+				event.Records.map((record) => ({ id: record.messageId, body: record.body })),
+				"deleted"
+			)
+			const reached = yield* step(signals.map(({ signal }) => signal))
+			return {
+				batchItemFailures: signals
+					.filter((_, i) => !reached[i])
+					.map(({ message }) => ({ itemIdentifier: message.id })),
+			}
+		}).pipe(Effect.annotateLogs({ model: model.name }))
+}
+
+// --- layerBudget ---
+
+/**
+ * The options of {@link layerBudget}.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
+export interface AwsBudgetOptions {
+	/**
+	 * The time kept back from the invocation's remaining time: for the step in flight to roll back and the response
+	 * to be sent. 3 seconds unless given; Alchemy interrupts a handler one second before Lambda's own limit, so keep it
+	 * above a second.
+	 */
+	readonly margin?: Duration.Input
+}
+
+/**
+ * The `Budget` of `causalog/store` for one Lambda invocation: at each read, the time the invocation has left
+ * (`context.getRemainingTimeInMillis()`, from Alchemy's `Lambda.HandlerContext`) less `margin` (3 seconds unless
+ * given), never below zero. A drain run without its own budget reads it when it starts.
+ *
+ * Provide it to a handler, where the Lambda dispatcher provides the handler context; {@link consumeWakes} does so
+ * when it is given no `budget`.
+ *
+ * **Example** (A drain that runs for the invocation's time)
+ *
+ * ```ts
+ * import { Effect, Layer } from "effect"
+ * import type { SqlClient } from "effect/sql"
+ * import * as CausalogAws from "@causalog/alchemy/Aws"
+ * import { Library } from "./library.js"
+ *
+ * export const handlerOf = (
+ *   projectors: ReadonlyArray<CausalogAws.DrainProjector>,
+ *   services: Layer.Layer<CausalogAws.AwsPostgresServices | SqlClient.SqlClient>
+ * ) => {
+ *   // No `budget`: the run reads the invocation's remaining time, less 5 seconds.
+ *   const process = CausalogAws.drain(Library, { classes: ["NEAR"], projectors })
+ *   return (event: CausalogAws.SqsEvent) =>
+ *     process(event).pipe(Effect.provide(Layer.merge(services, CausalogAws.layerBudget({ margin: "5 seconds" }))))
+ * }
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
+ */
+export const layerBudget = (options: AwsBudgetOptions = {}): Layer.Layer<Budget, never, Lambda.HandlerContext> => {
+	const margin = Duration.toMillis(Duration.fromInputUnsafe(options.margin ?? "3 seconds"))
+	return Layer.effect(
+		Budget,
+		Effect.gen(function* () {
+			const context = yield* Lambda.HandlerContext
+			return {
+				remaining: Effect.sync(() => Duration.millis(Math.max(0, context.getRemainingTimeInMillis() - margin))),
+			}
+		})
+	)
+}
+
+// --- consumeWakes ---
+
+/**
+ * The options of {@link consumeWakes}.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
+export interface ConsumeWakesOptions<E = never, R = never> {
+	/** The declared projectors, set up by the deploy step; each is stepped by the queues of its class. */
+	readonly projectors: ReadonlyArray<DrainProjector>
+	/**
+	 * What a batch's run needs, built per invocation: the store ({@link layerPostgres}'s Layer, with its `Wake`) and a
+	 * `SqlClient` on the projectors' database. It may need what the Lambda dispatcher provides a handler
+	 * (`RuntimeContext`, `Lambda.HandlerContext`, `Scope`) and nothing else. If it fails to build, the batch fails and
+	 * SQS delivers every message again.
+	 */
+	readonly services: Layer.Layer<SharedDrain.Services, E, R>
+	/** One batch's budget. Unless given, the invocation's remaining time less `margin` ({@link layerBudget}). */
+	readonly budget?: Duration.Input
+	/** The margin of {@link layerBudget}, when no `budget` is given: 3 seconds unless given. */
+	readonly margin?: Duration.Input
+}
+
+/** Each queue's consumer: what it steps, and how long Lambda gathers a batch for it. */
+const consumers: ReadonlyArray<{
+	readonly queue: WakeClass
+	readonly classes: ReadonlyArray<WakeClass>
+	readonly props: SQS.MessagesProps
+}> = [
+	{ queue: "INTERACTIVE", classes: ["INTERACTIVE", "NEAR"], props: {} },
+	{ queue: "NEAR", classes: ["INTERACTIVE", "NEAR"], props: { maximumBatchingWindow: "2 seconds" } },
+	{
+		queue: "ANALYTIC",
+		classes: ["INTERACTIVE", "NEAR", "ANALYTIC"],
+		props: { maximumBatchingWindow: "1 minute", batchSize: 10_000 },
+	},
+]
+
+/**
+ * Subscribes the function to the model's three wake queues ({@link wakeQueues}), each with a {@link drain} handler:
+ *
+ * - INTERACTIVE, with no batching window: it steps the INTERACTIVE and NEAR projectors;
+ * - NEAR, gathering for up to 2 seconds: the INTERACTIVE and NEAR projectors;
+ * - ANALYTIC, gathering for up to a minute (10,000 messages at most): every projector, ANALYTIC ones included.
+ *
+ * There is no schedule: each queue is sent a message per append ({@link wake}), so an idle model invokes nothing
+ * and sends the database no query. An ANALYTIC projector runs at most a minute behind its last append.
+ *
+ * Call it in the drain function's construction phase, with `Lambda.QueueEventSource` provided (the event-source
+ * mappings and the runtime dispatch). Each batch builds `services`, then runs the drain within `budget`, or within
+ * the invocation's remaining time less `margin`; an empty batch builds nothing. Give the function a timeout of at
+ * most 60 seconds: the queues' visibility timeouts are six times that plus the batching window ({@link wakeQueues}).
+ * A batch whose function crashed waits up to that long before it is delivered again. A longer timeout is refused by
+ * AWS once it exceeds the visibility timeout, and below that risks a batch delivered again while it still runs.
+ *
+ * **Example** (The drain function's construction phase)
+ *
+ * ```ts
+ * import { Effect, Layer } from "effect"
+ * import type { SqlClient } from "effect/sql"
+ * import * as CausalogAws from "@causalog/alchemy/Aws"
+ * import { Library } from "./library.js"
+ *
+ * // `projectors` are the declared projectors (`Projector.for(library)…build()`); `services` builds the store
+ * // (`CausalogAws.layerPostgres`'s Layer) and the projectors' client, per invocation. The function provides
+ * // `AWS.Lambda.QueueEventSource`.
+ * export const construct = (
+ *   projectors: ReadonlyArray<CausalogAws.DrainProjector>,
+ *   services: Layer.Layer<CausalogAws.AwsPostgresServices | SqlClient.SqlClient>
+ * ) =>
+ *   Effect.gen(function* () {
+ *     yield* CausalogAws.consumeWakes(Library, { projectors, services })
+ *     return {}
+ *   })
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
+ */
+export const consumeWakes = <E = never, R = never>(
+	model: Model.Model,
+	options: ConsumeWakesOptions<E, R>
+): Effect.Effect<void, never, SQS.QueueEventSource | Stack> =>
+	Effect.gen(function* () {
+		const queues = yield* wakeQueues(model)
+		const budget =
+			options.budget !== undefined
+				? undefined
+				: layerBudget(options.margin === undefined ? {} : { margin: options.margin })
+		for (const consumer of consumers) {
+			const process = drain(model, {
+				classes: consumer.classes,
+				projectors: options.projectors,
+				...(options.budget === undefined ? {} : { budget: options.budget }),
+			})
+			yield* SQS.consumeQueueMessages(queues[consumer.queue], consumer.props, (event: SqsEvent) =>
+				event.Records.length === 0
+					? Effect.succeed<SqsBatchResponse>({ batchItemFailures: [] })
+					: process(event).pipe(
+							Effect.provide(budget === undefined ? options.services : Layer.merge(options.services, budget))
+						)
+			)
+		}
 	})

@@ -10,11 +10,12 @@
  * | `Action`         | `alchemy`                       |
  * | `Binding`        | `alchemy/Binding` (namespace)   |
  * | `Hyperdrive`     | `@alchemy.run/cloudflare/Hyperdrive` (namespace: `Connect`, `ConnectBinding`, `Connection`) |
+ * | `Lambda`         | `@alchemy.run/aws/Lambda` (namespace: `HandlerContext`) |
  * | `Callbacks`      | `alchemy`                       |
  * | `ObjectHost`     | `alchemy/Workers/ObjectHost`    |
  * | `Output`         | `alchemy/Output` (namespace)    |
  * | `RDS`            | `@alchemy.run/aws/RDS` (namespace: `Connect`, `ConnectionInfo`, `ConnectOptions`, `ConnectResource`) |
- * | `SQS`            | `@alchemy.run/aws/SQS` (namespace: `Queue`, `QueueSink`) |
+ * | `SQS`            | `@alchemy.run/aws/SQS` (namespace: `Queue`, `QueueSink`, `QueueEventSource`, `consumeQueueMessages`) |
  * | `Provider`       | `alchemy/Provider` (namespace: `Provider`, `succeed`, `effect`) |
  * | `ProviderLayer`  | `alchemy/Local/ProviderLayer` (namespace: `dual`) |
  * | `Resource`       | `alchemy`                       |
@@ -39,6 +40,7 @@
 export { Action, Callbacks, Resource, RuntimeContext, Stack } from "alchemy"
 export * as Binding from "alchemy/Binding"
 export * as Hyperdrive from "@alchemy.run/cloudflare/Hyperdrive"
+export * as Lambda from "@alchemy.run/aws/Lambda"
 export * as Output from "alchemy/Output"
 export * as Provider from "alchemy/Provider"
 export * as RDS from "@alchemy.run/aws/RDS"
@@ -61,6 +63,7 @@ export const PINNED = [
 	"Callbacks",
 	"Hyperdrive",
 	"InMemoryState",
+	"Lambda",
 	"ObjectHost",
 	"Output",
 	"Plan",
