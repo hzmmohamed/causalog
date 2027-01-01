@@ -245,7 +245,7 @@ export interface Refuses<E extends string, Or extends string = never> {
 	readonly description?: string
 	/**
 	 * Optional: more refusals, for a requirement that checks several rules over
-	 * one read. `detail` names one with `Refused({ name })`; unnamed, the
+	 * one read. `detail` names one with `new Refused({ name })`; unnamed, the
 	 * refusal is `otherwise`.
 	 */
 	readonly or?: ReadonlyArray<RefusalClass<Or>>

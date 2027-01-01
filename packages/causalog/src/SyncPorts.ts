@@ -3,10 +3,8 @@
  * in replication, without loading the sync client, the push scheduler or the
  * replication stream.
  *
- * Moved here from `SyncClient.ts`, `SyncProtocol.ts` and
- * `EventStore.ts` so the store contract no longer imports the
- * sync modules, which import the store: no store entry point reaches the sync
- * client. Pure moves; every signature is as it was.
+ * The store contract imports these ports rather than the sync modules, which
+ * import the store: no store entry point reaches the sync client.
  *
  * Exported from `causalog/sync-ports`, which `@causalog/sync` re-exports: the
  * stores implement these ports, and a device or hub talks through them.
