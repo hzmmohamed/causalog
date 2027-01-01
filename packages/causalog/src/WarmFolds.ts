@@ -33,5 +33,14 @@ export class WarmFolds extends Context.Service<
 			params: unknown,
 			frontier: Position
 		) => Effect.Effect<Option.Option<unknown>, StorageFailure>
+		/**
+		 * The answer of a query read from a declared projector's tables (`Query.declared`) for `params`, with the
+		 * projector's checkpoint (the last sequence its tables include), read together; `None` when this layer does
+		 * not keep the query.
+		 */
+		readonly declared?: (
+			query: AnyQuery,
+			params: unknown
+		) => Effect.Effect<Option.Option<{ readonly value: unknown; readonly checkpoint: number }>, StorageFailure>
 	}
 >()("causalog/WarmFolds") {}

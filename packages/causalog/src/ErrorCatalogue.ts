@@ -256,12 +256,17 @@ const entries = {
 	PositionAhead: expected(
 		"query",
 		409,
-		"A read-your-writes token (`Queries.run(…, { after })`) names a position past the store's head: not one this store issued, so it is refused at once rather than waited on.",
+		"A read-your-writes token (`Queries.run(…, { after })`) names a position past what the answer includes, refused at once rather than waited on. Two cases: past the store's head, a position this store never issued (a retry gives the same answer); or, for a query read from a declared projector's tables (`Projector.query`), past the projector's checkpoint, a position behind the head that the tables do not include yet (a retry once the projector catches up is answered).",
 	),
 	QueryBoundExceeded: expected(
 		"query",
 		422,
 		"`Queries.run` refused a query with a `bound` and no materialisation policy whose sources select more events than the bound up to the frontier (`queries.md` §6), whichever engine answers: a cold read that large is refused, not waited on. Give the query a policy (`Materialize`) or narrower sources.",
+	),
+	QueryUnserved: expected(
+		"query",
+		503,
+		"`Queries.run` was given a query read from a declared projector's tables (`Projector.query` of `@causalog/projection-postgres`), and no warm layer in context keeps that projector: there is no table to answer from and no fold to answer otherwise. Provide `Warm.layer` with the model the query is in.",
 	),
 	ShadowReadDiffered: defect("query", "Under `Queries.shadow()` (a test layer), a run's engine (the reducers' SQL, a query's accelerator, a warm table or a fold cache) answered otherwise than the reference fold at the same frontier: the engine is wrong. The defect names the query, the engine and both answers."),
 	PredicateThrew: defect("read", "A payload predicate threw while it was evaluated: a failure of the read, never \"no match\"."),

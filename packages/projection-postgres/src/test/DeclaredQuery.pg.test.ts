@@ -16,7 +16,7 @@
  */
 import { describe, expect, it } from "@effect/vitest"
 import { SqlClient } from "effect/sql"
-import { Clock, Context, DateTime, Deferred, Duration, Effect, Layer, Option, Schedule } from "effect"
+import { Cause, Clock, Context, DateTime, Deferred, Duration, Effect, Exit, Layer, Logger, Option, Schedule, Schema, Stream } from "effect"
 
 import { describePg, pgLayer } from "../../../postgres/src/test/postgresFixtures.js"
 import { Postgres } from "../../../postgres/src/index.js"
@@ -354,18 +354,16 @@ const withLayer = <A>(
 const PROJECTOR = "library_loans"
 
 describePg("#203 declared projectors as queries", () => {
-	it.live.fails(
+	it.live(
 		"#203: a declared projector read as a query answers from its tables at its checkpoint",
 		() =>
 			Effect.gen(function* () {
 				const makeQueries = (schema: string) => {
 					const library = libraryProjector(schema)
-					// @ts-expect-error #203: not built yet
 					const openLoans = ProjectionPostgres.Projector.query(library, "OpenLoansOf", {
 						params: { book: kit.Id("BookAdded") },
 						read: openLoansRead(schema),
 					})
-					// @ts-expect-error #203: not built yet
 					const bookCount = ProjectionPostgres.Projector.query(library, "BookCount", {
 						params: {},
 						read: bookCountRead(schema),
@@ -406,13 +404,12 @@ describePg("#203 declared projectors as queries", () => {
 		30_000
 	)
 
-	it.live.fails(
+	it.live(
 		"#203: a query over a lagging projector reports the projector's frontier",
 		() =>
 			Effect.gen(function* () {
 				const makeQueries = (schema: string) => {
 					const library = libraryProjector(schema)
-					// @ts-expect-error #203: not built yet
 					const openLoans = ProjectionPostgres.Projector.query(library, "OpenLoansOf", {
 						params: { book: kit.Id("BookAdded") },
 						read: openLoansRead(schema),
@@ -483,23 +480,20 @@ describePg("#203 declared projectors as queries", () => {
 })
 
 describe("#203 a declared query without its layer", () => {
-	it.effect.fails("#203: a declared query is fingerprinted and refused where no layer keeps it", () =>
+	it.effect("#203: a declared query is fingerprinted and refused where no layer keeps it", () =>
 		Effect.gen(function* () {
 			const schema = "library"
 			const params = { book: kit.Id("BookAdded") }
-			// @ts-expect-error #203: not built yet
 			const declared = ProjectionPostgres.Projector.query(libraryProjector(schema), "OpenLoansOf", {
 				params,
 				read: openLoansRead(schema),
 			})
 			// One column more in the projector's declaration: another fingerprint.
-			// @ts-expect-error #203: not built yet
 			const widened = ProjectionPostgres.Projector.query(libraryProjector(schema, { dueColumn: true }), "OpenLoansOf", {
 				params,
 				read: openLoansRead(schema),
 			})
 			// The read function's body written another way: the same fingerprint (DR-76).
-			// @ts-expect-error #203: not built yet
 			const rewritten = ProjectionPostgres.Projector.query(libraryProjector(schema), "OpenLoansOf", {
 				params,
 				read: openLoansReadRewritten(schema),
@@ -528,5 +522,344 @@ describe("#203 a declared query without its layer", () => {
 			}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
 			expect(refused, JSON.stringify(refused)).toMatchObject({ _tag: "QueryUnserved", query: "OpenLoansOf" })
 		})
+	)
+})
+
+// ============================================================================
+// Beyond the criteria: the paths they do not reach
+// ============================================================================
+
+/** A failure of the query's read: SQL (a missing table) or not. */
+const missingTableRead = (schema: string) => () =>
+	Effect.flatMap(SqlClient.SqlClient, (sql) =>
+		sql.unsafe(`SELECT 1 FROM ${quoteIdent(schema)}.no_such_table`).withoutTransform.pipe(Effect.as(0))
+	)
+
+describe("declared queries, beyond the criteria", () => {
+	const schema = "library"
+	const params = { book: kit.Id("BookAdded") }
+	const openLoansOf = (projector = libraryProjector(schema)) =>
+		ProjectionPostgres.Projector.query(projector, "OpenLoansOf", { params, read: openLoansRead(schema) })
+
+	it("is a query of the projector's events, kept always warm by default, with no fold to run", () => {
+		const query = openLoansOf()
+		expect(query.materialize).toEqual(Causalog.Materialize.alwaysWarm())
+		expect(query.declared.projector).toBe(PROJECTOR)
+		expect(query.description).toContain("Library loans")
+		expect(query.answer).toBeUndefined()
+		expect(() => query.fold.run([])).toThrow(/only Warm.layer answers it/)
+		const model = Causalog.Model.make("Library", { events: libraryRegistry, commands: [], queries: [query] })
+		expect(model.warnings).toEqual([])
+		const store = { table: "events", ddlHash: "d41d8c", layout: 1, syncTable: false }
+		const [deployed] = Causalog.Deployment.manifest(model, { store }).queries
+		expect(deployed).toEqual({ name: "OpenLoansOf", fingerprint: Causalog.Deployment.queryFingerprint(query) })
+	})
+
+	it("is fingerprinted by its policy and the projector's events, and takes a description and an answer schema", () => {
+		const base = Causalog.Deployment.queryFingerprint(openLoansOf())
+		const onActivity = ProjectionPostgres.Projector.query(libraryProjector(schema), "OpenLoansOf", {
+			params,
+			read: openLoansRead(schema),
+			materialize: Causalog.Materialize.warmOnActivity(),
+			description: "A book's open loans.",
+			answer: Schema.Array(Schema.String),
+		})
+		expect(onActivity.description).toBe("A book's open loans.")
+		expect(onActivity.answer).toBeDefined()
+		expect(Causalog.Deployment.queryFingerprint(onActivity)).not.toBe(base)
+		expect(Causalog.Deployment.queryFingerprint(openLoansOf(libraryProjector("elsewhere")))).not.toBe(base)
+	})
+
+	it.effect("is refused by a warm layer that does not keep it, and takes no upTo, explain or watch", () =>
+		Effect.gen(function* () {
+			const query = openLoansOf()
+			const run = Causalog.Queries.run as unknown as (q: unknown, p: unknown, o?: unknown) => Effect.Effect<unknown, unknown, never>
+			const { ids } = yield* Effect.flatMap(EventStore, (s) =>
+				s.append(
+					DraftEventChain.make(libraryRegistry).add("book", {
+						tag: "BookAdded",
+						payload: { title: "Book a", isbn: "isbn-a" },
+						backlinks: {},
+					})
+				)
+			)
+			const book = ids.book
+			// A layer of warm folds only, and one that keeps other declared queries.
+			const foldsOnly = Layer.succeed(WarmFolds, { read: () => Effect.succeed(Option.none()) })
+			const others = Layer.succeed(WarmFolds, {
+				read: () => Effect.succeed(Option.none()),
+				declared: () => Effect.succeed(Option.none()),
+			})
+			for (const layer of [foldsOnly, others]) {
+				const refused = yield* Effect.flip(run(query, { book }).pipe(Effect.provide(layer)))
+				expect(refused).toMatchObject({ _tag: "QueryUnserved", query: "OpenLoansOf" })
+			}
+			// A layer that answers it: at its checkpoint, as the head's position with the checkpoint's sequence.
+			const answering = Layer.succeed(WarmFolds, {
+				read: () => Effect.succeed(Option.none()),
+				declared: () => Effect.succeed(Option.some({ value: ["x"], checkpoint: 0 })),
+			})
+			const answered = (yield* run(query, { book }).pipe(Effect.provide(answering))) as Answered
+			expect(answered.value).toEqual(["x"])
+			expect(seqOf(answered.position)).toBe(0)
+			const ahead = yield* Effect.flip(
+				run(query, { book }, { after: { position: (yield* Effect.flatMap(EventStore, (s) => s.captureContext({}))).at } }).pipe(
+					Effect.provide(answering)
+				)
+			)
+			expect((ahead as { readonly _tag?: string })._tag).toBe("PositionAhead")
+			// No upTo, no explain, no watch.
+			const head = (yield* Effect.flatMap(EventStore, (s) => s.captureContext({}))).at
+			for (const options of [{ upTo: { position: head } }, { explain: true }]) {
+				const exit = yield* Effect.exit(run(query, { book }, options).pipe(Effect.provide(answering)))
+				expect(Exit.isFailure(exit) && Cause.hasDies(exit.cause), JSON.stringify(options)).toBe(true)
+			}
+			const watched = yield* Effect.exit(
+				Stream.runHead(
+					(Causalog.Queries.watch as unknown as (q: unknown, p: unknown) => Stream.Stream<unknown, unknown, never>)(query, { book })
+				)
+			)
+			expect(Exit.isFailure(watched) && Cause.hasDies(watched.cause)).toBe(true)
+		}).pipe(Effect.provide(Memory.layer(libraryRegistry)))
+	)
+})
+
+describePg("declared queries on Postgres, beyond the criteria", () => {
+	it.live(
+		"a warmOnActivity query starts its projector on the first read, and answers at each checkpoint it reads",
+		() =>
+			Effect.gen(function* () {
+				const makeQueries = (schema: string) => [
+					ProjectionPostgres.Projector.query(libraryProjector(schema), "OpenLoansOf", {
+						params: { book: kit.Id("BookAdded") },
+						read: openLoansRead(schema),
+						materialize: Causalog.Materialize.warmOnActivity({ idle: "1 hour" }),
+					}),
+				]
+				yield* withLayer("on_activity", makeQueries, (env) =>
+					Effect.gen(function* () {
+						const [openLoans] = env.model.queries as unknown as ReadonlyArray<unknown>
+						const { ids } = yield* appendSteps(env.store, seed)
+						const head = yield* headOf(env.store)
+						// Not started before a read: no checkpoint yet.
+						expect(Exit.isFailure(yield* Effect.exit(checkpointOf(env.schema, PROJECTOR)))).toBe(true)
+						// The first read starts it and waits for its first checkpoint; its answer is the tables' there.
+						const first = yield* runIn(env, openLoans, { book: ids["a"] })
+						const reference = yield* referenceAt(env.store, referenceOpenLoans, { book: ids["a"] }, first.position)
+						expect(sorted(first.value)).toEqual(sorted(reference.value))
+						yield* checkpointReaches(env.schema, PROJECTOR, head, "10 seconds")
+						const caught = yield* runIn(env, openLoans, { book: ids["a"] })
+						expect(seqOf(caught.position)).toBe(head)
+						expect(sorted(caught.value)).toEqual(sorted([ids["a1"], ids["a2"], ids["a3"]]))
+						const report = yield* ProjectionPostgres.Warm.health(env.model).pipe(Effect.provide(env.warm))
+						expect(report.map((h) => h.query)).toEqual(["OpenLoansOf"])
+					})
+				)
+			}),
+		30_000
+	)
+
+	it.live(
+		"a read's SQL failure is the run's storage failure; another failure is a defect",
+		() =>
+			Effect.gen(function* () {
+				const makeQueries = (schema: string) => {
+					const library = libraryProjector(schema)
+					return [
+						ProjectionPostgres.Projector.query(library, "Broken", { params: {}, read: missingTableRead(schema) }),
+						ProjectionPostgres.Projector.query(library, "Throws", {
+							params: {},
+							read: () => Effect.fail(new Error("not a SQL failure")),
+						}),
+					]
+				}
+				yield* withLayer("failures", makeQueries, (env) =>
+					Effect.gen(function* () {
+						const [broken, throws] = env.model.queries as unknown as ReadonlyArray<unknown>
+						const failed = yield* Effect.flip(runIn(env, broken, {}))
+						expect((failed as { readonly _tag?: string })._tag, JSON.stringify(failed)).toBe("StorageRejected")
+						const died = yield* Effect.exit(runIn(env, throws, {}))
+						expect(Exit.isFailure(died) && Cause.hasDies(died.cause)).toBe(true)
+					})
+				)
+			}),
+		30_000
+	)
+})
+
+describePg("declared queries over one projector", () => {
+	const openLoansWith = (schema: string, name: string, materialize: Causalog.Materialize.AlwaysWarm | Causalog.Materialize.WarmOnActivity) =>
+		ProjectionPostgres.Projector.query(libraryProjector(schema), name, {
+			params: { book: kit.Id("BookAdded") },
+			read: openLoansRead(schema),
+			materialize,
+		})
+
+	it.live(
+		"one alwaysWarm query keeps the projector always warm, whatever the others over it ask",
+		() =>
+			withLayer(
+				"merge_always",
+				(schema) => [
+					openLoansWith(schema, "OnActivity", Causalog.Materialize.warmOnActivity({ idle: "1 hour" })),
+					openLoansWith(schema, "Always", Causalog.Materialize.alwaysWarm()),
+				],
+				(env) =>
+					Effect.gen(function* () {
+						// No read: the projector runs from the layer's start and follows the head.
+						yield* appendSteps(env.store, seed)
+						yield* checkpointReaches(env.schema, PROJECTOR, yield* headOf(env.store), "10 seconds")
+					})
+			),
+		30_000
+	)
+
+	it.live(
+		"of two warmOnActivity queries, the shorter idle stops the projector",
+		() =>
+			withLayer(
+				"merge_idle",
+				(schema) => [
+					openLoansWith(schema, "Long", Causalog.Materialize.warmOnActivity({ idle: "1 hour" })),
+					openLoansWith(schema, "Short", Causalog.Materialize.warmOnActivity({ idle: "300 millis" })),
+				],
+				(env) =>
+					Effect.gen(function* () {
+						const [long] = env.model.queries as unknown as ReadonlyArray<unknown>
+						const { ids } = yield* appendSteps(env.store, seed)
+						const head = yield* headOf(env.store)
+						// A read starts it; it catches up, then 300 ms pass with no read.
+						yield* runIn(env, long, { book: ids["a"] })
+						yield* checkpointReaches(env.schema, PROJECTOR, head, "10 seconds")
+						yield* Effect.sleep("1500 millis")
+						// Stopped: an event appended now is not taken, though its idle ticks would take it while running.
+						yield* appendSteps(env.store, [
+							{ name: "a4", at: 50, tag: "BookLoaned", payload: {}, backlinks: { book: ids["a"]!, member: ids["m4"]! } },
+						])
+						yield* Effect.sleep("1500 millis")
+						expect(yield* checkpointOf(env.schema, PROJECTOR)).toBe(head)
+					})
+			),
+		30_000
+	)
+
+	it.live(
+		"two different declarations under one id: the layer keeps the first, and warns",
+		() =>
+			Effect.gen(function* () {
+				const warnings: Array<string> = []
+				const capture = Logger.make(({ logLevel, message }) => {
+					if (logLevel === "Warn") warnings.push((Array.isArray(message) ? message : [message]).map(String).join(" "))
+				})
+				yield* withLayer(
+					"two_declarations",
+					(schema) => [
+						ProjectionPostgres.Projector.query(libraryProjector(schema), "Narrow", { params: {}, read: bookCountRead(schema) }),
+						ProjectionPostgres.Projector.query(libraryProjector(schema, { dueColumn: true }), "Wide", {
+							params: {},
+							read: bookCountRead(schema),
+						}),
+					],
+					() => Effect.void
+				).pipe(Effect.provide(Logger.layer([capture], { mergeWithExisting: true })))
+				expect(warnings.filter((w) => w.includes("Wide and Narrow declare different projectors")), JSON.stringify(warnings)).toHaveLength(1)
+			}),
+		30_000
+	)
+
+	/**
+	 * A book's open loans, read inside the caller's transaction, that first appends a loan of the book through a store
+	 * of its own connection (outside the transaction) and waits for the projector to commit it, while `moves` says so:
+	 * the checkpoint moves between the layer's two reads of it. Counts its calls.
+	 */
+	const movingRead = (schema: string, state: { calls: number; moves: (call: number) => boolean; other?: Context.Context<EventStore | SqlClient.SqlClient>; book?: string; members?: ReadonlyArray<string> }) =>
+		({ book }: { readonly book: string }) =>
+			Effect.gen(function* () {
+				state.calls++
+				const rows = yield* openLoansRead(schema)({ book })
+				if (state.moves(state.calls)) {
+					const other = state.other!
+					const member = state.members![state.calls % state.members!.length]!
+					const { position } = yield* appendSteps(other as Context.Context<EventStore>, [
+						{ name: `late${state.calls}`, at: 100 + state.calls, tag: "BookLoaned", payload: {}, backlinks: { book, member } },
+					])
+					yield* checkpointReaches(schema, PROJECTOR, seqOf(position), "10 seconds").pipe(Effect.provide(other))
+				}
+				return rows
+			})
+
+	/** A store over the same table on a connection of its own, for appends outside the caller's transaction. */
+	const otherStore = (name: string) =>
+		Effect.gen(function* () {
+			const sql = yield* Layer.build(pgLayer({ maxConnections: 2, applicationName: "declared-query-other" }))
+			const store = yield* Layer.build(
+				Postgres.layer(libraryRegistry, { tableName: `events_declared_query_${name}` }).pipe(Layer.provide(Layer.succeedContext(sql)))
+			)
+			return Context.merge(sql, store) as Context.Context<EventStore | SqlClient.SqlClient>
+		})
+
+	it.live(
+		"inside a caller's transaction, a read the projector commits during is read again, at the new checkpoint",
+		() => {
+			const state: Parameters<typeof movingRead>[1] = { calls: 0, moves: (call) => call === 1 }
+			return withLayer(
+				"in_transaction",
+				(schema) => [
+					ProjectionPostgres.Projector.query(libraryProjector(schema), "OpenLoansOf", {
+						params: { book: kit.Id("BookAdded") },
+						read: movingRead(schema, state),
+					}),
+				],
+				(env) =>
+					Effect.gen(function* () {
+						const [openLoans] = env.model.queries as unknown as ReadonlyArray<unknown>
+						const { ids } = yield* appendSteps(env.store, seed)
+						yield* checkpointReaches(env.schema, PROJECTOR, yield* headOf(env.store), "10 seconds")
+						state.other = yield* otherStore("in_transaction")
+						state.members = [ids["m4"]!, ids["m5"]!]
+						const sql = yield* SqlClient.SqlClient
+						const answered = yield* sql.withTransaction(runIn(env, openLoans, { book: ids["a"] }))
+						// The first pass saw the checkpoint move; the second is the answer, with the late loan.
+						expect(state.calls).toBe(2)
+						const head = yield* headOf(env.store)
+						expect(seqOf(answered.position)).toBe(head)
+						expect(seqOf(answered.position)).toBe(yield* checkpointOf(env.schema, PROJECTOR))
+						expect((answered.value as ReadonlyArray<string>).length).toBe(4)
+						const reference = yield* referenceAt(env.store, referenceOpenLoans, { book: ids["a"] }, answered.position)
+						expect(sorted(answered.value)).toEqual(sorted(reference.value))
+					})
+			)
+		},
+		30_000
+	)
+
+	it.live(
+		"inside a caller's transaction, a checkpoint that moves on every pass fails the run after 10 passes",
+		() => {
+			const state: Parameters<typeof movingRead>[1] = { calls: 0, moves: () => true }
+			return withLayer(
+				"in_transaction_bound",
+				(schema) => [
+					ProjectionPostgres.Projector.query(libraryProjector(schema), "OpenLoansOf", {
+						params: { book: kit.Id("BookAdded") },
+						read: movingRead(schema, state),
+					}),
+				],
+				(env) =>
+					Effect.gen(function* () {
+						const [openLoans] = env.model.queries as unknown as ReadonlyArray<unknown>
+						const { ids } = yield* appendSteps(env.store, seed)
+						yield* checkpointReaches(env.schema, PROJECTOR, yield* headOf(env.store), "10 seconds")
+						state.other = yield* otherStore("in_transaction_bound")
+						state.members = [ids["m4"]!, ids["m5"]!]
+						const sql = yield* SqlClient.SqlClient
+						const failed = yield* Effect.flip(sql.withTransaction(runIn(env, openLoans, { book: ids["a"] })))
+						expect(state.calls).toBe(10)
+						expect((failed as { readonly _tag?: string })._tag).toMatch(/^Storage(Rejected|Busy|Unreachable)$/)
+						expect((failed as { readonly message?: string }).message).toContain("OpenLoansOf")
+					})
+			)
+		},
+		60_000
 	)
 })

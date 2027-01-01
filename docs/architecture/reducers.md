@@ -1,10 +1,11 @@
 # Reducers: the analysable fold
 
-**Date:** 2026-12-13. **Status:** design note for todo QL01; DR-75, DR-76 and DR-77 decided by the owner on
+**Date:** 2026-12-13. **Status:** **Accepted by the owner on 2027-01-01** (todo QL01, issue #236; batch 12, Q-8,
+taking the recommended answer: accepted as built). DR-75, DR-76 and DR-77 were decided by the owner on
 2026-12-13 (§8.1; DR-76 as revised in `query-decisions-explained.md` §2, which replaces §6.3's `foldVersion`).
 Built in memory by QL02 and, as the public fold kit with SQL on Postgres and SQLite, by QL03a (§10 lists what
-QL03a changed). It
-settles the decision DR-79 took in direction (`query-language.md` §5, items 1–4): a query's fold may be a record
+QL03a changed), and kept warm by QL03b (§11). The names were brought up to the API of 2027-01-01 on acceptance
+(below). It settles the decision DR-79 took in direction (`query-language.md` §5, items 1–4): a query's fold may be a record
 of **reducers** from a closed set, from which the in-memory answer, one SQL statement per store, an incremental
 state, a witness per field and a printed pattern all follow. It is written for the todos that build from it
 (QL02, QL03a, QL03b, QL07) and for T36a, which is built beside it and reads §5. Three points need the owner and
@@ -15,13 +16,18 @@ Citations: paths are relative to the repository root, with line numbers as of co
 `docs/query-language-study`, 2026-12-13). "The study" is `query-language.md`. Anything marked **(unverified)** was
 not checked against code or a running database.
 
+On acceptance (2027-01-01) the names in §0 to §9 were brought up to `main`: a selector reads `"backlinks.<key>"`
+(the read side's word; `"parents.<key>"` is retired), an id is `EventId<Tag>`, a query prints with `Query.toCypher`,
+and a file that moved is cited at its new path. The line numbers are still those of `b1b33d6` and have drifted.
+§10 and §11 say what QL03a and QL03b built, in the names of the day, and are left as they were.
+
 ---
 
 ## 0. Summary
 
 1. **The kit gains seven reducers and two combinators.** `exists`, `count`, `sum`, `min`, `max`, `latest`,
    `first`, `set`, each over one tag and reading a value through a **selector** (a typed string such as
-   `"payload.reason"` or `"parents.courier"`, never a function); `.exclude(revoker, via)` on any of them; `all({…})`
+   `"payload.reason"` or `"backlinks.courier"`, never a function); `.exclude(revoker, via)` on any of them; `all({…})`
    for a record; `groupBy(target, via, inner)` as a whole fold. `list` and `reduce` keep their meaning. Every
    signature in §2 was type-checked with `tsgo` and `tsc` 5.9.3 against the real `Registry.define` (§2.7).
 2. **Each reducer is a join-semilattice or a commutative monoid applied once per event id** (§3), with an
@@ -50,7 +56,7 @@ not checked against code or a running database.
 
 ## 1. What changes in `Fold`
 
-Today `Fold.ts` has four kinds (`src/Fold.ts:17`): `exists`, `count`, `list`, `reduce`, each a `run` over the
+When the note was written `Fold.ts` had four kinds (`src/Fold.ts:17`): `exists`, `count`, `list`, `reduce`, each a `run` over the
 events in `(occurredAt, id)` order, and the plan names a fifth, `rows(handlers)`, for T36a (`queries.md` §1).
 
 | Kind | After this note | Why |
@@ -72,15 +78,15 @@ The change is additive to 0.1's surface (QL03a's brief): no 0.1 query changes me
 A reducer reads one value from an event through a **selector**, a string the type checks against the event:
 
 ```ts
-type Selector<E> = "id" | "occurredAt" | `payload.${keyof E["payload"]}` | `parents.${keyof E["parents"]}`
+type Selector<E> = "id" | "occurredAt" | `payload.${keyof E["payload"] & string}` | `backlinks.${keyof E["backlinks"] & string}`
 ```
 
 | Selector | Value (decoded) | Encoded, as stored |
 |---|---|---|
-| `"id"` | the event's `EventIdBrand<Tag>` | `id` |
+| `"id"` | the event's `EventId<Tag>` | `id` |
 | `"occurredAt"` | `DateTime.Utc` | `occurred_at` |
 | `"payload.<field>"` | the field's decoded type | the field of the encoded `payload` |
-| `"parents.<key>"` | the backlink's id brand (`Parents`, `src/Event.ts:41-53`) | `backlinks ->> key` |
+| `"backlinks.<key>"` | the backlink's id (`Backlinks`, `src/Event.ts`) | `backlinks ->> key` |
 
 Decisions:
 
@@ -98,7 +104,7 @@ Decisions:
 ### 2.2 The reducers
 
 The kit is still `FoldKit<Ev>`, with the registry's events as a second parameter for `groupBy`'s paths
-(`Query.make` passes `Reg["events"]`, `src/Query.ts:268`):
+(`Query.make`, from `Model.kit(events)`, passes `Reg["events"]`, `src/Query.ts`):
 
 ```ts
 interface Reducer<A, Ev> extends Fold<A, Ev> {
@@ -134,7 +140,7 @@ interface FoldKit<Ev, Events> {
                      const Via extends { readonly [T in TagOf<Ev>]?: PathsTo<Events, T, Target> },
                      const R extends Reducer<any, Ev> | Readonly<Record<string, Reducer<any, Ev>>>>(
                      target: Target, via: Via, inner: R
-                   ) => Fold<Readonly<Record<EventIdBrand<Target>, AnswerOfInner<R>>>, Ev>
+                   ) => Fold<Readonly<Record<EventId<Target>, AnswerOfInner<R>>>, Ev>
 }
 ```
 
@@ -177,10 +183,10 @@ Decisions on the shapes:
   order of addition and is not a monoid. A selected value or a running total that is not a safe integer fails the
   answer (`Reducers.ValueNotInteger`, a defect: the schema let a non-integer through), on every store alike.
 - **Answers are JSON-shaped.** `set` is a sorted array and `groupBy` a record, not a `ReadonlySet` and a
-  `ReadonlyMap` as the study sketched, because an answer crosses the wire as JSON today
-  (`packages/api/src/Rpc.ts:15-17`: "A query carries no schema for its answer yet, so the answer
-  travels as it is"). `Option` is kept in the type (Acadia's `Maybe`, study C9) and gets a wire form through the
-  derived answer schema (§4.6). Proposed DR-77, because it fixes public answer types.
+  `ReadonlyMap` as the study sketched, because an answer crosses the wire as JSON (`packages/api/src/Rpc.ts`: a
+  query whose fold is data carries its answer's schema, which encodes the value; any other answer travels as it
+  is, so over HTTP it must be a JSON value). `Option` is kept in the type (Acadia's `Maybe`, study C9) and gets a
+  wire form through the derived answer schema (§4.6). Proposed DR-77, because it fixes public answer types.
 
 ### 2.3 Records
 
@@ -199,12 +205,12 @@ maps to it; within it, a reducer with no event of its own is empty (`count` 0, `
 The reference engine needs each event's `backlink_paths`, which `StoredEvent` does not carry (`src/Event.ts:59-71`).
 QL03a reads them with the sources through an internal read option; the stores hold them (Postgres column, SQLite
 layout 4, the memory store's node, `src/EventStoreMemory.ts:100`). The memory store writes `{}` for some events
-(`src/EventStoreMemory.ts:738`); for those, QL03a walks `parents` through `getById` instead (open point O11).
+(`src/EventStoreMemory.ts:738`); for those, QL03a walks each event's backlinks through `getById` instead (open point O11).
 
 ### 2.5 `exclude`
 
-`latest("DeviceIssued", "parents.holder").exclude("DeviceReturned", "issue")` reads: the holder of the latest issue
-that no return backlinks. A candidate is excluded by **any** event of `R` in the sources whose `parents[K]` is the
+`latest("DeviceIssued", "backlinks.holder").exclude("DeviceReturned", "issue")` reads: the holder of the latest issue
+that no return backlinks. A candidate is excluded by **any** event of `R` in the sources whose `backlinks[K]` is the
 candidate's id; one revoker is enough and a second changes nothing. Excluding is by identity, never by time: a
 revoker excludes its candidate whatever either event's `occurredAt` says (§5.4 says why that matters).
 
@@ -234,13 +240,13 @@ A throwaway sketch (not in the repository) declared the kit above as types, copi
 declared a `make` whose `fold` slot is `Query.make`'s (`src/Query.ts:266-268`: `sources` returns `F`, the kit is
 typed by `SourceEvent<Reg, F>`) with the registry's events added. It checked, with exact-type assertions:
 
-- `all({ assignments: count(), courier: latest("PackageAssigned", "parents.courier") })` answers
-  `{ assignments: number; courier: Option<EventIdBrand<"CourierOnboarded">> }`;
-- `set("CaseOpened", "id").exclude("CaseResolved", "case")` answers `ReadonlyArray<EventIdBrand<"CaseOpened">>`;
+- `all({ assignments: count(), courier: latest("PackageAssigned", "backlinks.courier") })` answers
+  `{ assignments: number; courier: Option<EventId<"CourierOnboarded">> }`;
+- `set("CaseOpened", "id").exclude("CaseResolved", "case")` answers `ReadonlyArray<EventId<"CaseOpened">>`;
 - `groupBy("PackageRegistered", { CaseOpened: "about.assignment.package", CaseResolved:
   "case.about.assignment.package" }, { open: count("CaseOpened").exclude("CaseResolved", "case"), lastReason:
   latest("CaseOpened", "payload.reason"), resolved: exists("CaseResolved") })` answers a record from
-  `EventIdBrand<"PackageRegistered">` to `{ open: number; lastReason: Option<"LATE" | "DAMAGED" | "LOST">;
+  `EventId<"PackageRegistered">` to `{ open: number; lastReason: Option<"LATE" | "DAMAGED" | "LOST">;
   resolved: boolean }`;
 - `sum("ShiftStarted", "payload.everySeconds")`, `max(…, "payload.day")`, `max(…, "occurredAt")` type as
   `number`, `Option<string>`, `Option<DateTime.Utc>`; today's `exists()` and `reduce(0, …)` still type as before;
@@ -267,7 +273,7 @@ of it. Two kinds:
 - **Commutative monoid applied once per event id** (`count`, `sum`): `combine` is associative and commutative but
   not idempotent, so it is valid only for **disjoint** event sets. Exactly-once is the engine's duty, by event id:
   the reference engine reads a set; a warm table applies a `delta` once per event and key
-  (`src/projector/Intent.ts:89-100`); a fold cache (Q06) keeps the same applied log.
+  (`packages/projection/src/Intent.ts`); a fold cache (Q06) keeps the same applied log.
 
 `exclude` wraps any of them into a semilattice (§3.2), and `all` and `groupBy` preserve the law of what they hold
 (product and pointwise). In both kinds `state(S ∪ {e}) = add(state(S), e)` in any order, which is what V04's
@@ -287,7 +293,7 @@ any order and returns `answer`; QL03a's property tests check the laws above on e
 | `min` / `max` | `Option<{ v, stamp }>` | none | the lesser / greater by `(v, stamp)` | the lesser / greater | `v` |
 | `latest` / `first` | `Option<{ v, stamp }>` | none | the greater / lesser by `stamp` | the greater / lesser | `v` |
 | `set` | `Map<enc(v), { v, stamp }>` | empty | keep the lesser stamp per value | union, lesser stamp per value | the values, sorted (§3.3) |
-| `r.exclude(R, K)` | `{ cands: Map<id, e>, revoked: Map<id, revokerId> }` | both empty | `e` of `T`: `cands.set(e.id, e)`; `e` of `R`: `revoked.set(e.parents[K], …)` keeping the lesser revoker stamp | union of each map | `r.answer` of `r.add` folded over `cands` not in `revoked` |
+| `r.exclude(R, K)` | `{ cands: Map<id, e>, revoked: Map<id, revokerId> }` | both empty | `e` of `T`: `cands.set(e.id, e)`; `e` of `R`: `revoked.set(e.backlinks[K], …)` keeping the lesser revoker stamp | union of each map | `r.answer` of `r.add` folded over `cands` not in `revoked` |
 | `all` | a record of states | each `empty` | each field's `add` | fieldwise | fieldwise |
 | `groupBy` | `{ groups: Map<key, inner state>, unkeyed: inner state }` | empty, `inner.empty` | `inner.add` on `e`'s key's state; a tag with no path: `inner.add` on `unkeyed`; a path that does not resolve (an optional backlink absent): unchanged | pointwise, `inner.combine`; `unkeyed` combined | a record, keys inserted in code-point order, each `inner.answer(inner.combine(group, unkeyed))` |
 
@@ -373,7 +379,7 @@ Writing `enc(sel)` for the encoded value and `ord(sel)` for its sort expression:
 | `occurredAt` | `e.occurred_at` | `e.occurred_at` | `e.occurred_at` (fixed-width ISO text, `FilterSql.ts:121-134`) |
 | `payload.f`, number | `NULLIF(e.payload -> 'f', 'null'::jsonb)` | `(e.payload ->> 'f')::numeric` | `json_extract(e.payload, '$."f"')` |
 | `payload.f`, string | as above | `(e.payload ->> 'f') COLLATE "C"` | as above |
-| `parents.k` | `e.backlinks ->> 'k'` | `(e.backlinks ->> 'k') COLLATE "C"` | `json_extract(e.backlinks, '$."k"')` |
+| `backlinks.k` | `e.backlinks ->> 'k'` | `(e.backlinks ->> 'k') COLLATE "C"` | `json_extract(e.backlinks, '$."k"')` |
 
 Whether a payload field is a number or a string comes from the field type map both compilers already introspect
 per tag (`typeMapOf`, Postgres `FilterSql.ts:95-102`). `NULLIF(…, 'null'::jsonb)` makes a JSON `null` a SQL `NULL`;
@@ -449,7 +455,7 @@ events of a tag with no path have a `NULL` key and are left out by `<key> IS NOT
 
 Each column comes back encoded: a count or a boolean as is; a selected value as JSON (Postgres `jsonb` or text,
 SQLite JSON text), decoded with the selected field's schema (the payload schema's field, `EventIdString` with the
-tag's brand for ids and parents, `DateTime.Utc` from ISO text for `occurredAt`). A group key decodes as the
+tag's brand for ids and backlinks, `DateTime.Utc` from ISO text for `occurredAt`). A group key decodes as the
 target's id brand. A row that fails to decode fails the answer as an undecodable row does today (T24's report).
 
 ### 4.6 The answer's schema
@@ -464,7 +470,7 @@ answer type for free (proposed DR-77).
 
 ## 5. Kept warm: the intents
 
-QL03b keeps a reducer fold warm as a table written by the intent algebra (`src/projector/Intent.ts`), maintained by
+QL03b keeps a reducer fold warm as a table written by the intent algebra (`packages/projection/src/Intent.ts`), maintained by
 the projector runtime; the in-memory fold cache (Q06) holds the same states (§3.2) keyed the same way. This section
 is what T36a reads.
 
@@ -482,7 +488,7 @@ is what T36a reads.
 
 `k` is the row key, `e` the event, `empties` the row of every field's empty value.
 
-| Reducer | Intent(s) per event of `T` | Combine rule it relies on (`Combine.ts:12-30`) |
+| Reducer | Intent(s) per event of `T` | Combine rule it relies on (`packages/projection/src/Combine.ts`) |
 |---|---|---|
 | `exists` | `upsert(t, k, { f: true, f__by: e.id }, stamp(e), { group: "f", wins: "earliest", insert: empties })` | per group, the winning stamp |
 | `count` | `insert(t, k, empties, stamp(e))` and `delta(t, k, { f: 1 }, e.id)` | delta once per event and key |
@@ -519,9 +525,11 @@ closure (plan, T36a, review round 1). For a reducer table:
 ### 5.4 `exclude`: two insert-once tables, not a causal delete
 
 The study mapped `exclude` to a causal `delete` (§3.3 there). Kept warm that way, a revoker deletes its candidate's
-row, and the combine rule orders a delete against an upsert of the same key by stamp (`Combine.ts:16-18`). That is
-correct only if a revoker's stamp exceeds its candidate's, which `Intent.ts` assumes: "the deleting event backlinks
-the row's creation, so its stamp is greater than the creation's" (`src/projector/Intent.ts:103-106`). **Nothing
+row, and the combine rule orders a delete against an upsert of the same key by stamp (`packages/projection/src/Combine.ts`). That is
+correct only if a revoker's stamp exceeds its candidate's, which `Intent.ts` assumed when the note was written: "the deleting event backlinks
+the row's creation, so its stamp is greater than the creation's" (`src/projector/Intent.ts:103-106` of `b1b33d6`;
+the file is now `packages/projection/src/Intent.ts`, where a delete is a stamped tombstone that hides the writes at
+or below its stamp, so a revoker dated before its candidate would still not win). **Nothing
 enforces it**: `occurredAt` is the writer's claim (`src/Event.ts:66`), and neither the append checks nor the event
 id spec require a child's `occurredAt` to be at or after its parents' (searched `src/AppendChecks.ts`,
 `src/AppendPlan.ts`, `docs/spec/event-id.md`, `docs/decisions/2026-12-contract-rules.md`). A courier's phone with a
@@ -532,7 +540,7 @@ So `exclude` is kept warm as two grow-only tables, the same shape as the relatio
 `relation_revocations` (`authorization.md` §5.3):
 
 - `t__f__cands(cand PRIMARY KEY, k, v, at, ev)`: `insert` by each event of `T`, with its key and its contribution;
-- `t__f__revoked(cand PRIMARY KEY, by)`: `insert` by each event of `R`, keyed by `parents[K]`, earliest revoker;
+- `t__f__revoked(cand PRIMARY KEY, by)`: `insert` by each event of `R`, keyed by `backlinks[K]`, earliest revoker;
 - the field's answer is read as the inner aggregate of §4.2 over `t__f__cands` anti-joined with `t__f__revoked`,
   grouped by `k`, at read time.
 
@@ -586,7 +594,7 @@ version" too. The rule, as DR-76 decided it (strict: `query-decisions-explained.
 `foldVersion` this section first proposed):
 
 - **A fold whose logic is data is hashed as its spec**: a reducer's spec, or a `list` written as a record of
-  selectors (`f.list({ at: "payload.at", by: "parents.holder" })`, spec `{ _tag: "List", fields }`). The
+  selectors (`f.list({ at: "payload.at", by: "backlinks.holder" })`, spec `{ _tag: "List", fields }`). The
   description gains `fold: spec` (canonical JSON, as the rest). Changing a selector, a tag, a field name or an
   exclusion changes the fingerprint, so under a materialisation policy it is a replay.
 - **With it, each read tag's revision count** (`revisions: { <tag>: n }`, over the tags the sources select): a
@@ -604,7 +612,7 @@ version" too. The rule, as DR-76 decided it (strict: `query-decisions-explained.
 
 ## 7. The printed form (QL07)
 
-`Query.describe(q)` prints a query as Cypher/GQL text from its sources (data) and its fold's spec, using only the
+`Query.toCypher(q)` prints a query as Cypher/GQL text from its sources (data) and its fold's spec, using only the
 "keep" table of the study §3.7. Labels are tags, node properties are payload fields, edges are backlinks labelled
 by role key and pointing to the ancestor, parameters are `$name`.
 
@@ -627,7 +635,7 @@ by role key and pointing to the ancestor, parameters are `$name`.
 | `exists()` / `count()` | `count(e) > 0` / `count(e)` |
 | a reducer over `T` with selector `x` | `agg(CASE WHEN e:T THEN x END)`, `agg` being `count`, `sum`, `min`, `max`, `latest`, `first`, or `collect(DISTINCT …)` for `set`; `exists(T)` is `count(…) > 0` |
 | selector `id`, `occurredAt`, `payload.f` | `e.id`, `e.occurredAt`, `e.f` |
-| selector `parents.k` | `k.id`, with the leg `(e)-[:k]->(k)` in the `MATCH` (one tag), or `OPTIONAL MATCH (e)-[:k]->(k)` after the `CALL` (several) |
+| selector `backlinks.k` | `k.id`, with the leg `(e)-[:k]->(k)` in the `MATCH` (one tag), or `OPTIONAL MATCH (e)-[:k]->(k)` after the `CALL` (several) |
 | `.exclude(R, K)` | `AND NOT EXISTS { (:R)-[:K]->(e) }` inside the `CASE`, with `r`'s leaf conditions in the braces when its leaf is not implied by the edge and the candidate's leaf |
 | `all({ a: r₁, … })` | `RETURN r₁ AS a, …` |
 | `groupBy(X, via, inner)` | the key leg per tag ending at `(k:X)`, `RETURN k.id AS key, <inner>` (Cypher groups by the non-aggregated column) |
@@ -640,13 +648,13 @@ reducer.
 
 ### 7.2 The company queries as written since QL03a
 
-`examples/company/src/Company.ts:96-201`: four folds are reducers (§7.3), the two timelines lists. This is the
-text `Query.describe` prints, character for character: `examples/company/test/describe.test.ts` reads each block
+`examples/company/src/Company.ts:124-226`: four folds are reducers (§7.3), the two timelines lists. This is the
+text `Query.toCypher` prints, character for character: `examples/company/test/describe.test.ts` reads each block
 below and compares. A long `UNION` leg stays on one line (QL07 changed this note: its first draft wrapped the
 longest legs by hand, which a printer does not do). QL03a changed the four reducer blocks: before it, every fold
 here was a `list` or an `exists` and printed as `RETURN e ORDER BY …`.
 
-**CurrentAssignment** (`:98-109`)
+**CurrentAssignment** (`:124-136`)
 
 ```cypher
 MATCH (e:PackageAssigned)-[:package]->(:PackageRegistered {id: $pkg}), (e)-[:courier]->(courier)
@@ -654,14 +662,14 @@ RETURN count(e) AS assignments, latest(e.id) AS assignment, latest(courier.id) A
 // latest(x), first(x): x of the row with the greatest, least (e.occurredAt, e.id)
 ```
 
-**Scans** (`:112-119`)
+**Scans** (`:138-146`)
 
 ```cypher
 MATCH (e:PackageScanned)-[:assignment]->(:PackageAssigned)-[:package]->(:PackageRegistered {id: $pkg})
 RETURN e ORDER BY e.occurredAt, e.id   // list: each e mapped in TypeScript
 ```
 
-**PackageTimeline** (`:130-164`)
+**PackageTimeline** (`:156-191`)
 
 ```cypher
 CALL {
@@ -674,7 +682,7 @@ CALL {
 RETURN e ORDER BY e.occurredAt, e.id   // list: each e mapped in TypeScript
 ```
 
-**CasesAboutScan** (`:167-179`)
+**CasesAboutScan** (`:193-204`)
 
 ```cypher
 CALL {
@@ -684,7 +692,7 @@ CALL {
 RETURN collect(DISTINCT CASE WHEN e:CaseOpened AND NOT EXISTS { (:CaseResolved)-[:case]->(e) } THEN e.id END)
 ```
 
-**CasesByDepot** (`:182-192`)
+**CasesByDepot** (`:206-217`)
 
 ```cypher
 CALL {
@@ -694,7 +702,7 @@ CALL {
 RETURN collect(DISTINCT CASE WHEN e:CaseOpened AND NOT EXISTS { (:CaseResolved)-[:case]->(e) } THEN e.id END)
 ```
 
-**CaseResolution** (`:195-201`)
+**CaseResolution** (`:219-226`)
 
 ```cypher
 MATCH (e:CaseResolved)-[:case]->(:CaseOpened {id: $`case`})
@@ -704,12 +712,12 @@ RETURN count(e) > 0
 ### 7.3 The same queries as reducers (for QL02)
 
 What QL02 checks on at least 500 histories each against the folds above (the result is §7.4). The answers change
-shape where a list was folded again by its caller (`openCases`, `Company.ts:161-164`), so the requirements and
+shape where a list was folded again by its caller (`openCases`, a helper `Company.ts` had before QL03a), so the requirements and
 rules over them change with them.
 
 | Query | Reducer fold | Fits? | The caller then reads |
 |---|---|---|---|
-| CurrentAssignment | `f.all({ assignments: f.count(), courier: f.latest("PackageAssigned", "parents.courier") })` (QL03a adds `assignment: f.latest("PackageAssigned", "id")`, which the company's story shows) | yes | `assignments === 0` (requirement), `<= 1` (rule) |
+| CurrentAssignment | `f.all({ assignments: f.count(), courier: f.latest("PackageAssigned", "backlinks.courier") })` (QL03a adds `assignment: f.latest("PackageAssigned", "id")`, which the company's story shows) | yes | `assignments === 0` (requirement), `<= 1` (rule) |
 | Scans | `list` as today | a list, not `reduce` | — |
 | PackageTimeline | `list` as today | a list | — |
 | CasesAboutScan | `f.set("CaseOpened", "id").exclude("CaseResolved", "case")` (the open cases) | yes: `openCases` becomes the anti-join | `open.length === 0`, `<= 1` |
@@ -728,7 +736,7 @@ QL02 adds RouteLab's.
 ### 7.4 What QL02 found
 
 The kit of §2 and the triples of §3.2 are written in memory, internal and unexported
-(`packages/causalog/src/internal/Reducers.ts`, which QL03a promoted to `src/Reducer.ts`), and the
+(`packages/causalog/src/internal/Reducers.ts` then; QL03a promoted it to `src/Reducer.ts`), and the
 company's queries in reducer form are checked in `examples/company/test/reducers.test.ts` (in `Company.ts` since
 QL03a, the list folds kept in the test as its baseline). On 2,000 generated histories (V01's
 generator, the memory store, up to 40 events, 2 roots per tag), a fifth of them with a child claiming an
@@ -740,7 +748,7 @@ to states and merged with `combine`, in order and reversed. Semilattices are als
 
 | Query | Verdict | Reducer form | Mapping from today's answer | Reason |
 |---|---|---|---|---|
-| CurrentAssignment | **fits** | `all({ assignments: count(), courier: latest("PackageAssigned", "parents.courier") })` | `assignments` is the list's length; `courier` the last entry's courier, `none` when empty | the callers read the length only; the list's last entry is the latest by stamp |
+| CurrentAssignment | **fits** | `all({ assignments: count(), courier: latest("PackageAssigned", "backlinks.courier") })` | `assignments` is the list's length; `courier` the last entry's courier, `none` when empty | the callers read the length only; the list's last entry is the latest by stamp |
 | Scans | **stays `list`** | — | — | the answer is the events themselves, in order; no reducer keeps a per-event row |
 | PackageTimeline | **stays `list`** | — | — | as Scans, over five tags with a different row per tag |
 | CasesAboutScan | **fits** | `set("CaseOpened", "id").exclude("CaseResolved", "case")` | `openCases(entries)`, sorted by code point (§3.3) instead of by stamp | the callers read the open cases' count; the anti-join is what `openCases` computed |
@@ -792,7 +800,7 @@ Beyond the two changes to §3.2 (`count`/`sum` carry contributors; `groupBy` kee
 | O8 | Reducers over personal fields | refuse `sum`/`min`/`max`/`set` over them, `latest`/`first` give the opaque value (§6.1) | PD todos (0.4) |
 | O9 | Queries that are not warmable (`anyRole` anchors, parameters outside anchors) | SQL only; Q07 reports them when a policy asks for warmth | Q07, QL03b |
 | O10 | Type cost of a reducer record | about 1,600 instantiations per definition in the sketch (§2.7); QL04 measures at 100, 300 and 600 events | QL04 |
-| O11 | Events the memory store holds without `backlink_paths` | `groupBy` walks `parents` through `getById` for them | QL03a |
+| O11 | Events the memory store holds without `backlink_paths` | `groupBy` walks each event's backlinks through `getById` for them | QL03a |
 
 ---
 
@@ -803,7 +811,7 @@ Beyond the two changes to §3.2 (`count`/`sum` carry contributors; `groupBy` kee
 | QL02 | §7.3 on memory against today's folds, 500 histories each, and the same table for a RouteLab sample |
 | QL03a | §2 in `src/Fold.ts` and `src/Query.ts` (the kit, `spec`, `FoldKind`), §3.2 triples and their property tests, §4 on Postgres and SQLite with the conformance suite, §4.6's answer schema, §6.1's warning and problems, §6.2, §6.3. **Done**: §10 |
 | QL03b | §5 over T36a's intents, Q06's fold caches holding §3.2's states, §3.4's `Queries.explain`. **Done** but `explain`: §11 |
-| QL07 | §7.1 as `Query.describe`, with §7.2 as its snapshot test |
+| QL07 | §7.1 as `Query.toCypher`, with §7.2 as its snapshot test |
 | T36a | §5.5 |
 
 ---

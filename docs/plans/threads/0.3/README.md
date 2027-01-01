@@ -16,9 +16,9 @@ One file per pull request of milestone 0.3, materialisation and serverless (the 
 |---|---|---|
 | T36a, T36b (and T36c), T37, T38, Q06 | done in #167 | no row; their dependents count them as merged |
 | QL02, QL03a, QL03b, QL04, QL05, QL06, QL07 | done in #167 | no row |
-| **QL01** | the note is written ([`reducers.md`](../../../architecture/reducers.md), #167); the todo closes on the owner's acceptance | no PR row: an owner gate (below), issue #236 |
+| **QL01** | the note is written ([`reducers.md`](../../../architecture/reducers.md), #167) and **accepted by the owner on 2027-01-01** (#236, batch 12, Q-8) | no PR row: an owner gate (below), done |
 | Q07 | done: its first half in PR163 (#202), its second in PR169 (#461); **rescoped by #167**: the SQL accelerator is the reducers' SQL per store (QL03a), hand-written accelerators remain for `reduce` and `list`; the policies and the `Materialize` surface were left to it by QL03b | two rows: [PR163](PR163-materialisation-policies.md) (policies, `Materialize`, `QueryBoundExceeded`), [PR169](PR169-sql-accelerator.md) (the accelerator, shadow-read) |
-| Q08 | not started; **narrowed by DR-75**: handler-written tables only (derived tables are QL03b's) | [PR175](PR175-declared-as-queries.md) |
+| Q08 | done in #677 (PR175); **narrowed by DR-75**: handler-written tables only (derived tables are QL03b's) | [PR175](PR175-declared-as-queries.md) |
 | DX01 | unchanged dependencies; `Query.describe` (QL07) and `Footprint.of` over templates (QL05) are what it shows | [PR156](PR156-inspect.md) |
 | T45 | first part (T45a, the legacy projectors deleted, DR-31) done in #201; second part (T45b, the four projection packages, with #354's `Tombstone`, `QbTable` and `Warm` entries) done in #511; third part (T45c, the warm layer and the pool gauges) done in #512 | [PR168](PR168-projection-packages.md) |
 | C10a | not started; #167's `qb/QbSqlite.ts` renders SQLite DDL and an LWW upsert, and leaves the target to C10a | [PR179](PR179-sqlite-projection-target.md) |
@@ -47,7 +47,7 @@ Not threads: the owner decides, accepts or provides these. The register ([`../..
 |---|---|---|
 | DR-31 to DR-34 | Decide each from the [decision card](decision-card.md). **DR-31 first**: it gates T45 ([PR168](PR168-projection-packages.md)), which is on the critical path and which eleven later PRs follow | the PRs with a pending-decision box (the card's "Gates" lines) |
 | **RX01** (#230) | Accept reactions' scope: this todo is DR-33's acceptance (#336), done in the same pass | [PR183](PR183-reactions.md), [PR188](PR188-reactions-explorer.md) |
-| **QL01** (#236) | Accept or amend the reducers design note, [`reducers.md`](../../../architecture/reducers.md) (written in #167, with DR-75 to DR-77, which are decided); mark QL01 done in the plan | nothing in 0.3 waits on it: every QL todo built on the note is done |
+| **QL01** (#236) | **Done, 2027-01-01:** the owner accepted the reducers design note, [`reducers.md`](../../../architecture/reducers.md) (written in #167, with DR-75 to DR-77, which are decided), as built; QL01 is marked done in the plan. Was: accept or amend it | nothing in 0.3 waits on it: every QL todo built on the note is done |
 | AWS credentials (no owner-action id yet) | An AWS account for the account runs of L05b, L06, L08 and L15 (the emulator runs need none). Like OA-4 for Cloudflare: through a secret prompt into GitHub secrets (DR-18's rule), never a chat | the account halves of [PR170](PR170-aws-store-wake.md), [PR177](PR177-aws-drain.md), [PR184](PR184-materialisation-deploy.md), [PR185](PR185-alarms-telemetry.md); the PRs themselves prove their done-when in `alchemy dev` |
 | OA-4 (exists) | Cloudflare credentials in GitHub secrets, already provided for 0.1's deploy | the account deploy of [PR182](PR182-cloudflare-units.md) (L09) |
 | OA-2 (exists) | `@causalog/do` and the four `@causalog/projection*` names are in DR-12's list; `@causalog/projection-sqlite` (PR179's default) is not | publishing them, not these PRs |
@@ -175,7 +175,7 @@ Status is one of `not started`, `in progress`, `PR open`, `merged`. Each thread 
 | PR172 | not started | | |
 | PR173 | not started | | |
 | PR174 | not started | | |
-| PR175 | not started | | |
+| PR175 | merged | [#677](https://github.com/hzmmohamed/causalog/pull/677) (criteria [#671](https://github.com/hzmmohamed/causalog/pull/671)) | factory |
 | PR176 | merged | [#667](https://github.com/hzmmohamed/causalog/pull/667) (criteria [#666](https://github.com/hzmmohamed/causalog/pull/666)) | factory |
 | PR177 | not started | | |
 | PR178 | not started | | |
