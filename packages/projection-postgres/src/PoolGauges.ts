@@ -27,13 +27,8 @@ const used = Metric.gauge("causalog_pool_used", { description: "Connections of t
 const pending = Metric.gauge("causalog_pool_pending", { description: "Callers waiting for a connection of the pool" })
 const acquiring = Metric.gauge("causalog_pool_acquiring", { description: "Connections of the pool being opened" })
 
-/**
- * How often the gauges read the pool when no `every` is given.
- *
- * @since 0.1.0
- * @public
- */
-export const DEFAULT_EVERY: Duration.Duration = Duration.seconds(5)
+/** How often the gauges read the pool when no `every` is given. */
+const DEFAULT_EVERY: Duration.Duration = Duration.seconds(5)
 
 /**
  * What {@link layer} measures, and how often.

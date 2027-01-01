@@ -6,9 +6,9 @@
  * answers `None`.
  *
  * The service is the read side only; the tables are written by a projector
- * (`projector/Warm.ts`), whose checkpoint tells whether a table covers a
- * frontier. Not exported by any published entry point: its policies and
- * surface come later.
+ * (`Warm.ts` in `@causalog/projection-postgres`), whose checkpoint tells
+ * whether a table covers a frontier. A host provides it with that package's
+ * `Warm.layer`, which keeps the tables the queries' policies ask for.
  *
  * @internal
  * @module

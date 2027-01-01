@@ -16,9 +16,10 @@
  *   `idle` with no read (15 minutes by default).
  * - `alwaysWarm()`: the warm table is kept for as long as the host runs.
  *
- * The policies are declarations here: the runner that keeps a query's warm
- * table (a host's layer over the projector runtime) arrives with T45 (#201).
- * Until then every query is answered by its other engines.
+ * The policies are declarations here: a host keeps the warm tables with
+ * `Warm.layer(model, { schema })` from `@causalog/projection-postgres`, the
+ * layer that runs their projectors. Without it, or for a query whose table
+ * is behind the frontier asked for, the query's other engines answer it.
  *
  * A policy lifts the query's `bound`: without one, `run` refuses a query
  * whose sources select more events than its bound up to the frontier with

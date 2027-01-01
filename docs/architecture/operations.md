@@ -98,7 +98,9 @@ back, and a commit token from before the restore is refused.
 - **Metrics** (Effect metrics, exported by the host): append latency and events appended per tag; conflict and
   refusal counts per command and error tag; query latency and events folded per query; sync admission refusals per
   reason; parked events per device; per query with a policy, `lag / requirement` and its health state (Q09,
-  replacing per-projector freshness gauges); pool gauges per database pool (T39).
+  replacing per-projector freshness gauges); pool gauges per database pool (T39-2): `PoolGauges.layer({ pool, every })` from
+  `@causalog/projection-postgres` sets `causalog_pool_used`, `causalog_pool_pending` and `causalog_pool_acquiring`
+  from `PgClient.poolStats`, tagged `pool`.
 - **Logs** carry the span context; no payload is logged at any level by default, and personal fields never are.
 - **Alarms** come from the manifest (L15): one per freshness class, dead-letter depth, admission refusal rate.
 

@@ -846,7 +846,7 @@ export interface LayerOptions {
  * How often an idle warm projector moves its checkpoint to the store's head. A warm table answers only at the exact
  * frontier asked for, so after events its queries do not read, the checkpoint follows the head this closely.
  */
-const IDLE_TICK = "250 millis"
+const IDLE_TICK: Duration.Duration = Duration.millis(250)
 
 /** What the layer needs: the database of the warm tables, and the store the projectors read. */
 type LayerRequirements = SqlClient.SqlClient | EventStoreReader | Sequenced

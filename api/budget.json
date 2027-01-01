@@ -36,8 +36,8 @@
 		"members": 26
 	},
 	"@causalog/projection-postgres": {
-		"total": 40,
-		"members": 332
+		"total": 41,
+		"members": 337
 	},
 	"@causalog/sqlite": {
 		"total": 2,
