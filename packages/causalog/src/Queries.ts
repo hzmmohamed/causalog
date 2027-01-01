@@ -39,6 +39,14 @@
  * read behind its entry, a refold). Only a warm answer and a cached advance
  * are exempt. `watch` does not refuse.
  *
+ * A query read from a declared projector's tables (`Projector.query` of
+ * `@causalog/projection-postgres`) is answered only by the warm layer that
+ * keeps its projector, at the projector's checkpoint: the answer's frontier
+ * is the checkpoint, which may be behind the head, and a token (`after`) past
+ * it fails with `PositionAhead` rather than being answered behind it. Without
+ * that layer `run` fails with `QueryUnserved`. Such a query takes no `upTo`
+ * and no `explain` (its tables hold one frontier, and it has no fold).
+ *
  * A query's own accelerator (`Accelerate.sql`, for a `list` or `reduce` fold)
  * answers in place of the reference fold when the store provides
  * {@link ReducerSql}, under the same conditions as a reducer's SQL.
@@ -58,7 +66,7 @@ import { SqlClient } from "effect/sql"
 
 import { FoldCache, keyOf } from "./FoldCache.js"
 import { checkParams } from "./InputInvalid.js"
-import { QueryBoundExceeded, ShadowReadDiffered } from "./Query.js"
+import { QueryBoundExceeded, QueryUnserved, ShadowReadDiffered } from "./Query.js"
 
 export {
 	FoldCache,
@@ -74,7 +82,7 @@ import { WarmFolds } from "./WarmFolds.js"
 import { fill, sameFilter } from "./SourceTemplate.js"
 import type { InputInvalid } from "./InputInvalid.js"
 import type { ReadFailure } from "./StoreErrors.js"
-import { decodePosition, positionAtOrBefore } from "./Position.js"
+import { decodePosition, encodePosition, positionAtOrBefore, sequencePosition } from "./Position.js"
 import type { Fold, FoldContext, Incremental } from "./Fold.js"
 import type { ReducerEvent, Witness } from "./Reducer.js"
 import type { ReducerPlan } from "./ReducerSql.js"
@@ -204,7 +212,7 @@ export function run<Q extends Query<string, never, unknown, any>>(
 	options?: RunUpTo
 ): Effect.Effect<
 	Answer<AnswerOf<Q>>,
-	ReadFailure | PositionFromAnotherInstance | QueryBoundExceeded | InputInvalid,
+	ReadFailure | PositionFromAnotherInstance | QueryBoundExceeded | InputInvalid | UnservedOf<Q>,
 	EventStoreReader
 >
 export function run<Q extends Query<string, never, unknown, any>>(
@@ -213,7 +221,7 @@ export function run<Q extends Query<string, never, unknown, any>>(
 	options: RunAfter
 ): Effect.Effect<
 	Answer<AnswerOf<Q>>,
-	ReadFailure | PositionFromAnotherInstance | PositionAhead | QueryBoundExceeded | InputInvalid,
+	ReadFailure | PositionFromAnotherInstance | PositionAhead | QueryBoundExceeded | InputInvalid | UnservedOf<Q>,
 	EventStoreReader
 >
 export function run<Q extends Query<string, never, unknown, any>>(
@@ -222,7 +230,7 @@ export function run<Q extends Query<string, never, unknown, any>>(
 	options?: RunOptions
 ): Effect.Effect<
 	Answer<AnswerOf<Q>>,
-	ReadFailure | PositionFromAnotherInstance | PositionAhead | QueryBoundExceeded | InputInvalid,
+	ReadFailure | PositionFromAnotherInstance | PositionAhead | QueryBoundExceeded | InputInvalid | QueryUnserved,
 	EventStoreReader
 > {
 	return Effect.gen(function* () {
@@ -240,6 +248,8 @@ export function run<Q extends Query<string, never, unknown, any>>(
 		const frontier = options?.upTo?.position ?? (yield* store.captureContext({})).at
 		// One store: the head is at or past every position it issued, so `after` is a check, not a wait.
 		if (options?.after !== undefined) yield* Effect.fromResult(positionAtOrBefore(options.after.position, frontier))
+		// A declared projector's query: its warm layer's answer at the projector's checkpoint, or refused.
+		if (query.declared !== undefined) return yield* runDeclared(query, params, frontier, options)
 		const fold = query.fold as Fold<AnswerOf<Q>, never>
 		const readFrom = (from: Position | undefined) =>
 			read(store, query, params, from === undefined ? { upTo: frontier } : { from, upTo: frontier })
@@ -322,6 +332,40 @@ export function run<Q extends Query<string, never, unknown, any>>(
 }
 
 type Reader = EventStoreReader["Service"]
+
+/** `QueryUnserved` for a query read from a declared projector's tables (`Query.declared`); nothing for another. */
+type UnservedOf<Q> = Q extends { readonly declared: object } ? QueryUnserved : never
+
+/**
+ * A declared projector's query (`Query.declared`): answered by the warm layer that keeps its projector, with the
+ * projector's checkpoint as the answer's frontier (as the head's position, its sequence replaced). A token past the
+ * checkpoint fails with `PositionAhead`: the tables do not include it yet.
+ */
+const runDeclared = <Q extends Query<string, never, unknown, any>>(
+	query: Q,
+	params: ParamsOf<Q>,
+	head: Position,
+	options: RunOptions | undefined
+): Effect.Effect<Answer<AnswerOf<Q>>, ReadFailure | PositionFromAnotherInstance | PositionAhead | QueryUnserved> =>
+	Effect.gen(function* () {
+		if (options?.upTo !== undefined || options?.explain === true)
+			return yield* Effect.die(
+				new Error(`Queries.run: "${query.name}" is read from a declared projector's tables, at its checkpoint: it takes no upTo and no explain`)
+			)
+		const warm = yield* Effect.serviceOption(WarmFolds)
+		const declared = Option.flatMapNullishOr(warm, (service) => service.declared)
+		if (Option.isNone(declared)) return yield* Effect.fail(new QueryUnserved({ query: query.name }))
+		const answered = yield* declared.value(query as unknown as AnyQuery, params)
+		if (Option.isNone(answered)) return yield* Effect.fail(new QueryUnserved({ query: query.name }))
+		const { value, checkpoint } = answered.value
+		const position = Option.match(decodePosition(head), {
+			onNone: () => sequencePosition(checkpoint),
+			onSome: (envelope) => encodePosition({ ...envelope, seq: checkpoint }),
+		})
+		if (options?.after !== undefined) yield* Effect.fromResult(positionAtOrBefore(options.after.position, position))
+		yield* Effect.annotateCurrentSpan("query.engine", "declared")
+		return { value: value as AnswerOf<Q>, position }
+	})
 
 // ============================================================================
 // The shadow read (Q07b)
@@ -456,6 +500,8 @@ export interface WatchOptions {
  * was emits nothing, and neither does an append they do not match. The
  * stream does not end on its own; interrupt it to stop watching. Parameters
  * that do not fit the query's schema fail the stream with `InputInvalid`.
+ * A query read from a declared projector's tables is not watched: `watch`
+ * dies on one (run it with {@link run}).
  *
  * **Example** (Watching a book until it is lent)
  *
@@ -497,6 +543,10 @@ export const watch = <Q extends Query<string, never, unknown, any>>(
 > =>
 	Stream.unwrap(
 		Effect.gen(function* () {
+			if (query.declared !== undefined)
+				return yield* Effect.die(
+					new Error(`Queries.watch: "${query.name}" is read from a declared projector's tables; run it with Queries.run`)
+				)
 			const params = (yield* checkParams(query, input)) as ParamsOf<Q>
 			const store = yield* EventStoreReader
 			const head = (yield* store.captureContext({})).at

@@ -29,7 +29,7 @@ export * as Authentication from "./Authentication.js"
 export type { DefinedRegistry } from "./RegistryDefine.js"
 export { type Fold } from "./Fold.js"
 export * as Reducers from "./Reducers.js"
-export { type AnswerOf, type ParamsOf, type Query, QueryBoundExceeded, ShadowReadDiffered } from "./Query.js"
+export { type AnswerOf, type ParamsOf, type Query, QueryBoundExceeded, QueryUnserved, ShadowReadDiffered } from "./Query.js"
 // A query's own SQL for a `list` or `reduce` fold (Q07b).
 export * as Accelerate from "./Accelerate.js"
 // How a query's answer is kept: its materialisation policy (Q07).

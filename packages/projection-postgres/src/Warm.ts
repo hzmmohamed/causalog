@@ -2,7 +2,7 @@
 import { Clock, Context, DateTime, Deferred, Duration, Effect, Fiber, Layer, Option, Ref, Schedule, Schema as S, Semaphore, SubscriptionRef } from "effect"
 import type { Scope } from "effect"
 import * as SqlClient from "effect/sql/SqlClient"
-import type * as SqlError from "effect/sql/SqlError"
+import * as SqlError from "effect/sql/SqlError"
 import * as Declaration from "./Declaration.js"
 import type { DeclarationItem } from "./Declaration.js"
 import type { AnyEvent } from "./Lookup.js"
@@ -868,6 +868,54 @@ const IDLE_TICK: Duration.Duration = Duration.millis(250)
 /** How often a `warmOnActivity` projector's watch looks at its run's phase and its last read. */
 const WATCH_TICK: Duration.Duration = Duration.millis(50)
 
+/** How long a declared query's read waits for its projector's first checkpoint (its setup) before it fails. */
+const FIRST_CHECKPOINT: Duration.Duration = Duration.seconds(30)
+
+/** What `Projector.query` leaves on a declared query for the layer: the projector to keep, and the read. */
+interface DeclaredRead {
+	readonly projector: BuiltRuntimeProjector
+	readonly read: (params: unknown) => Effect.Effect<unknown, unknown, SqlClient.SqlClient>
+}
+
+/** The projector and read of a query `Projector.query` made, or `undefined` for another query. */
+const declaredReadOf = (query: object): DeclaredRead | undefined =>
+	(query as { readonly [key: symbol]: DeclaredRead | undefined })[Symbol.for("@causalog/projection-postgres/Projector.query")]
+
+/**
+ * A declared query's answer and its projector's checkpoint, read in one read-only, repeatable-read transaction: the
+ * answer is the tables' as of that checkpoint. It first waits for the projector's setup to make a checkpoint. A SQL
+ * failure of the read is a `StorageFailure`; another failure is a defect.
+ */
+const readDeclared = (name: string, keeper: Keeper, read: DeclaredRead["read"], params: unknown) =>
+	Effect.gen(function* () {
+		const sql = yield* SqlClient.SqlClient
+		yield* keeper.checkpoint.pipe(
+			Effect.mapError(storageError("Warm.layer")),
+			Effect.flatMap((cp) => (Option.isSome(cp) ? Effect.void : Effect.fail("none" as const))),
+			Effect.retry({ while: (e) => e === "none", schedule: Schedule.spaced(WATCH_TICK) }),
+			Effect.timeoutOrElse({
+				duration: FIRST_CHECKPOINT,
+				orElse: () =>
+					Effect.fail(
+						storageFailureOf(undefined, `Warm.layer: the projector of "${name}" made no checkpoint in ${Duration.format(FIRST_CHECKPOINT)}`)
+					),
+			}),
+			Effect.mapError((e) => (e === "none" ? storageFailureOf(undefined, `Warm.layer: no checkpoint for "${name}"`) : e))
+		)
+		return yield* sql.withTransaction(
+			Effect.gen(function* () {
+				yield* sql.unsafe("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+				const checkpoint = Option.getOrThrow(yield* keeper.checkpoint)
+				const value = yield* read(params)
+				return { value, checkpoint }
+			})
+		).pipe(
+			Effect.catch((e) =>
+				SqlError.isSqlError(e) ? Effect.fail(storageError(`Queries.run ${name}`)(e)) : Effect.die(e)
+			)
+		)
+	})
+
 /** How often the layer sets each warm query's freshness gauges between calls of {@link health}, which set them too. */
 const HEALTH_TICK: Duration.Duration = Duration.seconds(1)
 
@@ -881,11 +929,8 @@ type LayerRequirements = SqlClient.SqlClient | EventStoreReader | Sequenced
  */
 const projectorIdOf = (plan: WarmPlan): string => `warm_${plan.table}`
 
-/** One warm query's projector, as the layer runs it. */
-interface Kept {
-	readonly plan: WarmPlan
-	/** The query's freshness requirement. */
-	readonly requirement: Duration.Duration
+/** One projector, as the layer runs it: a warm query's own, or a declared projector its queries share. */
+interface Keeper {
 	/** The tags the projector takes: an event of another tag is no lag. */
 	readonly tags: ReadonlyArray<string>
 	/**
@@ -899,6 +944,14 @@ interface Kept {
 	readonly touch: Effect.Effect<void>
 }
 
+/** One query the layer keeps, and its freshness requirement. */
+interface Kept {
+	readonly query: string
+	/** The query's freshness requirement. */
+	readonly requirement: Duration.Duration
+	readonly keeper: Keeper
+}
+
 /** A run of a projector, told apart from the runs before it. */
 interface RunOf {
 	readonly fiber: Fiber.Fiber<void, unknown>
@@ -910,13 +963,11 @@ interface RunOf {
  * touch, in standby (another process holds the lease) as when live; the time spent in setup or replay does not count.
  */
 const keep = (
-	plan: WarmPlan,
-	requirement: Duration.Duration,
 	projector: BuiltRuntimeProjector,
 	idle: Option.Option<Duration.Duration>,
 	scope: Scope.Scope,
 	context: Context.Context<LayerRequirements>
-): Effect.Effect<Kept> =>
+): Effect.Effect<Keeper> =>
 	Effect.gen(function* () {
 		const lock = yield* Semaphore.make(1)
 		const lastTouch = yield* Ref.make(0)
@@ -986,8 +1037,6 @@ const keep = (
 		if (Option.isNone(idle)) yield* touch
 		const kept = Effect.map(Ref.get(idleStopped), (stopped) => !stopped)
 		return {
-			plan,
-			requirement,
 			tags: projector.eventTags,
 			kept,
 			checkpoint: checkpointReader(projector.schema, projector.id),
@@ -1061,11 +1110,57 @@ export const layer = (
 			const scope = yield* Effect.scope
 			const given = yield* Effect.context<LayerRequirements>()
 			const sql = Context.get(given, SqlClient.SqlClient)
-			const kept = new Map<string, Kept>()
+			/** Each warm query's projector and plan, by the query's name. */
+			const warmKept = new Map<string, { readonly plan: WarmPlan; readonly keeper: Keeper }>()
+			/** Each declared query's projector and read, by the query's name. */
+			const declaredKept = new Map<string, { readonly query: QueryRegistry.AnyQuery; readonly keeper: Keeper; readonly read: DeclaredRead["read"] }>()
+			/** Every kept query, in the model's order, for its freshness. */
+			const kept: Array<Kept> = []
 			let context = given
+			/** The process's lease session, or the layer's own, made before the first projector. */
+			const leased = Effect.gen(function* () {
+				if (kept.length === 0 && Option.isNone(yield* Effect.serviceOption(LeaseSession))) {
+					const session = yield* Effect.provideService(makeSession(), SqlClient.SqlClient, sql)
+					context = Context.add(given, LeaseSession, session) as Context.Context<LayerRequirements>
+				}
+			})
+			const idleOf = (policy: Materialize.WarmOnActivity | Materialize.AlwaysWarm) =>
+				policy._tag === "WarmOnActivity" ? Option.some(policy.idle) : Option.none()
+
+			// A declared projector keeps its own id and tables: one run for every query over it, `alwaysWarm` when any
+			// of them asks so, else `warmOnActivity` with the shortest `idle`.
+			const declaredBy = new Map<string, { readonly projector: BuiltRuntimeProjector; readonly policies: Array<Materialize.WarmOnActivity | Materialize.AlwaysWarm> }>()
+			for (const query of model.queries) {
+				const declared = declaredReadOf(query)
+				const policy = query.materialize
+				if (declared === undefined || policy === undefined || policy._tag === "Lazy") continue
+				const one = declaredBy.get(declared.projector.id) ?? { projector: declared.projector, policies: [] }
+				one.policies.push(policy)
+				declaredBy.set(declared.projector.id, one)
+			}
+			const declaredKeepers = new Map<string, Keeper>()
+
 			for (const query of model.queries) {
 				const policy = query.materialize
 				if (policy === undefined || policy._tag === "Lazy") continue
+				const declared = declaredReadOf(query)
+				if (declared !== undefined) {
+					let keeper = declaredKeepers.get(declared.projector.id)
+					if (keeper === undefined) {
+						const { projector, policies } = declaredBy.get(declared.projector.id)!
+						const idles = policies.map(idleOf)
+						const idle = idles.some(Option.isNone)
+							? Option.none<Duration.Duration>()
+							: Option.some(idles.map((i) => Option.getOrThrow(i)).reduce((a, b) => Duration.min(a, b)))
+						yield* leased
+						const built = Runtime.make({ ...projector.spec, idleTick: IDLE_TICK })
+						keeper = yield* keep(built, idle, scope, context)
+						declaredKeepers.set(declared.projector.id, keeper)
+					}
+					declaredKept.set(query.name, { query, keeper, read: declared.read })
+					kept.push({ query: query.name, requirement: Materialize.freshnessOf(policy), keeper })
+					continue
+				}
 				const analysis = analyse(query)
 				if (analysis._tag === "NotWarmable") {
 					yield* Effect.logWarning(
@@ -1073,10 +1168,7 @@ export const layer = (
 					)
 					continue
 				}
-				if (kept.size === 0 && Option.isNone(yield* Effect.serviceOption(LeaseSession))) {
-					const session = yield* Effect.provideService(makeSession(), SqlClient.SqlClient, sql)
-					context = Context.add(given, LeaseSession, session) as Context.Context<LayerRequirements>
-				}
+				yield* leased
 				const warm = projector({
 					id: projectorIdOf(analysis.plan),
 					schema: options.schema,
@@ -1085,8 +1177,9 @@ export const layer = (
 					...(options.batchSize === undefined ? {} : { batchSize: options.batchSize }),
 				})
 				const built = Runtime.make({ ...warm.spec, idleTick: IDLE_TICK })
-				const idle = policy._tag === "WarmOnActivity" ? Option.some(policy.idle) : Option.none()
-				kept.set(query.name, yield* keep(analysis.plan, Materialize.freshnessOf(policy), built, idle, scope, context))
+				const keeper = yield* keep(built, idleOf(policy), scope, context)
+				warmKept.set(query.name, { plan: analysis.plan, keeper })
+				kept.push({ query: query.name, requirement: Materialize.freshnessOf(policy), keeper })
 			}
 
 			const store = { reader: Context.get(given, EventStoreReader), sequenced: Context.get(given, Sequenced) }
@@ -1094,26 +1187,26 @@ export const layer = (
 			/** One kept query's freshness, with its gauges set from the same reading. */
 			const readOne = (one: Kept) =>
 				Effect.gen(function* () {
-					const checkpoint = yield* one.checkpoint.pipe(Effect.mapError(storageError("Warm.health")))
+					const checkpoint = yield* one.keeper.checkpoint.pipe(Effect.mapError(storageError("Warm.health")))
 					// A `warmOnActivity` query whose watch stopped its projector is answered at the head by its other engines.
-					const { lag, at } = (yield* one.kept)
-						? yield* QueryFreshness.lagOf(store, Option.getOrElse(checkpoint, () => 0), one.tags)
+					const { lag, at } = (yield* one.keeper.kept)
+						? yield* QueryFreshness.lagOf(store, Option.getOrElse(checkpoint, () => 0), one.keeper.tags)
 						: { lag: Duration.zero, at: yield* Clock.currentTimeMillis }
 					const ratio = QueryFreshness.ratioOf(lag, one.requirement)
-					yield* setGauges(one.plan.query.name, ratio, at)
+					yield* setGauges(one.query, ratio, at)
 					return {
-						query: one.plan.query.name,
+						query: one.query,
 						lag,
 						requirement: one.requirement,
 						ratio,
 						health: QueryFreshness.healthOf(ratio),
 					} satisfies QueryHealth
 				}).pipe(Effect.provideService(SqlClient.SqlClient, sql))
-			const readHealth = Effect.forEach([...kept.values()], readOne, { concurrency: 4 })
-			if (kept.size > 0)
+			const readHealth = Effect.forEach(kept, readOne, { concurrency: 4 })
+			if (kept.length > 0)
 				yield* Effect.forkIn(
 					Effect.repeat(
-						QueryFreshness.eachApart([...kept.values()].map((one) => ({ query: one.plan.query.name, reading: readOne(one) }))),
+						QueryFreshness.eachApart(kept.map((one) => ({ query: one.query, reading: readOne(one) }))),
 						Schedule.spaced(HEALTH_TICK)
 					),
 					scope
@@ -1121,10 +1214,19 @@ export const layer = (
 
 			const folds = {
 				read: (query: QueryRegistry.AnyQuery, params: unknown, frontier: Position) => {
-					const one = kept.get(query.name)
+					const one = warmKept.get(query.name)
 					if (one === undefined || one.plan.query !== query) return Effect.succeed(Option.none())
-					return one.touch.pipe(
-						Effect.andThen(readStored(one.plan, options.schema, one.checkpoint, params, frontier)),
+					return one.keeper.touch.pipe(
+						Effect.andThen(readStored(one.plan, options.schema, one.keeper.checkpoint, params, frontier)),
+						Effect.provideService(SqlClient.SqlClient, sql)
+					)
+				},
+				declared: (query: QueryRegistry.AnyQuery, params: unknown) => {
+					const one = declaredKept.get(query.name)
+					if (one === undefined || one.query !== query) return Effect.succeed(Option.none())
+					return one.keeper.touch.pipe(
+						Effect.andThen(readDeclared(query.name, one.keeper, one.read, params)),
+						Effect.map(Option.some),
 						Effect.provideService(SqlClient.SqlClient, sql)
 					)
 				},
