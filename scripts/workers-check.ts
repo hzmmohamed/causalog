@@ -9,8 +9,8 @@
  * Node-only is assumed. Every published entry has a kind in `ENTRIES` below (an entry missing there fails the check,
  * so a new entry is classified when it is added):
  *
- * - `clean`: the core, the memory store, the store kit, the sync protocol, the key-value store and the packages a
- *   browser or a Worker imports. Fails on
+ * - `clean`: the core, the memory store, the store kit, the sync protocol, the key-value store, the Durable Object
+ *   port and the packages a browser or a Worker imports. Fails on
  *   - an import of a Node built-in (`node:fs`, or `fs`, as tsup writes it), static or dynamic, that the bundle
  *     keeps;
  *   - an import that throws where Node's globals are absent: the bundle is evaluated in a fresh `node:vm` context
@@ -107,6 +107,10 @@ const ENTRIES: EntryTable = {
 	"json-logic-effect": { ".": { kind: "clean" }, "./JsonLogic": { kind: "clean" } },
 	sync: { ".": { kind: "clean" }, "./hub": { kind: "clean" }, "./device": { kind: "clean" } },
 	kv: { ".": { kind: "clean" } },
+	do: {
+		".": { kind: "clean" },
+		"./testing": { kind: "node-only", why: "the Durable Object shim, over node:sqlite" },
+	},
 	atom: { ".": { kind: "clean" } },
 	"auth-oidc": { ".": { kind: "clean" } },
 	api: {
