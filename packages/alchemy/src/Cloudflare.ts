@@ -441,7 +441,7 @@ export function drain(
 	const step = SharedDrain.stepper(options)
 	return (stream) =>
 		Effect.gen(function* () {
-			const { signals, unreadable } = yield* SharedDrain.signalsOf(yield* Stream.runCollect(stream))
+			const { signals, unreadable } = yield* SharedDrain.signalsOf(yield* Stream.runCollect(stream), "acked")
 			// A retry would never read it.
 			for (const message of unreadable) message.ack()
 			const reached = yield* step(signals.map(({ signal }) => signal))

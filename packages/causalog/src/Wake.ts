@@ -91,9 +91,15 @@ export class Wake extends Context.Service<
 	 * import { sequencePosition, Wake } from "causalog/store"
 	 *
 	 * const sent: Array<string> = []
-	 * const to = (queue: string) => Sink.forEach((message: string) => Effect.sync(() => void sent.push(`${queue} ${message}`)))
+	 * const to = (queue: string) =>
+	 *   Sink.forEach((message: string) => Effect.sync(() => void sent.push(`${queue} ${message}`)))
 	 *
-	 * const wake = Wake.fromSinks({ near: to("near"), now: to("now"), debounce: "1 second", interactiveTags: ["BookLoaned"] })
+	 * const wake = Wake.fromSinks({
+	 *   near: to("near"),
+	 *   now: to("now"),
+	 *   debounce: "1 second",
+	 *   interactiveTags: ["BookLoaned"],
+	 * })
 	 *
 	 * export const notified = wake.notify({ position: sequencePosition(7), tags: ["BookLoaned"] }).pipe(Effect.as(sent))
 	 * // one message, to `now`: the signal's JSON

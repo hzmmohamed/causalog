@@ -2,8 +2,8 @@
  * The drain: a Lambda function subscribed to the wake's three queues (`CausalogAws.consumeWakes`). Each batch builds
  * the store (`CausalogAws.layerPostgres`, over `RDS.Connect`) and the projectors' client on the same cluster, and
  * steps the declared projectors that its signals name, within the invocation's remaining time less a margin. There
- * is no schedule: an idle stack invokes nothing and sends the database no query. Its timeout is 60 seconds, which
- * the queues' visibility timeouts assume.
+ * is no schedule: an idle stack invokes nothing and sends the database no query. Its timeout is 60 seconds: the
+ * queues' visibility timeouts are six times that plus the batching window, and AWS refuses a longer one above them.
  */
 import * as AWS from "@alchemy.run/aws"
 import { PgClient } from "@effect/sql-pg"

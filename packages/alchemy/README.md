@@ -170,8 +170,11 @@ database) and runs `drain` within `budget`, or within the invocation's remaining
 `layerBudget({ margin? })` reads from Lambda's handler context. An empty batch builds nothing. `drain(model, {
 classes, budget?, projectors? })` is one queue's handler: the Lambda SQS event in, the partial-batch response out, by
 the Worker drain's rules (a message left behind is named in `batchItemFailures`; a body that is not a signal is
-deleted, with one warning naming its id). The queues' visibility timeouts (90 seconds, 3 minutes for ANALYTIC) assume
-a drain function whose timeout is at most 60 seconds.
+deleted, with one warning naming its id). The queues' visibility timeouts follow AWS's advice for a drain function
+whose timeout is at most 60 seconds: six times that plus the batching window (6 minutes, 6 minutes 2 seconds for NEAR,
+7 minutes for ANALYTIC). They are fixed, since the writer and the stack declare the same queues without knowing the
+drain's timeout. A longer timeout means a batch whose function crashed or timed out waits up to that long before it is delivered again; in exchange, a batch Lambda throttles is not counted towards the dead-letter queue's 5 receives. A drain timeout above the visibility timeout is refused by AWS; one between
+60 seconds and it risks a batch delivered again while it still runs.
 
 ```ts
 export default class Drain extends AWS.Lambda.Function<Drain>()(

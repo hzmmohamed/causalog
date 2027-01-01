@@ -77,4 +77,6 @@ when asked:
 
 ```sh
 psql "host=$CLUSTER dbname=shipping user=<username> sslmode=require" -c "SELECT * FROM shipping_read.scans"
-``` `pnpm exec alchemy destroy --stage <stage>` removes the stack.
+```
+
+`pnpm exec alchemy destroy --stage <stage>` removes the stack.

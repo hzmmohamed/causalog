@@ -211,13 +211,14 @@ const deadLetterAfter = 5
 type WakeClass = "INTERACTIVE" | "NEAR" | "ANALYTIC"
 
 /**
- * How long a received message stays hidden: longer than its consumer's batching window and one run of a drain
- * function of at most 60 seconds, so a message is not delivered again while its batch is still running.
+ * How long a received message stays hidden: six times a drain function's timeout of 60 seconds, plus the consumer's
+ * batching window, as AWS advises for a Lambda event source. Fixed, not derived from the drain function: the writer
+ * and the stack declare the same queues and do not know its timeout.
  */
 const visibilityTimeout: Record<WakeClass, Duration.Input> = {
-	INTERACTIVE: "90 seconds",
-	NEAR: "90 seconds",
-	ANALYTIC: "3 minutes",
+	INTERACTIVE: "6 minutes",
+	NEAR: "362 seconds",
+	ANALYTIC: "7 minutes",
 }
 
 /** One class's queue and its dead-letter queue, with logical ids from the model's name. */
@@ -240,9 +241,14 @@ const classQueue = (model: string, wakeClass: WakeClass) =>
  * `<Model>WakeANALYTIC`, and `…DeadLetter`). The ids are stable, so every call in one stack names the same queues:
  * the writer's {@link wake} and the drain's {@link consumeWakes} agree without either passing a URL.
  *
- * A received message stays hidden for 90 seconds (INTERACTIVE, NEAR) or 3 minutes (ANALYTIC, whose consumer gathers
- * for a minute): enough for a drain function whose timeout is at most 60 seconds. A message received 5 times without
- * being deleted moves to its dead-letter queue, where it is kept 14 days.
+ * A received message stays hidden for six times a drain function's timeout of 60 seconds plus its consumer's batching
+ * window, as AWS advises: 6 minutes (INTERACTIVE), 6 minutes 2 seconds (NEAR), 7 minutes (ANALYTIC). The values are
+ * fixed, since the writer and the stack declare the same queues and do not know the drain function's timeout. A batch
+ * whose function crashed or timed out therefore waits up to that long before it is delivered again; in exchange, a
+ * batch Lambda throttles is not counted towards the 5 receives after which a message moves to its dead-letter queue,
+ * where it is kept 14 days. A drain function's timeout above the visibility timeout is refused by AWS when the
+ * event-source mapping is created; one between 60 seconds and the visibility timeout is accepted, but a batch may
+ * then be delivered again while it is still running.
  *
  * Call it in the stack, or in a function's construction phase; it needs only the stack.
  *
@@ -365,8 +371,9 @@ export const wake = (
 				interactiveTags: options.interactiveTags,
 			})
 			return {
+				// Neither send waits for the other; neither fails.
 				notify: (signal: Wake.Signal) =>
-					Effect.andThen(classed.notify(signal), sendEvery(analytic, signal)),
+					Effect.all([classed.notify(signal), sendEvery(analytic, signal)], { concurrency: 2, discard: true }),
 			}
 		})
 	)
@@ -552,7 +559,8 @@ export function drain(
 	return (event) =>
 		Effect.gen(function* () {
 			const { signals } = yield* SharedDrain.signalsOf(
-				event.Records.map((record) => ({ id: record.messageId, body: record.body }))
+				event.Records.map((record) => ({ id: record.messageId, body: record.body })),
+				"deleted"
 			)
 			const reached = yield* step(signals.map(({ signal }) => signal))
 			return {
@@ -675,7 +683,9 @@ const consumers: ReadonlyArray<{
  * Call it in the drain function's construction phase, with `Lambda.QueueEventSource` provided (the event-source
  * mappings and the runtime dispatch). Each batch builds `services`, then runs the drain within `budget`, or within
  * the invocation's remaining time less `margin`; an empty batch builds nothing. Give the function a timeout of at
- * most 60 seconds: the queues' visibility timeouts assume it.
+ * most 60 seconds: the queues' visibility timeouts are six times that plus the batching window ({@link wakeQueues}).
+ * A batch whose function crashed waits up to that long before it is delivered again. A longer timeout is refused by
+ * AWS once it exceeds the visibility timeout, and below that risks a batch delivered again while it still runs.
  *
  * **Example** (The drain function's construction phase)
  *
@@ -707,7 +717,10 @@ export const consumeWakes = <E = never, R = never>(
 ): Effect.Effect<void, never, SQS.QueueEventSource | Stack> =>
 	Effect.gen(function* () {
 		const queues = yield* wakeQueues(model)
-		const budget = options.budget === undefined ? layerBudget(options.margin === undefined ? {} : { margin: options.margin }) : undefined
+		const budget =
+			options.budget !== undefined
+				? undefined
+				: layerBudget(options.margin === undefined ? {} : { margin: options.margin })
 		for (const consumer of consumers) {
 			const process = drain(model, {
 				classes: consumer.classes,

@@ -907,8 +907,10 @@ Same format as `docs/plans/2026-12-10-rebuild-todos.md`; its "For every todo" bl
   partial-batch response by `CausalogCloudflare.drain`'s rules, whose body both share (`internal/drain.ts`);
   `toBatchResponse` is not a function of its own, since the response needs the messages as well as the report.
   `CausalogAws.layerBudget({ margin? })` is the `Budget` from Lambda's handler context, less 3 seconds unless given
-  (Alchemy interrupts a handler a second before Lambda's limit). The queues' visibility timeouts are 90 seconds, and
-  3 minutes for ANALYTIC, for a drain function of at most 60 seconds. The core's `Wake.fromSinks` now names every tag
+  (Alchemy interrupts a handler a second before Lambda's limit). The queues' visibility timeouts are six times a drain
+  function's timeout of at most 60 seconds plus the batching window, as AWS advises (6 minutes, 362 seconds for NEAR,
+  7 minutes for ANALYTIC), fixed since the writer declares the same queues: a crashed batch waits up to that long,
+  and a throttled one no longer counts towards the dead-letter queue. The core's `Wake.fromSinks` now names every tag
   of the window's signals in its trailing send, not only the last one's.
 
 ### L07. `Graph.StoreSchema` and `Graph.gate`

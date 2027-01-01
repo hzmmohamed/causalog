@@ -40,9 +40,13 @@ const decodeSignalValue = S.decodeUnknownEffect(Wake.Signal)
 const classOf = (projector: Projector): Option.Option<FreshnessClass> =>
 	Option.map(projector.catchUp.freshness, (freshness) => freshness.tier)
 
-/** The batch's messages read as signals; each that is not one is logged once, naming its id, and left out. */
+/**
+ * The batch's messages read as signals; each that is not one is logged once, naming its id and what the host does with
+ * it (`disposition`: "acked", "deleted"), and left out.
+ */
 export const signalsOf = <M extends Received>(
-	messages: Iterable<M>
+	messages: Iterable<M>,
+	disposition: string
 ): Effect.Effect<{
 	readonly signals: ReadonlyArray<{ readonly message: M; readonly signal: Wake.Signal }>
 	readonly unreadable: ReadonlyArray<M>
@@ -56,7 +60,7 @@ export const signalsOf = <M extends Received>(
 			)
 			if (decoded._tag === "Success") signals.push({ message, signal: decoded.value })
 			else {
-				yield* Effect.logWarning("@causalog/alchemy: a queue message is not a wake signal; not retried").pipe(
+				yield* Effect.logWarning(`@causalog/alchemy: a queue message is not a wake signal; ${disposition}`).pipe(
 					Effect.annotateLogs({ message_id: message.id })
 				)
 				unreadable.push(message)

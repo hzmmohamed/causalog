@@ -104,7 +104,10 @@ sent every append, for up to a minute, so an ANALYTIC projector runs at most a m
 so an idle stack invokes nothing and sends the database no query. Each batch is a drain run by the Worker's rules,
 within the invocation's remaining time less a margin (`CausalogAws.layerBudget`); a message left behind is named in
 the batch response and delivered again. Give the drain function a timeout of at most 60 seconds: the queues'
-visibility timeouts (90 seconds, 3 minutes for ANALYTIC) assume it. `examples/aws` deploys a writer and a drain over
+visibility timeouts are six times that plus the batching window, as AWS advises (6 minutes, 6 minutes 2 seconds for
+NEAR, 7 minutes for ANALYTIC), fixed because the writer declares the same queues without knowing the drain's timeout.
+A longer timeout means a batch whose function crashed or timed out waits up to that long before it is delivered again; in exchange, a batch Lambda throttles is not counted towards the dead-letter queue's 5 receives. AWS refuses a drain timeout above the visibility timeout; one between 60 seconds and it risks a
+batch delivered again while it still runs. `examples/aws` deploys a writer and a drain over
 an Aurora cluster with them, reading no environment variable. Applying the store's schema inside the VPC is still to
 come (L07).
 
