@@ -25,6 +25,13 @@ describe("internal/alchemy.ts", () => {
 		expect(typeof Alchemy.Apply.apply).toBe("function")
 		expect(typeof Alchemy.InMemoryState.inMemoryState).toBe("function")
 	})
+
+	it("the names Causalog.Materialisation and CausalogAws.serveBackfill reach exist", () => {
+		expect(typeof Alchemy.Output.map).toBe("function")
+		expect(typeof Alchemy.Output.isOutput).toBe("function")
+		expect(Alchemy.Lambda.Function).toBeDefined()
+		expect(Alchemy.Lambda.HandlerContext).toBeDefined()
+	})
 })
 
 describe("entries", () => {
