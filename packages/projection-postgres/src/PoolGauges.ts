@@ -14,14 +14,18 @@
  * @since 0.1.0
  * @public
  */
-import { Context, Duration, Effect, Layer, Metric, Schedule } from "effect"
+import { Duration, Effect, Layer, Metric, Schedule } from "effect"
 
 import type { PgClient } from "@effect/sql-pg"
 
 /**
- * The `PgClient` service, found by its key: the root entry does not load `@effect/sql-pg` (an optional peer) for it.
+ * The `PgClient` service, loaded as the layer is built: the root entry does not load `@effect/sql-pg` (an optional
+ * peer) for it.
  */
-const Client = Context.Service<PgClient.PgClient>("@effect/sql-pg/PgClient")
+const Client = Effect.gen(function* () {
+	const pg = yield* Effect.promise(() => import("@effect/sql-pg"))
+	return yield* pg.PgClient.PgClient
+})
 
 const used = Metric.gauge("causalog_pool_used", { description: "Connections of the pool lent out" })
 const pending = Metric.gauge("causalog_pool_pending", { description: "Callers waiting for a connection of the pool" })
