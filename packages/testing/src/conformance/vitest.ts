@@ -102,8 +102,9 @@ const describer = (target: Any, path: ReadonlyArray<string>): Any =>
 			}
 			const { suite } = within
 			const skipped = within.skipped || path.some(skips)
-			// A skipped body may never run (a mock's `describe.skip`): only a body that runs is waited for.
-			if (!skipped) suite.pending++
+			// vitest runs a skipped body too, to collect its cases as skipped: it is waited for like any other, so
+			// a suite whose last `describe` is skipped checks its gaps against that `describe`'s cases as well.
+			suite.pending++
 			const carried = args.map((arg) =>
 				typeof arg === "function"
 					? (...inner: Array<unknown>) => {
@@ -113,12 +114,10 @@ const describer = (target: Any, path: ReadonlyArray<string>): Any =>
 								return arg(...inner)
 							} finally {
 								current = before
-								if (!skipped) {
-									suite.pending--
-									if (suite.pending === 0 && !suite.finished) {
-										suite.finished = true
-										suite.collected(suite.registered)
-									}
+								suite.pending--
+								if (suite.pending === 0 && !suite.finished) {
+									suite.finished = true
+									suite.collected(suite.registered)
 								}
 							}
 						}

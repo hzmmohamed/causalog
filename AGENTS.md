@@ -77,7 +77,7 @@ So a test run needs no build, before or after an edit.
   follow it too (`PushScheduler.layer`, `Replicator.layer`, `PushWorker.layer`, `Sync.layerHubTrusted`). A service
   key (`Context.Service`, `Context.Reference`, `RpcMiddleware.Service`) is `"causalog/<Name>"` in every package,
   `<Name>` the service's name (`"causalog/EventStore"`, `"causalog/SyncServer"`). A few keys keep a package or
-  module qualifier, among them `"causalog/kv/StoreCallLabel"`, `"causalog/api/Ai/Proposals"`,
+  module qualifier, among them `"causalog/kv/StoreCallLabel"`, `"causalog/api/Proposals"`,
   `"causalog/alchemy/CommitTokenCell"` and `"causalog/sync/Device"` (and, from before, `"causalog/Queries/ShadowRead"`
   and `"causalog/projector/ReadFreshness"`). A key is never `"@causalog/…"` or a bare
   name (`ServiceKeys.test.ts` fails on one). A key is a run-time identity inside a process, never written to the

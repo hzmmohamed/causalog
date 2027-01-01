@@ -1,8 +1,9 @@
 // QL03a: the company's queries answer the same on memory, SQLite and Postgres (with `GES_PG_URL`, compose.yaml's
 // Postgres 16 or 17). The four reducer queries run as one SQL statement on SQLite and Postgres (`ReducerSql`) and in
-// process on memory; three of them, and CaseResolution, have template sources (QL05), which QL05 never ran on
-// Postgres. Each store reads the same generated histories (V01's generator, events claiming an `occurredAt` before
-// their parents' included) and answers every query at every parameter value a history offers.
+// process on memory; three of them, and CaseResolution, have sources written over their parameters, whose detected
+// template QL05 never ran on Postgres. Each store reads the same generated histories (V01's generator, events
+// claiming an `occurredAt` before their parents' included) and answers every query at every parameter value a history
+// offers.
 import { PgClient } from "@effect/sql-pg"
 import { SqliteClient } from "@effect/sql-sqlite-node"
 import { DateTime, Effect, Layer, Option, Redacted } from "effect"

@@ -18,7 +18,7 @@ type MergeResult = {
 			answer: unknown
 		}>
 		failure?: { answer: unknown }
-		sequential?: ReadonlyArray<{ command?: string; outcome?: { _tag: string; violations?: ReadonlyArray<{ errorTypeName?: string }> } }>
+		sequential?: ReadonlyArray<{ command?: string; outcome?: { _tag: string; violations?: ReadonlyArray<{ _tag?: string }> } }>
 	}
 }
 type Report = { text: string; passed?: boolean; merge?: { results: ReadonlyArray<MergeResult>; pairs: number; schedules: number } }
@@ -133,7 +133,7 @@ const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`
 				Each desk saw no open case, so each opened one. After the replicas merge, the scan has two.
 				<template v-if="refusedOnOneStore">
 					On one store, the second OpenCase is refused ({{
-						refusedOnOneStore.outcome?.violations?.[0]?.errorTypeName ?? "refused"
+						refusedOnOneStore.outcome?.violations?.[0]?._tag ?? "refused"
 					}}).</template
 				>
 			</p>

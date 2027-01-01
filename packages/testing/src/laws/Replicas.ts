@@ -1427,7 +1427,7 @@ const describeCounterexample = (counterexample: MergeCounterexample, rule: AnyRu
 			step.outcome._tag === "Accepted"
 				? step.outcome.events.map((event) => `${event.tag} ${name(event.id, event.tag)}`).join(", ")
 				: step.outcome._tag === "Refused"
-					? `refused: ${step.outcome.violations.map((violation) => violation.errorTypeName).join(", ")}`
+					? `refused: ${step.outcome.violations.map((violation) => violation._tag).join(", ")}`
 					: "conflict"
 		return `${step.command} ${show(step.input)}  → ${outcome}`
 	}
@@ -1449,7 +1449,7 @@ const describeCounterexample = (counterexample: MergeCounterexample, rule: AnyRu
 	if (stopped !== undefined) {
 		const reason =
 			stopped.outcome._tag === "Refused"
-				? `refused (${stopped.outcome.violations.map((violation) => violation.errorTypeName).join(", ")})`
+				? `refused (${stopped.outcome.violations.map((violation) => violation._tag).join(", ")})`
 				: "a conflict"
 		lines.push(`      On one store, replica A's commands then replica B's: ${stopped.command} ${show(stopped.input)} is ${reason}.`)
 	} else lines.push(`      On one store, replica A's commands then replica B's are all accepted too.`)

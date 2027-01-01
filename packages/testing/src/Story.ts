@@ -146,7 +146,11 @@ export interface StoryModel {
  */
 export type Expected =
 	| { readonly _tag: "Events"; readonly events: ReadonlyArray<readonly [name: string | undefined, tag: string]> }
-	| { readonly _tag: "Refused"; readonly errorTypeNames: ReadonlyArray<string> }
+	| {
+			readonly _tag: "Refused"
+			/** The refusals' names (each violation's `_tag`), in declaration order. */
+			readonly names: ReadonlyArray<string>
+	  }
 	| { readonly _tag: "Conflict" }
 
 /**
@@ -332,8 +336,8 @@ export class Story<
 	}
 
 	/** The last `when` was refused, violating exactly these requirements (their errors, among its command's refusals, in declaration order). */
-	refused(...errorTypeNames: ReadonlyArray<RefusalsOf<Last>>): Story<Reg, Commands, Last> {
-		return expect(this, { _tag: "Refused", errorTypeNames })
+	refused(...names: ReadonlyArray<RefusalsOf<Last>>): Story<Reg, Commands, Last> {
+		return expect(this, { _tag: "Refused", names })
 	}
 
 	/** The last `when` met the optimistic lock: its stale snapshot no longer held. */
@@ -527,7 +531,7 @@ const describeOutcome = (outcome: Explore.Outcome): string => {
 		case "Accepted":
 			return outcome.events.length === 0 ? "appended no events" : `appended ${outcome.events.map((e) => e.tag).join(", ")}`
 		case "Refused":
-			return `refused ${outcome.violations.map((v) => v.errorTypeName).join(", ")}`
+			return `refused ${outcome.violations.map((v) => v._tag).join(", ")}`
 		case "Conflict":
 			return `a conflict (expected sequence ${outcome.expectedSequence}, found ${outcome.actualSequence})`
 	}
@@ -538,7 +542,7 @@ const describeExpected = (expected: Expected): string => {
 		case "Events":
 			return expected.events.length === 0 ? "no events" : expected.events.map(([, tag]) => tag).join(", ")
 		case "Refused":
-			return expected.errorTypeNames.length === 0 ? "refused (no requirement named)" : `refused ${expected.errorTypeNames.join(", ")}`
+			return expected.names.length === 0 ? "refused (no requirement named)" : `refused ${expected.names.join(", ")}`
 		case "Conflict":
 			return "a conflict"
 	}
@@ -554,8 +558,8 @@ const mismatch = (expected: Expected | undefined, outcome: Explore.Outcome): str
 				outcome.events.every((event, i) => event.tag === expected.events[i]![1])
 			: expected._tag === "Refused"
 				? outcome._tag === "Refused" &&
-					outcome.violations.length === expected.errorTypeNames.length &&
-					outcome.violations.every((v, i) => v.errorTypeName === expected.errorTypeNames[i])
+					outcome.violations.length === expected.names.length &&
+					outcome.violations.every((v, i) => v._tag === expected.names[i])
 				: outcome._tag === "Conflict"
 	return ok ? undefined : `expected ${describeExpected(expected)}, but it ${describeOutcome(outcome)}`
 }
@@ -966,7 +970,7 @@ export const render = <Reg extends Registry.Any, Commands extends AnyCommandDefi
 					? `\t.then(${source(Object.fromEntries(expected.events))})`
 					: `\t.then(${source(expected.events.map(([, tag]) => tag))})`
 			)
-		else if (expected._tag === "Refused") lines.push(`\t.refused(${expected.errorTypeNames.map((n) => JSON.stringify(n)).join(", ")})`)
+		else if (expected._tag === "Refused") lines.push(`\t.refused(${expected.names.map((n) => JSON.stringify(n)).join(", ")})`)
 		else lines.push("\t.conflict()")
 	}
 	return lines.join("\n")
@@ -1055,7 +1059,7 @@ export const fromCounterexample = (
 					outcome._tag === "Accepted"
 						? { _tag: "Events", events: outcome.events.map((event) => [aliases.get(event.id), event.tag] as const) }
 						: outcome._tag === "Refused"
-							? { _tag: "Refused", errorTypeNames: outcome.violations.map((v) => v.errorTypeName) }
+							? { _tag: "Refused", names: outcome.violations.map((v) => v._tag) }
 							: { _tag: "Conflict" }
 				return { command: step.plan.command, input: withRefs(step.input, aliases), stale: step.plan.lag, expected }
 			})

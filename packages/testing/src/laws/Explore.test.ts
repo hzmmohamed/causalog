@@ -174,7 +174,7 @@ describe("Explore (V05)", () => {
 				expect(sequence[1]!.snapshot).toBeGreaterThan(sequence[0]!.snapshot)
 				expect(sequence[1]!.outcome).toMatchObject({
 					_tag: "Refused",
-					violations: [{ errorTypeName: "BookAlreadyLoaned" }],
+					violations: [{ _tag: "BookAlreadyLoaned" }],
 				})
 			}
 			expect(exploration.sequences.some((sequence) => tags(sequence).includes("Conflict"))).toBe(false)
@@ -200,7 +200,8 @@ describe("Explore (V05)", () => {
 				expect(sequence[0]!.input).toEqual(sequence[1]!.input)
 				const outcome = sequence[1]!.outcome
 				if (outcome._tag !== "Refused") throw new Error("unreachable")
-				expect(outcome.violations.map((v) => v.errorTypeName)).toEqual(["BookAlreadyLoaned", "MemberHasALoan"])
+				expect(outcome.violations.map((v) => v._tag)).toEqual(["BookAlreadyLoaned", "MemberHasALoan"])
+				expect(outcome.violations.map((v) => v.requirement)).toEqual(["Book is available", "Member has no loan"])
 			}
 		})
 	)

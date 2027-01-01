@@ -113,11 +113,16 @@ describe("EventStore.for(registry)", () => {
 				const defect = Cause.squash(exit.cause)
 				expect(defect).toBeInstanceOf(StoreRegistryMismatched)
 				expect((defect as StoreRegistryMismatched).service).toBe("causalog/EventStore")
+				expect((defect as StoreRegistryMismatched).message).toMatch(/^EventStore\.for\(registry\): /)
 			}
 			const reader = yield* Effect.exit(
 				EventStoreReader.for(registry).pipe(Effect.provide(Memory.layer(other)))
 			)
 			expect(Exit.isFailure(reader)).toBe(true)
+			if (Exit.isFailure(reader))
+				expect((Cause.squash(reader.cause) as StoreRegistryMismatched).message).toMatch(
+					/^EventStoreReader\.for\(registry\): /
+				)
 		})
 	)
 })

@@ -24,7 +24,8 @@
  * 7. `test-dist/legacy-imports.ts` compiles against the built types: importing a sync, lease,
  *    replicator, push-scheduler, projector or display-alias symbol from any entry fails to compile; and a schema a
  *    namespace re-exports (`Actor.Digest`) is a value. `packages/testing/test-dist/` checks the same of
- *    `@causalog/testing/internal`'s `Report` and `Lock` schemas.
+ *    `@causalog/testing/internal`'s `Report` and `Lock` schemas. `test-dist/credential/` compiles a consumer
+ *    with `skipLibCheck: false`: a credential's type is `Authentication.AnyCredential` in the published declarations.
  * 8. A library outside the workspace that emits its own declarations (`declaration: true`, `emitDeclarationOnly`)
  *    exports a kit, a model, an Api and a confirmation built from the built packages, and every type its
  *    declarations name is named by a package (`causalog`, `causalog/types/Command`, `@causalog/api`, `effect/…`):
@@ -324,6 +325,8 @@ try {
 	console.log("types:");
 	execFileSync(join(root, "node_modules", ".bin", "tsgo"), ["-p", join(pkgDir, "test-dist", "tsconfig.json")], { stdio: "inherit" });
 	console.log("  no published entry exports a sync or projector symbol");
+	execFileSync(join(root, "node_modules", ".bin", "tsgo"), ["-p", join(pkgDir, "test-dist", "credential", "tsconfig.json")], { stdio: "inherit" });
+	console.log("  a consumer with skipLibCheck false writes a credential's type as Authentication.AnyCredential");
 	execFileSync(join(root, "node_modules", ".bin", "tsgo"), ["-p", join(root, "packages", "testing", "test-dist", "tsconfig.json")], {
 		stdio: "inherit",
 	});

@@ -344,7 +344,9 @@ export class StoreRegistryMismatched extends Schema.TaggedError<StoreRegistryMis
 	}
 ) {
 	get message() {
-		return `${this.service}.for(registry): the store's registry does not declare every event of the given registry (with the same definition)`
+		// The service key is `causalog/<Name>`; the call is named by the class.
+		const name = this.service.slice(this.service.lastIndexOf("/") + 1)
+		return `${name}.for(registry): the store's registry does not declare every event of the given registry (with the same definition)`
 	}
 }
 /**
