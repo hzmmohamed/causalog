@@ -7,6 +7,7 @@
  */
 import { expect, it } from "@effect/vitest"
 import { Context, DateTime, Effect, Exit, Layer, Queue, Schema as S, Scope, Stream } from "effect"
+import * as SqlClient from "effect/sql/SqlClient"
 import type { Duration } from "effect"
 
 import { describePg, pgUrl } from "../../../postgres/src/test/postgresFixtures.js"
@@ -131,7 +132,7 @@ const eventually = <A>(check: Effect.Effect<A, unknown, any>, holds: (a: A) => b
 	})
 
 describePg("reactions over Postgres", () => {
-		it.live.fails(
+		it.live(
 			"#231: over Postgres one replica runs a reaction, and another takes over from its cursor",
 			() =>
 				Effect.gen(function* () {
@@ -150,7 +151,6 @@ describePg("reactions over Postgres", () => {
 							/** One process: its own client on the database, its reaction layer over the Postgres cursor. */
 							const replica = (name: string) =>
 								Effect.gen(function* () {
-									// @ts-expect-error #231: not built yet
 									const remind = Causalog.Reaction.make(REACTION, {
 										on: Filter.tag("LoanOverdue"),
 										from: "beginning",
@@ -160,15 +160,12 @@ describePg("reactions over Postgres", () => {
 												Commands.run(RecordReminder, { overdue: event.id, note: "Please bring the book back." })
 											),
 									})
-									// @ts-expect-error #231: not built yet
 									const cursor = ProjectionPostgres.ReactionCursor.layer({ schema: h.schema, pollInterval: "200 millis" })
-									// @ts-expect-error #231: not built yet
 									const reactions = Causalog.Reaction.layer([remind], { key: KEY }).pipe(
 										Layer.provide(cursor),
 										Layer.provide(ProjectorTesting.layerFor(pgUrl!))
 									)
 									const opened = yield* open(reactions, store)
-									// @ts-expect-error #231: not built yet
 									const status: Effect.Effect<any> = Causalog.Reaction.status(remind).pipe(Effect.provide(opened.context))
 									return { name, status, close: opened.close }
 								})
@@ -222,4 +219,38 @@ describePg("reactions over Postgres", () => {
 				}).pipe(Effect.scoped, Effect.provide(ProjectorTesting.layer)) as Effect.Effect<void, unknown>,
 			60_000
 		)
+})
+
+describePg("a reaction's cursor in a schema of its own", () => {
+	it.live(
+		"the cursor's layer creates projection_checkpoints where there is none, and keeps the reaction's row there",
+		() =>
+			ProjectorTesting.withScratchSchema("reaction_cursor", (schema) =>
+				Effect.gen(function* () {
+					const store = yield* ProjectorTesting.memoryStore(registry)
+					const loan = yield* seedLoan.pipe(Effect.provide(store))
+					const handled = yield* Queue.unbounded<string>()
+					const remind = Causalog.Reaction.make(REACTION, {
+						on: Filter.tag("LoanOverdue"),
+						from: "beginning",
+						run: (event) => Queue.offer(handled, event.id),
+					})
+					const reactions = Causalog.Reaction.layer([remind], { key: KEY }).pipe(
+						Layer.provide(ProjectionPostgres.ReactionCursor.layer({ schema })),
+						Layer.provide(ProjectorTesting.layerFor(pgUrl!))
+					)
+					const opened = yield* open(reactions, store)
+					const [overdue] = yield* appendOverdues(loan, 1).pipe(Effect.provide(store))
+					expect(yield* takeN(handled, 1)).toEqual([overdue])
+					yield* opened.close
+					const sql = yield* SqlClient.SqlClient
+					const rows = yield* sql<{ projection_id: string; last_sequence_number: string }>`
+						SELECT projection_id, last_sequence_number FROM ${sql(schema)}.projection_checkpoints
+					`.withoutTransform
+					expect(rows.map((row) => row.projection_id)).toEqual([REACTION])
+					expect(Number(rows[0]!.last_sequence_number)).toBeGreaterThan(0)
+				})
+			).pipe(Effect.scoped, Effect.provide(ProjectorTesting.layer)) as Effect.Effect<void, unknown>,
+		30_000
+	)
 })
