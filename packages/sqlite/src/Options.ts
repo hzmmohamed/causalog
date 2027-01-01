@@ -15,9 +15,13 @@ import type { RetentionOptions } from "causalog/store"
 export interface SqliteStoreOptions extends RetentionOptions {
 	readonly tableName?: string
 	/**
-	 * The most parameters one statement binds; inserts and id lookups are
-	 * chunked to stay under it. Default {@link SQLITE_MAX_BOUND_PARAMETERS};
-	 * a Cloudflare Durable Object needs 100 (`Sqlite.layerDurableObject` sets it).
+	 * The most parameters one statement binds. Inserts and id lookups are
+	 * chunked to stay under it. A read, a count, a subscription, the reducers'
+	 * statement or an append's conflict check whose filter would bind more
+	 * binds one instead: a JSON array of its values. Default
+	 * {@link SQLITE_MAX_BOUND_PARAMETERS}, which no statement reaches in
+	 * practice; a Cloudflare Durable Object needs 100
+	 * (`Sqlite.layerDurableObject` sets it).
 	 */
 	readonly maxBoundParameters?: number
 }

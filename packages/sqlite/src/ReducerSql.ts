@@ -21,6 +21,7 @@ type ReducerColumn = ReducerStatement["columns"][number]
 type ReducerSelect = NonNullable<ReducerColumn["select"]>
 
 import type * as SqlClient from "effect/sql/SqlClient"
+import { fitStatement } from "./FilterSql.js"
 import type { SqliteFilterCompiler, SqlWithParams } from "./FilterSql.js"
 
 type Param = SqlWithParams["params"][number]
@@ -46,7 +47,8 @@ export const makeSqliteReducerSql = (
 	sql: SqlClient.SqlClient,
 	table: string,
 	compileFilter: SqliteFilterCompiler["compileFilter"],
-	instanceId: string
+	instanceId: string,
+	maxBound: number
 ): ReducerSql["Service"] => {
 	/** The selected value as JSON text (`->` keeps JSON types). */
 	const enc = (select: ReducerSelect): SqlWithParams => {
@@ -183,8 +185,9 @@ export const makeSqliteReducerSql = (
 						params: [...key.params, ...list.params, ...w.params, ...key.params],
 					}
 				}
+				const fitted = fitStatement(query, maxBound)
 				return yield* sql
-					.unsafe<Record<string, unknown>>(query.sql, query.params)
+					.unsafe<Record<string, unknown>>(fitted.sql, fitted.params)
 					.pipe(Effect.mapError((e) => storageFailureOf(e)))
 			}).pipe(Effect.withSpan("causalog.sqlite.reducers")),
 	}

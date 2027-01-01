@@ -48,23 +48,83 @@ const FALSE: SqlWithParams = { sql: "0", params: [] }
 export const placeholders = (values: ReadonlyArray<unknown>): string =>
 	values.map(() => "?").join(", ")
 
-const join = (parts: ReadonlyArray<SqlWithParams>, operator: "AND" | "OR"): SqlWithParams =>
-	parts.length === 0
-		? operator === "AND"
-			? TRUE
-			: FALSE
-		: parts.length === 1
-			? parts[0]!
-			: {
-					sql: `(${parts.map((p) => `(${p.sql})`).join(` ${operator} `)})`,
-					params: parts.flatMap((p) => p.params),
-				}
+/**
+ * The most parts joined at one level of parentheses. SQLite nests `a OR b OR c …` one level deeper per part, and a
+ * Durable Object refuses an expression over 100 levels deep, so a longer join is split into groups of this many. The
+ * planner flattens the groups again, so a read uses the same indexes.
+ */
+const MAX_JOINED = 32
+
+const join = (parts: ReadonlyArray<SqlWithParams>, operator: "AND" | "OR"): SqlWithParams => {
+	if (parts.length === 0) return operator === "AND" ? TRUE : FALSE
+	if (parts.length === 1) return parts[0]!
+	if (parts.length > MAX_JOINED) {
+		const size = Math.ceil(parts.length / Math.ceil(parts.length / MAX_JOINED))
+		const groups: Array<SqlWithParams> = []
+		for (let i = 0; i < parts.length; i += size) groups.push(join(parts.slice(i, i + size), operator))
+		return join(groups, operator)
+	}
+	return {
+		sql: `(${parts.map((p) => `(${p.sql})`).join(` ${operator} `)})`,
+		params: parts.flatMap((p) => p.params),
+	}
+}
 
 /** Every part, AND-ed; true for none. */
 export const allOf = (parts: ReadonlyArray<SqlWithParams>): SqlWithParams => join(parts, "AND")
 
 /** Any part, OR-ed; false for none. */
 export const anyOf = (parts: ReadonlyArray<SqlWithParams>): SqlWithParams => join(parts, "OR")
+
+/** `(?, ?, …)` after `IN`, with nothing else in the parentheses. */
+const IN_LIST = /^\(\s*\?(?:\s*,\s*\?)*\s*\)/
+const AFTER_IN = /\bIN\s*$/i
+
+/**
+ * `statement` as it is when it binds at most `maxBound` parameters. Otherwise the same statement binding one: a JSON
+ * array of the values, each `?` read from it with `json_extract` and each `IN (?, …)` list with `json_each`. So a
+ * statement stays within a Durable Object's 100 parameters whatever its filter holds. Its text grows by about 24
+ * bytes per value (`json_extract(?1, '$[i]')`) and about 40 per `IN` list, not per entry. Text in quotes is left
+ * as it is.
+ */
+export const fitStatement = (statement: SqlWithParams, maxBound: number): SqlWithParams => {
+	if (statement.params.length <= maxBound) return statement
+	const { sql, params } = statement
+	const values: Array<unknown> = []
+	let next = 0
+	let out = ""
+	let i = 0
+	while (i < sql.length) {
+		const ch = sql[i]!
+		if (ch === "'" || ch === '"') {
+			const end = sql.indexOf(ch, i + 1)
+			const stop = end === -1 ? sql.length : end + 1
+			out += sql.slice(i, stop)
+			i = stop
+			continue
+		}
+		if (ch === "(" && AFTER_IN.test(out.slice(-16))) {
+			const list = IN_LIST.exec(sql.slice(i))
+			if (list !== null) {
+				const count = list[0].split("?").length - 1
+				out += `(SELECT value FROM json_each(?1, '$[${values.length}]'))`
+				values.push(params.slice(next, next + count))
+				next += count
+				i += list[0].length
+				continue
+			}
+		}
+		if (ch === "?") {
+			out += `json_extract(?1, '$[${values.length}]')`
+			values.push(params[next++])
+			i += 1
+			continue
+		}
+		out += ch
+		i += 1
+	}
+	return { sql: out, params: [JSON.stringify(values)] }
+}
 
 /** A JSON path step, quoted for SQLite's `json_extract`. */
 const step = (key: string): string => `."${key}"`

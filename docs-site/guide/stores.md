@@ -42,9 +42,11 @@ export const Store = Sqlite.layer(registry, { tableName: "shipping_events" }).pi
 ```
 
 `tableName` names the store's table (its side tables are named after it). `maxBoundParameters` is the most
-parameters one statement binds; inserts and id lookups are split to stay under it. A Cloudflare Durable Object
-binds at most 100: build its store with `Sqlite.layerDurableObject(registry, options?)`, which is `Sqlite.layer`
-with `maxBoundParameters: 100` and takes the same other options. Payload conditions (`.where`) compile to SQL with every field path and literal bound as a
+parameters one statement binds. Inserts and id lookups are split to stay under it, and a read, count, subscription,
+reducer or conflict check whose filter would bind more binds its values as one JSON array instead, so a filter of
+hundreds of tags or ids still runs. A Cloudflare Durable Object binds at most 100: build its store with
+`Sqlite.layerDurableObject(registry, options?)`, which is `Sqlite.layer` with `maxBoundParameters: 100` and takes
+the same other options. Payload conditions (`.where`) compile to SQL with every field path and literal bound as a
 parameter, never spliced into the query text.
 
 ## Key-value
