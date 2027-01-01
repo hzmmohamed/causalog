@@ -370,7 +370,7 @@ describe("#213: the Durable Object's SQL storage, in Node", () => {
 			storage.sql
 				.exec("SELECT n FROM scans ORDER BY n")
 				.toArray()
-				.map((row) => row["n"])
+				.map((row: Record<string, unknown>) => row["n"])
 		const boom = new Error("boom")
 		const thrown = (f: () => unknown): unknown => {
 			try {
@@ -442,7 +442,7 @@ describe("#213: the Durable Object's SQL storage, in Node", () => {
 		).resolves.toBe("kept")
 		expect(stored()).toEqual(expect.arrayContaining([30, 31]))
 
-		await storage.transaction(async (txn) => {
+		await storage.transaction(async (txn: { rollback(): void }) => {
 			insert(40)
 			await Promise.resolve()
 			insert(41)
