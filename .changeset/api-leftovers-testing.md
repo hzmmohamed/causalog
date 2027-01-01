@@ -4,7 +4,7 @@
 
 `@causalog/testing` uses the core's words for a refusal (#555).
 
-- `Explore.RequirementViolation` (in `Explore`, `Story` and `Replicas` outcomes) is `{ _tag, requirement, message,
+- `Explore.RequirementViolation` (`@causalog/testing/internal`; in `Explore`, `Story` and `Replicas` outcomes) is `{ _tag, requirement, message,
   subjectId? }`, as the core's refusal is: `errorTypeName` is now `_tag` (the name given to `refuse`) and
   `requirementName` is now `requirement`.
 - `Story.Expected`'s refused case holds `names` (it was `errorTypeNames`); `.refused(...names)` is unchanged at the
