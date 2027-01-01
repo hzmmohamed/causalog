@@ -75,10 +75,12 @@ const checkpointsReach = (schema: string, ids: ReadonlyArray<string>, seq: numbe
 			`${quoteIdent(schema)}.projection_checkpoints`,
 		]).withoutTransform
 		if (table?.present !== true) return yield* Effect.fail("no checkpoint table yet")
-		const rows = yield* sql.unsafe<{ readonly id: string; readonly n: string | number }>(
-			`SELECT projection_id AS id, last_sequence_number AS n FROM ${quoteIdent(schema)}.projection_checkpoints`
-		).withoutTransform
-		return ids.every((id) => rows.some((r) => r.id === id && Number(r.n) === seq))
+		const rows = (
+			yield* sql.unsafe<{ readonly id: string; readonly n: string | number | bigint }>(
+				`SELECT projection_id AS id, last_sequence_number AS n FROM ${quoteIdent(schema)}.projection_checkpoints`
+			).withoutTransform
+		).map((r) => ({ id: r.id, n: Number(r.n) }))
+		return ids.every((id) => rows.some((r) => r.id === id && r.n === seq))
 			? undefined
 			: yield* Effect.fail(`checkpoints ${JSON.stringify(rows)}, not yet at ${seq}`)
 	}).pipe(
@@ -158,82 +160,86 @@ describePg("#204 freshness per query", () => {
 				yield* sql.unsafe(`DELETE FROM ${quoteIdent(table)}`)
 				yield* scratch(schema)
 				yield* openStore(store, "north", 2)
-
-				// @ts-expect-error #204: not built yet
-				const query = itemCount("LaggingItems", Causalog.Materialize.alwaysWarm({ freshness: "2 seconds" }))
-				const model = Causalog.Model.make("Shop", { events: shop, commands: [], queries: [query] })
-				const warm = yield* Layer.build(ProjectionPostgres.Warm.layer(model, { schema })).pipe(Effect.provide(store))
-				const { table: warmTable, projector } = warmTableOf(query)
-				yield* checkpointsReach(schema, [projector], yield* headOf(store), "10 seconds")
-
-				/** `Warm.health(model)`'s entry for the query, and the two gauges read right after it. */
-				const read = (start: number) =>
+				// The layer in a scope of its own: its projectors stop before the schema is dropped.
+				yield* Effect.scoped(
 					Effect.gen(function* () {
 						// @ts-expect-error #204: not built yet
-						const report = yield* ProjectionPostgres.Warm.health(model).pipe(Effect.provide(warm), Effect.provide(store))
-						const entry = (report as ReadonlyArray<{ readonly query: string; readonly ratio: number; readonly health: string }>).find(
-							(h) => h.query === query.name
-						)
-						const now = yield* Clock.currentTimeMillis
-						return {
-							at: now - start,
-							health: entry?.health,
-							ratio: entry?.ratio,
-							ratioGauge: yield* gauge("causalog_query_lag_ratio", query.name),
-							healthGauge: yield* gauge("causalog_query_health", query.name),
-						} satisfies Reading
+						const query = itemCount("LaggingItems", Causalog.Materialize.alwaysWarm({ freshness: "2 seconds" }))
+						const model = Causalog.Model.make("Shop", { events: shop, commands: [], queries: [query] })
+						const warm = yield* Layer.build(ProjectionPostgres.Warm.layer(model, { schema })).pipe(Effect.provide(store))
+						const { table: warmTable, projector } = warmTableOf(query)
+						yield* checkpointsReach(schema, [projector], yield* headOf(store), "10 seconds")
+
+						/** `Warm.health(model)`'s entry for the query, and the two gauges read right after it. */
+						const read = (start: number) =>
+							Effect.gen(function* () {
+								// @ts-expect-error #204: not built yet
+								const report = yield* Effect.suspend((): Effect.Effect<unknown, unknown, SqlClient.SqlClient> => ProjectionPostgres.Warm.health(model).pipe(Effect.provide(warm), Effect.provide(store)))
+								const entry = (report as ReadonlyArray<{ readonly query: string; readonly ratio: number; readonly health: string }>).find(
+									(h) => h.query === query.name
+								)
+								const now = yield* Clock.currentTimeMillis
+								return {
+									at: now - start,
+									health: entry?.health,
+									ratio: entry?.ratio,
+									ratioGauge: yield* gauge("causalog_query_lag_ratio", query.name),
+									healthGauge: yield* gauge("causalog_query_health", query.name),
+								} satisfies Reading
+							})
+
+						// The lock, then 3 events: the projector cannot write them, so the query lags from the append on.
+						const release = yield* lockTables(schema, [warmTable])
+						const start = yield* Clock.currentTimeMillis
+						yield* openStore(store, "south", 2)
+						const readings: Array<Reading> = []
+						while (readings.length === 0 || readings[readings.length - 1]!.at < 7_750) {
+							readings.push(yield* read(start))
+							yield* Effect.sleep("250 millis")
+						}
+
+						// The lock goes: the projector catches up, and the query is ok again, at the head, within 5 seconds.
+						yield* release
+						const released = yield* Clock.currentTimeMillis
+						const head = yield* headOf(store)
+						let back = yield* read(start)
+						while (!(back.health === "ok" && back.ratio === 0 && back.ratioGauge === 0 && back.healthGauge === 0) && back.at - (released - start) < 5_000) {
+							yield* Effect.sleep("250 millis")
+							back = yield* read(start)
+						}
+						yield* checkpointsReach(schema, [projector], head, "1 second")
+						const label = JSON.stringify(readings)
+
+						// Before 2 seconds: ok, the ratio at most 1, in the report and the gauges alike.
+						const early = readings.filter((r) => r.at < 2_000)
+						expect(early.length, label).toBeGreaterThan(0)
+						for (const r of early) {
+							expect(r.health, label).toBe("ok")
+							expect(r.ratio!, label).toBeLessThanOrEqual(1)
+							expect(r.ratioGauge!, label).toBeLessThanOrEqual(1)
+							expect(r.healthGauge, label).toBe(0)
+						}
+						// Between 2.5 and 5.5 seconds, some read is late (above 1, at most 3), and some gauge reads 1.
+						const middle = readings.filter((r) => r.at >= 2_500 && r.at <= 5_500)
+						expect(middle.some((r) => r.health === "late" && r.ratio! > 1 && r.ratio! <= 3), label).toBe(true)
+						expect(middle.some((r) => r.healthGauge === 1), label).toBe(true)
+						// After 7 seconds, some read is stale (above 3), and some gauge reads 2.
+						const late = readings.filter((r) => r.at > 7_000)
+						expect(late.some((r) => r.health === "stale" && r.ratio! > 3), label).toBe(true)
+						expect(late.some((r) => r.healthGauge === 2), label).toBe(true)
+						// At every read, the ratio gauge carries the report's ratio (within 1 second of lag, 0.5 at 2 seconds, for
+						// a gauge set on its own schedule), and the health gauge the code of that ratio's health.
+						for (const r of readings) {
+							expect(r.ratioGauge, label).toBeDefined()
+							expect(Math.abs(r.ratioGauge! - r.ratio!), label).toBeLessThanOrEqual(0.5)
+							expect(r.healthGauge, label).toBe(r.ratioGauge! > 3 ? 2 : r.ratioGauge! > 1 ? 1 : 0)
+							expect(HEALTH_CODE[r.health!], label).toBe(r.ratio! > 3 ? 2 : r.ratio! > 1 ? 1 : 0)
+						}
+						// Back at the head: ok, ratio 0, the gauges 0 and 0, within 5 seconds of the release.
+						expect(back, JSON.stringify(back)).toMatchObject({ health: "ok", ratio: 0, ratioGauge: 0, healthGauge: 0 })
+						expect(back.at - (released - start)).toBeLessThanOrEqual(5_000)
 					})
-
-				// The lock, then 3 events: the projector cannot write them, so the query lags from the append on.
-				const release = yield* lockTables(schema, [warmTable])
-				const start = yield* Clock.currentTimeMillis
-				yield* openStore(store, "south", 2)
-				const readings: Array<Reading> = []
-				while (readings.length === 0 || readings[readings.length - 1]!.at < 7_750) {
-					readings.push(yield* read(start))
-					yield* Effect.sleep("250 millis")
-				}
-
-				// The lock goes: the projector catches up, and the query is ok again, at the head, within 5 seconds.
-				yield* release
-				const released = yield* Clock.currentTimeMillis
-				const head = yield* headOf(store)
-				let back = yield* read(start)
-				while (!(back.health === "ok" && back.ratio === 0 && back.ratioGauge === 0 && back.healthGauge === 0) && back.at - (released - start) < 5_000) {
-					yield* Effect.sleep("250 millis")
-					back = yield* read(start)
-				}
-				yield* checkpointsReach(schema, [projector], head, "1 second")
-				const label = JSON.stringify(readings)
-
-				// Before 2 seconds: ok, the ratio at most 1, in the report and the gauges alike.
-				const early = readings.filter((r) => r.at < 2_000)
-				expect(early.length, label).toBeGreaterThan(0)
-				for (const r of early) {
-					expect(r.health, label).toBe("ok")
-					expect(r.ratio!, label).toBeLessThanOrEqual(1)
-					expect(r.ratioGauge!, label).toBeLessThanOrEqual(1)
-					expect(r.healthGauge, label).toBe(0)
-				}
-				// Between 2.5 and 5.5 seconds, some read is late (above 1, at most 3), and some gauge reads 1.
-				const middle = readings.filter((r) => r.at >= 2_500 && r.at <= 5_500)
-				expect(middle.some((r) => r.health === "late" && r.ratio! > 1 && r.ratio! <= 3), label).toBe(true)
-				expect(middle.some((r) => r.healthGauge === 1), label).toBe(true)
-				// After 7 seconds, some read is stale (above 3), and some gauge reads 2.
-				const late = readings.filter((r) => r.at > 7_000)
-				expect(late.some((r) => r.health === "stale" && r.ratio! > 3), label).toBe(true)
-				expect(late.some((r) => r.healthGauge === 2), label).toBe(true)
-				// At every read, the ratio gauge carries the report's ratio (within 1 second of lag, 0.5 at 2 seconds, for
-				// a gauge set on its own schedule), and the health gauge the code of that ratio's health.
-				for (const r of readings) {
-					expect(r.ratioGauge, label).toBeDefined()
-					expect(Math.abs(r.ratioGauge! - r.ratio!), label).toBeLessThanOrEqual(0.5)
-					expect(r.healthGauge, label).toBe(r.ratioGauge! > 3 ? 2 : r.ratioGauge! > 1 ? 1 : 0)
-					expect(HEALTH_CODE[r.health!], label).toBe(r.ratio! > 3 ? 2 : r.ratio! > 1 ? 1 : 0)
-				}
-				// Back at the head: ok, ratio 0, the gauges 0 and 0, within 5 seconds of the release.
-				expect(back, JSON.stringify(back)).toMatchObject({ health: "ok", ratio: 0, ratioGauge: 0, healthGauge: 0 })
-				expect(back.at - (released - start)).toBeLessThanOrEqual(5_000)
+				)
 				yield* sql.unsafe(`DROP SCHEMA IF EXISTS ${quoteIdent(schema)} CASCADE`)
 			}).pipe(Effect.scoped, Effect.provide(connection)),
 		30_000
@@ -250,42 +256,46 @@ describePg("#204 freshness per query", () => {
 				yield* sql.unsafe(`DELETE FROM ${quoteIdent(table)}`)
 				yield* scratch(schema)
 				yield* openStore(store, "north", 2)
+				// The layer in a scope of its own: its projectors stop before the schema is dropped.
+				yield* Effect.scoped(
+					Effect.gen(function* () {
+						// @ts-expect-error #204: not built yet
+						const strict = itemCount("StrictItems", Causalog.Materialize.alwaysWarm({ freshness: "1 second" }))
+						const relaxed = itemCount("DefaultItems", Causalog.Materialize.alwaysWarm())
+						const lazy = itemCount("LazyItems", Causalog.Materialize.lazy())
+						const none = itemCount("PlainItems")
+						const model = Causalog.Model.make("Shop", { events: shop, commands: [], queries: [strict, relaxed, lazy, none] })
+						const warm = yield* Layer.build(ProjectionPostgres.Warm.layer(model, { schema })).pipe(Effect.provide(store))
+						const tables = [warmTableOf(strict), warmTableOf(relaxed)]
+						yield* checkpointsReach(schema, tables.map((t) => t.projector), yield* headOf(store), "10 seconds")
 
-				// @ts-expect-error #204: not built yet
-				const strict = itemCount("StrictItems", Causalog.Materialize.alwaysWarm({ freshness: "1 second" }))
-				const relaxed = itemCount("DefaultItems", Causalog.Materialize.alwaysWarm())
-				const lazy = itemCount("LazyItems", Causalog.Materialize.lazy())
-				const none = itemCount("PlainItems")
-				const model = Causalog.Model.make("Shop", { events: shop, commands: [], queries: [strict, relaxed, lazy, none] })
-				const warm = yield* Layer.build(ProjectionPostgres.Warm.layer(model, { schema })).pipe(Effect.provide(store))
-				const tables = [warmTableOf(strict), warmTableOf(relaxed)]
-				yield* checkpointsReach(schema, tables.map((t) => t.projector), yield* headOf(store), "10 seconds")
+						// One lock on both warm tables, then 3 events; a read 3 seconds after the append.
+						const release = yield* lockTables(schema, tables.map((t) => t.table))
+						const start = yield* Clock.currentTimeMillis
+						yield* openStore(store, "south", 2)
+						yield* Effect.sleep(`${Math.max(0, start + 3_000 - (yield* Clock.currentTimeMillis))} millis`)
+						// @ts-expect-error #204: not built yet
+						const report = yield* Effect.suspend((): Effect.Effect<unknown, unknown, SqlClient.SqlClient> => ProjectionPostgres.Warm.health(model).pipe(Effect.provide(warm), Effect.provide(store)))
+						const entries = report as ReadonlyArray<{ readonly query: string; readonly ratio: number; readonly health: string }>
+						const label = JSON.stringify(entries)
+						yield* release
 
-				// One lock on both warm tables, then 3 events; a read 3 seconds after the append.
-				const release = yield* lockTables(schema, tables.map((t) => t.table))
-				const start = yield* Clock.currentTimeMillis
-				yield* openStore(store, "south", 2)
-				yield* Effect.sleep(`${Math.max(0, start + 3_000 - (yield* Clock.currentTimeMillis))} millis`)
-				// @ts-expect-error #204: not built yet
-				const report = yield* ProjectionPostgres.Warm.health(model).pipe(Effect.provide(warm), Effect.provide(store))
-				const entries = report as ReadonlyArray<{ readonly query: string; readonly ratio: number; readonly health: string }>
-				const label = JSON.stringify(entries)
-				yield* release
-
-				// 3 seconds against 1 second: late or stale. Against the default, 5 seconds: ok.
-				const strictEntry = entries.find((h) => h.query === "StrictItems")
-				const relaxedEntry = entries.find((h) => h.query === "DefaultItems")
-				expect(["late", "stale"], label).toContain(strictEntry?.health)
-				expect(strictEntry!.ratio, label).toBeGreaterThan(1)
-				expect(relaxedEntry?.health, label).toBe("ok")
-				expect(relaxedEntry!.ratio, label).toBeLessThanOrEqual(1)
-				// Only the warm queries report: the lazy query and the one with no policy are not in the list, and have no
-				// gauge series.
-				expect(entries.map((h) => h.query).sort(), label).toEqual(["DefaultItems", "StrictItems"])
-				for (const name of ["LazyItems", "PlainItems"]) {
-					expect(yield* gauge("causalog_query_lag_ratio", name), name).toBeUndefined()
-					expect(yield* gauge("causalog_query_health", name), name).toBeUndefined()
-				}
+						// 3 seconds against 1 second: late or stale. Against the default, 5 seconds: ok.
+						const strictEntry = entries.find((h) => h.query === "StrictItems")
+						const relaxedEntry = entries.find((h) => h.query === "DefaultItems")
+						expect(["late", "stale"], label).toContain(strictEntry?.health)
+						expect(strictEntry!.ratio, label).toBeGreaterThan(1)
+						expect(relaxedEntry?.health, label).toBe("ok")
+						expect(relaxedEntry!.ratio, label).toBeLessThanOrEqual(1)
+						// Only the warm queries report: the lazy query and the one with no policy are not in the list, and have no
+						// gauge series.
+						expect(entries.map((h) => h.query).sort(), label).toEqual(["DefaultItems", "StrictItems"])
+						for (const name of ["LazyItems", "PlainItems"]) {
+							expect(yield* gauge("causalog_query_lag_ratio", name), name).toBeUndefined()
+							expect(yield* gauge("causalog_query_health", name), name).toBeUndefined()
+						}
+					})
+				)
 				yield* sql.unsafe(`DROP SCHEMA IF EXISTS ${quoteIdent(schema)} CASCADE`)
 			}).pipe(Effect.scoped, Effect.provide(connection)),
 		30_000
