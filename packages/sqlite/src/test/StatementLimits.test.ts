@@ -372,7 +372,7 @@ const selectsFromEvents = (ran: ReadonlyArray<Ran>) =>
 // ---------------------------------------------------------------------------
 
 describe("#683: the SQLite store within Durable Object limits", () => {
-	it.effect.fails(
+	it.effect(
 		"#683: a long append against a context binds at most 100 parameters and still finds a conflict",
 		() =>
 			Effect.gen(function* () {
@@ -416,7 +416,7 @@ describe("#683: the SQLite store within Durable Object limits", () => {
 		30_000
 	)
 
-	it.effect.fails(
+	it.effect(
 		"#683: a wide filter reads, counts and subscribes within the limits, as the memory store answers",
 		() =>
 			Effect.gen(function* () {
@@ -444,7 +444,7 @@ describe("#683: the SQLite store within Durable Object limits", () => {
 		60_000
 	)
 
-	it.effect.fails(
+	it.effect(
 		"#683: every reducer answers within 100 parameters, as the reference engine does",
 		() =>
 			Effect.gen(function* () {
@@ -578,5 +578,30 @@ describe("#683: the SQLite store within Durable Object limits", () => {
 				}
 			}).pipe(Effect.provide(sqliteStore(tagged))),
 		30_000
+	)
+})
+
+// Beside the criteria (#687's review): G1 pins one-event appends only, so a chunking change must not add statements
+// to a longer append on Node either.
+describe("#683: a longer append on Node", () => {
+	it.effect("a 20-event append runs 4 statements, and 5 against a context, as today", () =>
+		Effect.gen(function* () {
+			const store = yield* EventStore
+			const without: Array<Ran> = []
+			const plain20 = yield* spiedInto(without)(store.append(scansFrom(0, 20)))
+			expect(plain20.appended).toHaveLength(20)
+			expect(without).toHaveLength(4)
+
+			const context = yield* store.captureContext({ scans })
+			const withContext: Array<Ran> = []
+			const checked20 = yield* spiedInto(withContext)(
+				store.append(scansFrom(100, 20), { validatedAgainst: context })
+			)
+			expect(checked20.appended).toHaveLength(20)
+			expect(withContext).toHaveLength(5)
+			expect(/^\s*INSERT\s+OR\s+IGNORE\s+INTO\s+"?events"?\s/i.test(withContext.at(-1)!.sql)).toBe(true)
+			// Node's statements keep their own placeholders: nothing is read from a JSON array.
+			expect(withContext.some((r) => r.sql.includes("json_extract(?1"))).toBe(false)
+		}).pipe(Effect.provide(sqliteStore(parcels)))
 	)
 })

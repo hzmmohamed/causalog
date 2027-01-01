@@ -6,7 +6,7 @@ import type { Registry } from "causalog"
 import type { EventStoreShape } from "causalog/store/authoring"
 import { Duration, Effect, Exit, Filter, identity, PubSub, Ref, Scope, Stream } from "effect"
 import { leavesOf, reportUndecodable, seqPositionFor, sequenceOf, sequenceStart } from "causalog/internal"
-import { placeholders } from "./FilterSql.js"
+import { fitStatement, placeholders } from "./FilterSql.js"
 import { parsePaths } from "./Schema.js"
 import { decodeEntry, parseJsonFields, decodeStoredEvent } from "./Decode.js"
 import type { SqliteStoreConfig } from "./Config.js"
@@ -21,7 +21,7 @@ export const makeSubscribe = <Reg extends Registry.Any>(
 		readonly latestSequenceNumber: Effect.Effect<number, StorageFailure>
 	}
 ) => {
-	const { eventRegistry, sql, table, notificationPubSub, activeSubscriptionsRef } = config
+	const { eventRegistry, sql, table, maxBound, notificationPubSub, activeSubscriptionsRef } = config
 	const { instanceId, eventPosition, migrator, latestSequenceNumber } = deps
 
 	let nextSubId = 0
@@ -100,15 +100,20 @@ export const makeSubscribe = <Reg extends Registry.Any>(
 				)
 
 			/** Rows of the filters' tags in `(after, upTo]`, in sequence order. */
-			const rowsBetween = (after: number, upTo: number) =>
-				sql.unsafe(
-					`SELECT id, tag, payload, backlinks, flat_ids, backlink_paths, sequence_number, occurred_at, persisted_at, synced_at, rev
+			const rowsBetween = (after: number, upTo: number) => {
+				const statement = fitStatement(
+					{
+						sql: `SELECT id, tag, payload, backlinks, flat_ids, backlink_paths, sequence_number, occurred_at, persisted_at, synced_at, rev
 								FROM ${table}
 								WHERE sequence_number > ? AND sequence_number <= ?
 								  AND tag IN (${placeholders(tags)})
 								ORDER BY sequence_number ASC`,
-					[after, upTo, ...tags]
+						params: [after, upTo, ...tags],
+					},
+					maxBound
 				)
+				return sql.unsafe(statement.sql, statement.params)
+			}
 
 			// History by tag and sequence range only, matched in JS, as on
 			// Postgres. SQLite doesn't stream, so this reads the whole range.

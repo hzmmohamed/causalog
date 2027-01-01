@@ -123,7 +123,7 @@ export const make = <Reg extends Registry.Any>(
 				head,
 				unregisteredTagsBetween: reads.unregisteredTagsBetween,
 				deviceLedger: makeDeviceLedger(sql, table),
-				reducerSql: makeSqliteReducerSql(sql, table, compileFilter, instanceId),
+				reducerSql: makeSqliteReducerSql(sql, table, compileFilter, instanceId, config.maxBound),
 				aliasTable,
 				quarantine: makeQuarantine(sql, table),
 			}

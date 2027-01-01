@@ -34,7 +34,7 @@ import type { PendingChainsOptions } from "causalog/store/authoring"
 import { Cache, DateTime, Effect, Option, Result } from "effect"
 import * as Arr from "effect/Array"
 import * as Schema from "effect/Schema"
-import { placeholders } from "./FilterSql.js"
+import { fitStatement, placeholders } from "./FilterSql.js"
 import { type StoredPaths, BACKUP_WATERMARK_KEY, HUB_TOKEN_KEY, parsePaths, backlinkPathsOf, chunksOf } from "./Schema.js"
 import { EntrySql, decodeReplicateRow, parseJsonFields } from "./Decode.js"
 import type { SqliteStoreConfig } from "./Config.js"
@@ -387,11 +387,15 @@ export const makeSyncColumns = <Reg extends Registry.Any>(
 							? undefined
 							: yield* Effect.gen(function* () {
 									const where = compileFilter(filter)
+									const statement = fitStatement(
+										{
+											sql: `SELECT id FROM ${table} WHERE ${PENDING_SQL} AND NOT ${isLocalOnly.sql} AND ${where.sql}`,
+											params: [...isLocalOnly.params, ...where.params],
+										},
+										maxBound
+									)
 									const matched = yield* sql
-										.unsafe(
-											`SELECT id FROM ${table} WHERE ${PENDING_SQL} AND NOT ${isLocalOnly.sql} AND ${where.sql}`,
-											[...isLocalOnly.params, ...where.params]
-										)
+										.unsafe(statement.sql, statement.params)
 										.pipe(Effect.mapError((e) => storageFailureOf(e, "reading the pending chains")))
 									return new Set(matched.map((row) => String((row as { id: unknown }).id)))
 								})

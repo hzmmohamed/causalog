@@ -8,7 +8,7 @@ import type { StoredEvent } from "causalog"
 import type { FilterExpr, Position, QueryBounds, QueryOptions, TagsOfFilter } from "causalog/store"
 import type { Registry } from "causalog"
 import type { ReadContext } from "causalog/store/authoring"
-import { allOf, placeholders } from "./FilterSql.js"
+import { allOf, fitStatement, placeholders } from "./FilterSql.js"
 import type { SqlWithParams } from "./FilterSql.js"
 import { SEQUENCE_KEY } from "./Schema.js"
 import { decodeEntry, parseJsonFields, rawOfRow, decodeStoredEvent } from "./Decode.js"
@@ -27,7 +27,7 @@ export const makeReads = <Reg extends Registry.Any>(
 		readonly migrator: Caches<Reg>["migrator"]
 	}
 ) => {
-	const { eventRegistry, sql, table, queriesTotal, cacheHitsTotal } = config
+	const { eventRegistry, sql, table, maxBound, queriesTotal, cacheHitsTotal } = config
 	const { instanceId, eventPosition, schemaMetaTable, compileFilter, cache, migrator } = deps
 
 	/** The condition of a read: the expression within the read's sequence bounds. */
@@ -84,15 +84,19 @@ export const makeReads = <Reg extends Registry.Any>(
 
 		yield* Effect.logDebug("SQLite conflict check", { whereClause: condition.sql })
 
-		const rows = yield* sql
-			.unsafe(
-				`
+		const statement = fitStatement(
+			{
+				sql: `
 						SELECT COUNT(*) as count, MAX(sequence_number) as max_seq
 						FROM ${table}
 						WHERE ${condition.sql}
 					`,
-				condition.params
-			)
+				params: condition.params,
+			},
+			maxBound
+		)
+		const rows = yield* sql
+			.unsafe(statement.sql, statement.params)
 			.pipe(Effect.mapError((e) => storageFailureOf(e)))
 
 		const row = rows[0] as { count: number; max_seq: number | null } | undefined
@@ -119,16 +123,20 @@ export const makeReads = <Reg extends Registry.Any>(
 		yield* Effect.logDebug("SQLite query", { whereClause: where.sql })
 
 		// SQLite doesn't stream like PostgreSQL: read every row.
-		return yield* sql
-			.unsafe(
-				`
+		const statement = fitStatement(
+			{
+				sql: `
 					SELECT id, tag, payload, backlinks, flat_ids, sequence_number, occurred_at, persisted_at, synced_at, rev
 					FROM ${table}
 					WHERE ${where.sql}
 					ORDER BY sequence_number ASC
 				`,
-				where.params
-			)
+				params: where.params,
+			},
+			maxBound
+		)
+		return yield* sql
+			.unsafe(statement.sql, statement.params)
 			.pipe(Effect.mapError((e) => storageFailureOf(e)))
 	})
 
@@ -253,15 +261,19 @@ export const makeReads = <Reg extends Registry.Any>(
 			fromSequenceNumber
 		)
 
-		const result = yield* sql
-			.unsafe(
-				`
+		const statement = fitStatement(
+			{
+				sql: `
 						SELECT COUNT(*) as count
 						FROM ${table}
 						WHERE ${where.sql}
 					`,
-				where.params
-			)
+				params: where.params,
+			},
+			maxBound
+		)
+		const result = yield* sql
+			.unsafe(statement.sql, statement.params)
 			.pipe(Effect.mapError((e) => storageFailureOf(e)))
 
 		const row = result[0] as { count: number } | undefined
@@ -295,14 +307,21 @@ export const makeReads = <Reg extends Registry.Any>(
 	 */
 	const unregisteredTagsBetween = (after: number, upTo: number) => {
 		const declared = Object.keys(eventRegistry.events)
-		return sql<{ tag: string; count: number | string; last: number | string }>`
+		const statement = fitStatement(
+			{
+				sql: `
 					SELECT tag, count(*) AS count, max(sequence_number) AS last
-					FROM ${sql(table)}
-					WHERE sequence_number > ${after} AND sequence_number <= ${upTo}
-					${declared.length === 0 ? sql`` : sql`AND tag NOT IN ${sql.in(declared)}`}
+					FROM "${table}"
+					WHERE sequence_number > ? AND sequence_number <= ?
+					${declared.length === 0 ? "" : `AND tag NOT IN (${placeholders(declared)})`}
 					GROUP BY tag
 					ORDER BY tag
-				`.pipe(
+				`,
+				params: [after, upTo, ...declared],
+			},
+			maxBound
+		)
+		return sql.unsafe<{ tag: string; count: number | string; last: number | string }>(statement.sql, statement.params).pipe(
 			Effect.map((rows) =>
 				rows.map((row) => ({ tag: row.tag, count: Number(row.count), lastSequenceNumber: Number(row.last) }))
 			),
