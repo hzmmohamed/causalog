@@ -36,8 +36,9 @@ export const Limits = {
 	/** The longest statement, in UTF-8 bytes, not characters: 100,000 (Durable Objects, "Limits": "Maximum SQL statement length", 100 KB). */
 	statementBytes: 100_000,
 	/**
-	 * The largest string, blob or row, in bytes: 8 MB, 8,388,608 bytes as `workerd` counts them (it refused 8,390,000
-	 * and took 8,000,000). Two values of 5 MB in one row are over it.
+	 * The largest string, blob or row, in bytes: 8 MB (Durable Objects, "Limits", SQL storage's "Maximum row size"),
+	 * 8,388,608 bytes as `workerd` counts them (it refused 8,390,000 and took 8,000,000). Two values of 5 MB in one row
+	 * are over it.
 	 */
 	rowBytes: 8 * 1024 * 1024,
 	/** The deepest expression: 100 levels, so a chain of 101 joined `OR`s is refused (measured in `workerd`). */
