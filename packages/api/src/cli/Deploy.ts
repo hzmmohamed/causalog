@@ -310,20 +310,22 @@ export const deployCommands = (
 						const settings = yield* settingsOf(flags.module, deploy)
 						const { Postgres } = yield* importPackage("backfill", "@causalog/postgres")
 						const sqlPg = yield* importPackage("backfill", "@effect/sql-pg")
-						const { Backfill } = yield* importPackage("backfill", "@causalog/projection-hosting")
-						const { Checkpoint, Warm } = yield* importPackage("backfill", "@causalog/projection-postgres")
-
-						const warm = settings.warm === undefined ? [] : Warm.projectors(model, settings.warm)
 						const kept = model.queries.filter((query) => query.materialize?._tag === "AlwaysWarm")
 						if (settings.warm === undefined && kept.length > 0)
 							yield* Console.log(
 								`${kept.map((query) => query.name).join(", ")} ${kept.length === 1 ? "is" : "are"} kept warm, and the module's \`deploy\` export gives no \`warm: { schema }\`: not filled.`
 							)
+						// The projection packages are imported only for a module with something to fill.
+						if (settings.projectors.length === 0 && settings.warm === undefined)
+							return yield* Console.log("backfill: the module declares no projector and keeps no query warm: nothing to fill.")
+						const { Backfill } = yield* importPackage("backfill", "@causalog/projection-hosting")
+						const { Checkpoint, Warm } = yield* importPackage("backfill", "@causalog/projection-postgres")
+						const warm = settings.warm === undefined ? [] : Warm.projectors(model, settings.warm)
 						const units = [...settings.projectors, ...warm]
 						const client = clientOf(sqlPg, url!)
 						const store = Postgres.layerServerless(model.events, settings.store).pipe(Layer.provideMerge(client))
 
-						if (units.length === 0) yield* Console.log("backfill: the module declares no projector and keeps no query warm.")
+						if (units.length === 0) yield* Console.log("backfill: the module keeps no query warm in its warm schema.")
 						else {
 							const report = yield* Backfill.run(units, {
 								budget: budget.value,

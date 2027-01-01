@@ -1,7 +1,8 @@
 // docs-site/guide/deploying.md: the page's Alchemy commands are the ones the deploy workflow runs (DEP01, PR97); its
 // `Config` table names every variable the code reads; and, with a Postgres (`GES_PG_URL`), the path without
 // Alchemy runs as the page says: `node src/migrate.ts`, then `node src/server.ts`, then a command and a query over
-// HTTP.
+// HTTP; and the same with the `causalog` commands (`causalog migrate`, `backfill` and `manifest`) in place of
+// `migrate.ts`.
 import { spawn, spawnSync } from "node:child_process"
 import type { ChildProcess } from "node:child_process"
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
@@ -9,10 +10,11 @@ import { createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterAll, describe, expect, it } from "vitest"
-import { Effect } from "effect"
+import { Console, Effect } from "effect"
 import { McpClient, McpProtocol } from "effect/ai"
 import { FetchHttpClient } from "effect/http"
 import { Api } from "@causalog/api"
+import { layerNode, main } from "@causalog/api/cli"
 
 import { LibraryApi, memoryHandler } from "../src/api.ts"
 
@@ -117,6 +119,59 @@ describe("deploying", () => {
 			expect(refused.stderr).not.toContain("SchemaError")
 			expect(JSON.parse(readFileSync(path, "utf8"))).toEqual(v1)
 		})
+
+		/** Runs `causalog <args>` with `env`: its exit code and what it printed. */
+		const causalog = (args: ReadonlyArray<string>, env: Record<string, string>) => {
+			const out: Array<string> = []
+			const err: Array<string> = []
+			const console: Console.Console = {
+				...globalThis.console,
+				log: (...values: ReadonlyArray<unknown>) => void out.push(values.join(" ")),
+				error: (...values: ReadonlyArray<unknown>) => void err.push(values.join(" ")),
+			}
+			return Effect.runPromise(
+				main(args, { env }).pipe(Effect.provide(layerNode), Effect.provideService(Console.Console, console))
+			).then((code) => ({ code, out: out.join("\n"), err: err.join("\n") }))
+		}
+
+		it("deploys with the causalog commands, then serves", async () => {
+			// The page's module: the model, and beside it what the commands read.
+			const dir = mkdtempSync(join(tmpdir(), "getting-started-cli-"))
+			const module = join(dir, "deploy.ts")
+			writeFileSync(
+				module,
+				`export { Library as default } from ${JSON.stringify(join(here, "src", "model.ts"))}\nexport const deploy = { store: { tableName: "library_events" } }\n`
+			)
+			const env = { DATABASE_URL: url!, DEPLOYED_MANIFEST: join(dir, "manifest.json") }
+
+			const migrated = await causalog(["migrate", module], env)
+			expect(migrated.err).toBe("")
+			expect(migrated.code).toBe(0)
+			expect(migrated.out).toContain("library_events")
+			const manifest = await causalog(["manifest", module], {})
+			expect(manifest.code).toBe(0)
+			expect(readManifest(env.DEPLOYED_MANIFEST)).toEqual(JSON.parse(manifest.out))
+			const filled = await causalog(["backfill", module], env)
+			expect(filled.err).toBe("")
+			expect(filled.code).toBe(0)
+
+			const port = await freePort()
+			server = spawn(process.execPath, ["src/server.ts"], {
+				cwd: here,
+				env: { ...process.env, ...env, PORT: String(port) },
+				stdio: ["ignore", "ignore", "inherit"],
+			})
+			const base = `http://localhost:${port}`
+			await waitFor(base)
+			const added = await fetch(`${base}/commands/BookAdded`, {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ title: "Metis", isbn: `cli-${Date.now()}` }),
+			})
+			expect(added.status).toBe(200)
+			server.kill()
+			server = undefined
+		}, 60_000)
 
 		it("migrates, serves, and answers over HTTP", async () => {
 			const env = { ...process.env, DATABASE_URL: url!, DEPLOYED_MANIFEST: freshPath() }
