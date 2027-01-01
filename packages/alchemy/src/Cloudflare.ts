@@ -6,19 +6,19 @@
  * archive, blobs and identity come later (`docs/architecture/alchemy-integration.md` §3.2).
  */
 import { PgClient } from "@effect/sql-pg"
-import { Cause, Context, Duration, Effect, HashMap, Layer, Option, Predicate, Ref, Schema as S, Scope, Stream } from "effect"
+import { Cause, Context, Duration, Effect, Layer, Option, Predicate, Ref, Scope, Stream } from "effect"
 import type { SqlClient } from "effect/sql"
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http"
 import { Api, httpStatusOf } from "@causalog/api"
 import { Postgres } from "@causalog/postgres"
 import type { PostgresStoreOptions } from "@causalog/postgres"
-import { Wake } from "causalog/store"
 import type { Budget, EventStoreReader, Position, Sequenced } from "causalog/store"
 import type { Model, Registry } from "causalog"
 import { Drain } from "@causalog/projection-hosting"
 import { storageFailureOf } from "causalog/store/authoring"
 import type { HttpServerError } from "effect/http"
 import { Hyperdrive } from "./internal/alchemy.js"
+import * as SharedDrain from "./internal/drain.js"
 import type { RuntimeContext } from "./internal/alchemy.js"
 
 /**
@@ -364,13 +364,7 @@ export interface DrainMessage {
 }
 
 /** What a drain run needs from the handler: the store and a client on the projectors' database. */
-type DrainServices = SqlClient.SqlClient | EventStoreReader | Sequenced
-
-const decodeSignalText = S.decodeUnknownEffect(S.fromJsonString(Wake.Signal))
-const decodeSignalValue = S.decodeUnknownEffect(Wake.Signal)
-
-const classOf = (projector: DrainProjector): Option.Option<DrainOptions["classes"][number]> =>
-	Option.map(projector.catchUp.freshness, (freshness) => freshness.tier)
+type DrainServices = SharedDrain.Services
 
 /**
  * A Queue consumer that steps the declared projectors of `classes`: the `process` function
@@ -444,41 +438,13 @@ export function drain(
 	model: Model.Model,
 	options: DrainOptions
 ): (stream: Stream.Stream<DrainMessage>) => Effect.Effect<void, never, DrainServices | Budget> {
-	const classes = new Set(options.classes)
-	const units = (options.projectors ?? [])
-		.filter((projector) => Option.exists(classOf(projector), (c) => classes.has(c)))
-		.map((projector) => projector.catchUp)
-	const budget = options.budget === undefined ? undefined : Duration.fromInputUnsafe(options.budget)
+	const step = SharedDrain.stepper(options)
 	return (stream) =>
 		Effect.gen(function* () {
-			const messages = yield* Stream.runCollect(stream)
-			const signals: Array<{ readonly message: DrainMessage; readonly signal: Wake.Signal }> = []
-			for (const message of messages) {
-				const decoded = yield* Effect.exit(
-					typeof message.body === "string" ? decodeSignalText(message.body) : decodeSignalValue(message.body)
-				)
-				if (decoded._tag === "Success") signals.push({ message, signal: decoded.value })
-				else {
-					yield* Effect.logWarning("@causalog/alchemy: a queue message is not a wake signal; acked").pipe(
-						Effect.annotateLogs({ message_id: message.id })
-					)
-					message.ack()
-				}
-			}
-			const readers = (signal: Wake.Signal) =>
-				units.filter((unit) => unit.tags.some((tag) => signal.tags.includes(tag)))
-			const woken = units.filter((unit) => signals.some(({ signal }) => readers(signal).includes(unit)))
-			if (woken.length === 0) {
-				for (const { message } of signals) message.ack()
-				return
-			}
-			const run = { units: woken, concurrency: 1 }
-			const report = yield* budget === undefined ? Drain.run(run) : Drain.run({ ...run, budget })
-			const reached = (unit: (typeof units)[number]) =>
-				Option.exists(HashMap.get(report.byUnit, unit.id), Drain.reachedHead)
-			for (const { message, signal } of signals) {
-				if (readers(signal).every(reached)) message.ack()
-				else message.retry()
-			}
+			const { signals, unreadable } = yield* SharedDrain.signalsOf(yield* Stream.runCollect(stream))
+			// A retry would never read it.
+			for (const message of unreadable) message.ack()
+			const reached = yield* step(signals.map(({ signal }) => signal))
+			signals.forEach(({ message }, i) => (reached[i] ? message.ack() : message.retry()))
 		}).pipe(Effect.annotateLogs({ model: model.name }))
 }
