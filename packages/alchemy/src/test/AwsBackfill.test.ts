@@ -176,7 +176,7 @@ const sqsEvent = {
 }
 
 describePg("#210 CausalogAws.backfill", () => {
-	it.live.fails(
+	it.live(
 		"#210: a Lambda function answers a backfill slice",
 		() =>
 			withStore((store) =>
@@ -201,7 +201,6 @@ describePg("#210 CausalogAws.backfill", () => {
 					const head = yield* run(Effect.flatMap(Sequenced, (s) => s.head.current))
 					expect(head).toBe(2_000)
 
-					// @ts-expect-error #210: not built yet
 					const handler: BackfillHandler = CausalogAws.backfill(Lending, { schema: WARM, projectors: [] })
 					/** The handler's answer to `event`, with 10 seconds left; `undefined` when it leaves the event. */
 					const answer = (event: unknown) => {

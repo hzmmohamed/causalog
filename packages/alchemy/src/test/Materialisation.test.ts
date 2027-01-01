@@ -466,7 +466,7 @@ const UNREACHABLE = "postgres://causalog@127.0.0.1:1/unreachable"
 // ============================================================================
 
 describePg("#210 Causalog.Materialisation", () => {
-	it.live.fails(
+	it.live(
 		"#210: a new warm query is filled before the deploy returns",
 		() =>
 			withDatabase("c1", (url) =>
@@ -479,7 +479,6 @@ describePg("#210 Causalog.Materialisation", () => {
 						// A warm query: filled by the apply, before it returns.
 						const model = lending(LoanCount)
 						const stack = testStack()
-						// @ts-expect-error #210: not built yet
 						const resource = Causalog.Materialisation("LoanTotals", { model, query: LoanCount, schema: WARM, url })
 						const deployed = yield* stack.deploy(
 							Effect.map(resource, (r: Attributes) => ({ query: r.query, fingerprint: r.fingerprint, head: r.head }))
@@ -504,7 +503,6 @@ describePg("#210 Causalog.Materialisation", () => {
 						const LoanRows = loanRowsQuery(rows)
 						const declaredModel = lending(LoanRows)
 						const declaredStack = testStack()
-						// @ts-expect-error #210: not built yet
 						const declared = Causalog.Materialisation("LoanRows", { projector: rows, url })
 						const filled = yield* declaredStack.deploy(
 							Effect.map(declared, (r: Attributes) => ({ query: r.query, fingerprint: r.fingerprint, head: r.head }))
@@ -522,7 +520,7 @@ describePg("#210 Causalog.Materialisation", () => {
 		120_000
 	)
 
-	it.live.fails(
+	it.live(
 		"#210: an unchanged query plans nothing, and a changed one is filled again",
 		() =>
 			withDatabase("c2", (url) =>
@@ -531,7 +529,6 @@ describePg("#210 Causalog.Materialisation", () => {
 						yield* world.append(1, 2_000)
 						const head = yield* world.head
 						const stack = testStack()
-						// @ts-expect-error #210: not built yet
 						const materialise = (query: AnyQuery) => Causalog.Materialisation("LoanTotals", { model: lending(query), query, schema: WARM, url })
 
 						yield* stack.deploy(materialise(LoanCount))
@@ -559,7 +556,6 @@ describePg("#210 Causalog.Materialisation", () => {
 							Effect.flatMap(SqlClient.SqlClient, (sql) => sql.unsafe(`CREATE SCHEMA ${quoteIdent(declaredSchema)}`))
 						)
 						const declaredStack = testStack()
-						// @ts-expect-error #210: not built yet
 						const declare = (version: number) => Causalog.Materialisation("LoanRows", { projector: loanRows(declaredSchema, { version }), url })
 						yield* declaredStack.deploy(declare(1))
 						const table = `${quoteIdent(declaredSchema)}.loan_rows`
@@ -584,7 +580,7 @@ describePg("#210 Causalog.Materialisation", () => {
 		120_000
 	)
 
-	it.live.fails(
+	it.live(
 		"#210: a deploy that runs out of time fails, and the next one goes on from there",
 		() =>
 			withDatabase("c3", (url) =>
@@ -601,7 +597,6 @@ describePg("#210 Causalog.Materialisation", () => {
 
 						// A timeout shorter than the fill: the apply fails, naming the query, its checkpoint and the head.
 						const stack = testStack()
-						// @ts-expect-error #210: not built yet
 						const short = Causalog.Materialisation("LoanTotals", { model, query: LoanSum, schema: WARM, url, timeout: "1 millis" })
 						const error = (yield* Effect.flip(stack.deploy(short))) as {
 							readonly _tag?: unknown
@@ -616,7 +611,6 @@ describePg("#210 Causalog.Materialisation", () => {
 
 						// Again with the default timeout: it succeeds, going on from that checkpoint, and no event is applied twice.
 						const notesBefore = stack.notes.length
-						// @ts-expect-error #210: not built yet
 						const again = Causalog.Materialisation("LoanTotals", { model, query: LoanSum, schema: WARM, url })
 						yield* stack.deploy(again)
 						const noted = notedCheckpoints(stack.notes.slice(notesBefore), "LoanTotals", "LoanTotals", head)
@@ -630,7 +624,7 @@ describePg("#210 Causalog.Materialisation", () => {
 		120_000
 	)
 
-	it.live.fails(
+	it.live(
 		"#210: a deploy keeps the previous version's tables and drops the one before",
 		() =>
 			withDatabase("c4", (url) =>
@@ -639,7 +633,6 @@ describePg("#210 Causalog.Materialisation", () => {
 						yield* world.append(1, 2_000)
 						const head = yield* world.head
 						const stack = testStack()
-						// @ts-expect-error #210: not built yet
 						const materialise = (query: AnyQuery) => Causalog.Materialisation("LoanTotals", { model: lending(query), query, schema: WARM, url })
 						const [first, second, third] = [LoanCount, LoanSum, LoanBoth].map(generationOf)
 						const present = (g: { readonly table: string }) => world.run(exists(WARM, g.table))
@@ -676,7 +669,7 @@ describePg("#210 Causalog.Materialisation", () => {
 		120_000
 	)
 
-	it.live.fails(
+	it.live(
 		"#210: with runOn the fill runs in slices on a function",
 		() =>
 			withDatabase("c5", (url) =>
@@ -692,12 +685,10 @@ describePg("#210 Causalog.Materialisation", () => {
 						const table = (part: string) => `${quoteIdent(schemaOf(part))}.loan_rows`
 						const checkpointOf = (part: string) => Effect.map(world.run(checkpoints(schemaOf(part))), (all) => all["loan_rows"])
 						const handlerOf = (part: string): BackfillHandler => {
-							// @ts-expect-error #210: not built yet
 							return CausalogAws.backfill(lending(), { schema: WARM, projectors: [projectorOf(part)] })
 						}
 						type Invoke = (request: SliceRequest) => Effect.Effect<SliceAnswer, unknown>
 						const program = (part: string, invoke: Invoke) => {
-							// @ts-expect-error #210: not built yet
 							return Causalog.Materialisation("LoanRows", { projector: projectorOf(part), url: UNREACHABLE, runOn: { invoke, slice: "2 seconds" } })
 						}
 
