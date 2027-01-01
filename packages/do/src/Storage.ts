@@ -35,7 +35,8 @@ export interface SqlStorageCursor<T extends Record<string, SqlStorageValue> = Re
 }
 
 /**
- * `ctx.storage.sql`: runs one statement with its bound values (`?` placeholders), and tells the database's size.
+ * `ctx.storage.sql`: runs one or more statements with their bound values (`?` placeholders), and tells the
+ * database's size.
  * It refuses `BEGIN`, `COMMIT`, `ROLLBACK` and `SAVEPOINT`: a transaction is
  * {@link DurableObjectStorage.transactionSync}.
  *
@@ -43,7 +44,10 @@ export interface SqlStorageCursor<T extends Record<string, SqlStorageValue> = Re
  * @experimental
  */
 export interface SqlStorage {
-	/** Runs `query` with `bindings` bound to its `?` placeholders, in order. */
+	/**
+	 * Runs `query`, one statement or several separated by `;`, with `bindings` bound to its `?` placeholders in order;
+	 * the cursor holds the last statement's rows.
+	 */
 	exec<T extends Record<string, SqlStorageValue> = Record<string, SqlStorageValue>>(
 		query: string,
 		...bindings: Array<unknown>
@@ -94,7 +98,9 @@ export interface DurableObjectStorage {
 	transactionSync<T>(closure: () => T): T
 	/**
 	 * Runs the async `closure` in a transaction: what it wrote is kept when its promise resolves, and discarded when it
-	 * rejects or calls `txn.rollback()`.
+	 * rejects or calls `txn.rollback()`. An object runs one at a time: a second call made while one runs starts when the
+	 * first has finished, so a rollback of one never discards the other's writes. A call made inside the closure nests
+	 * in it. A statement run outside it during one of its `await`s is not queued, and is part of it.
 	 */
 	transaction<T>(closure: (txn: DurableObjectTransaction) => Promise<T>): Promise<T>
 }

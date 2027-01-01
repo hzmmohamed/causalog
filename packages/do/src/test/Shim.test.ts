@@ -106,4 +106,66 @@ describe("the Durable Object shim", () => {
 			expect(stored(storage)).toEqual([3])
 		})
 	)
+
+	it(
+		"runs two overlapping transaction() calls one after the other, so one that throws loses only its own rows",
+		withStorage(async (storage) => {
+			storage.sql.exec("CREATE TABLE scans (n INTEGER)")
+			const order: Array<string> = []
+			const boom = new Error("boom")
+			const first = storage.transaction(async () => {
+				order.push("first starts")
+				storage.sql.exec("INSERT INTO scans VALUES (1)")
+				await new Promise((resolve) => setTimeout(resolve, 5))
+				storage.sql.exec("INSERT INTO scans VALUES (2)")
+				order.push("first ends")
+				throw boom
+			})
+			const second = storage.transaction(async () => {
+				order.push("second starts")
+				storage.sql.exec("INSERT INTO scans VALUES (3)")
+				await Promise.resolve()
+				storage.sql.exec("INSERT INTO scans VALUES (4)")
+				return "kept"
+			})
+			await expect(first).rejects.toBe(boom)
+			await expect(second).resolves.toBe("kept")
+			expect(order).toEqual(["first starts", "first ends", "second starts"])
+			expect(stored(storage)).toEqual([3, 4])
+
+			// The other way round: the first keeps its rows, the second throws and loses its own.
+			const kept = storage.transaction(async () => {
+				await Promise.resolve()
+				storage.sql.exec("INSERT INTO scans VALUES (5)")
+			})
+			const lost = storage.transaction(async () => {
+				storage.sql.exec("INSERT INTO scans VALUES (6)")
+				throw boom
+			})
+			await kept
+			await expect(lost).rejects.toBe(boom)
+			expect(stored(storage)).toEqual([3, 4, 5])
+		})
+	)
+
+	it(
+		"nests a transaction() started inside another instead of waiting for it",
+		withStorage(async (storage) => {
+			storage.sql.exec("CREATE TABLE scans (n INTEGER)")
+			await storage.transaction(async () => {
+				storage.sql.exec("INSERT INTO scans VALUES (1)")
+				await expect(
+					storage.transaction(async () => {
+						storage.sql.exec("INSERT INTO scans VALUES (2)")
+						await Promise.resolve()
+						throw new Error("inner")
+					})
+				).rejects.toThrow("inner")
+				await storage.transaction(async () => {
+					storage.sql.exec("INSERT INTO scans VALUES (3)")
+				})
+			})
+			expect(stored(storage)).toEqual([1, 3])
+		})
+	)
 })

@@ -8,6 +8,7 @@
  * @since 0.1.0
  * @experimental
  */
+import { AsyncLocalStorage } from "node:async_hooks"
 import { DatabaseSync } from "node:sqlite"
 
 import { Limits } from "./Limits.js"
@@ -278,7 +279,22 @@ export const make = (options?: Options): Shim => {
 		return value
 	}
 
-	const transaction = async <T>(closure: (txn: DurableObjectTransaction) => Promise<T>): Promise<T> => {
+	/** The end of the last `transaction()` queued: each starts once the one before it has finished, as on the object. */
+	let queue: Promise<unknown> = Promise.resolve()
+	/** Set while a `transaction()` runs, so one started inside it nests instead of waiting for it. */
+	const inTransaction = new AsyncLocalStorage<true>()
+
+	const transaction = <T>(closure: (txn: DurableObjectTransaction) => Promise<T>): Promise<T> => {
+		if (inTransaction.getStore() === true) return runTransaction(closure)
+		const run = queue.then(() => inTransaction.run(true, () => runTransaction(closure)))
+		queue = run.then(
+			() => undefined,
+			() => undefined
+		)
+		return run
+	}
+
+	const runTransaction = async <T>(closure: (txn: DurableObjectTransaction) => Promise<T>): Promise<T> => {
 		const point = savepoint()
 		let rolledBack = false
 		let value: T

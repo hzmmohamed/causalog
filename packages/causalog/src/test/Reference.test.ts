@@ -336,7 +336,7 @@ describe("the reference pages", () => {
 			expect(entries.length).toBe(35)
 			expect(entries.map((e) => e.page).filter((file) => !pages.includes(file))).toEqual([])
 			const specs = readdirSync(join(root, "docs", "spec")).filter((file) => file.endsWith(".md"))
-			// 33 entry pages, the errors page and the specs: 36 on main.
+			// 35 entry pages, the errors page and the specs.
 			expect(pages.length).toBe(entries.length + 1 + specs.length)
 		},
 		180_000
