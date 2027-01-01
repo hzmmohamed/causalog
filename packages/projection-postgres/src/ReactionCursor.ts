@@ -6,7 +6,7 @@
  * @module
  *
  * @since 0.1.0
- * @experimental
+ * @public
  */
 import * as SqlClient from "effect/sql/SqlClient"
 import { Effect, Layer, Option, Ref } from "effect"
@@ -24,7 +24,7 @@ import { runWhileLeased } from "./Lease.js"
  * Options of {@link layer}.
  *
  * @since 0.1.0
- * @experimental
+ * @public
  */
 export interface ReactionCursorOptions {
 	/** The schema whose `projection_checkpoints` holds the cursors: created with the table when absent. */
@@ -70,7 +70,7 @@ const NONE = -1
  * ```
  *
  * @since 0.1.0
- * @experimental
+ * @public
  */
 export const layer = (options: ReactionCursorOptions): Layer.Layer<Reaction.Cursor, unknown, SqlClient.SqlClient> =>
 	Layer.effect(

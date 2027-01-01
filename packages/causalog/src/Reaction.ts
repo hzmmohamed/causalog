@@ -19,7 +19,7 @@
  * @module
  *
  * @since 0.1.0
- * @experimental
+ * @public
  */
 import { hmac } from "@noble/hashes/hmac.js"
 import { sha256 } from "@noble/hashes/sha2.js"
@@ -40,7 +40,7 @@ import type { Position, SubscribeFrom } from "./Position.js"
  * its run. `E` and `R` are its run's failures and services.
  *
  * @since 0.1.0
- * @experimental
+ * @public
  */
 export interface Reaction<out E = unknown, out R = never> {
 	readonly _tag: "Reaction"
@@ -58,7 +58,7 @@ export interface Reaction<out E = unknown, out R = never> {
  * The events of the filter `F`, as a reaction's `run` is given them.
  *
  * @since 0.1.0
- * @experimental
+ * @public
  */
 export type EventOf<F> = StoredEvent<RegistryOfFilter<F>, TagsOfFilter<F>>
 
@@ -84,7 +84,7 @@ export type EventOf<F> = StoredEvent<RegistryOfFilter<F>, TagsOfFilter<F>>
  * ```
  *
  * @since 0.1.0
- * @experimental
+ * @public
  */
 export const make = <const F extends FilterExpr<any>, E = never, R = never>(
 	name: string,
@@ -107,7 +107,7 @@ export const make = <const F extends FilterExpr<any>, E = never, R = never>(
  * again when it starts again.
  *
  * @since 0.1.0
- * @experimental
+ * @public
  */
 export type Status =
 	| { readonly _tag: "Standby" }
@@ -142,7 +142,7 @@ export type Status =
  * ```
  *
  * @since 0.1.0
- * @experimental
+ * @public
  */
 export class Cursor extends Context.Service<
 	Cursor,
@@ -178,7 +178,7 @@ export class Cursor extends Context.Service<
  * ```
  *
  * @since 0.1.0
- * @experimental
+ * @public
  */
 export const layerCursorMemory: Layer.Layer<Cursor> = Layer.sync(Cursor, () => {
 	const saved = new Map<string, Position>()
@@ -196,7 +196,7 @@ export const layerCursorMemory: Layer.Layer<Cursor> = Layer.sync(Cursor, () => {
  * The reactions a {@link layer} runs: each one's {@link Status}. {@link status} reads it.
  *
  * @since 0.1.0
- * @experimental
+ * @public
  */
 export class Reactions extends Context.Service<
 	Reactions,
@@ -221,7 +221,7 @@ export class Reactions extends Context.Service<
  * ```
  *
  * @since 0.1.0
- * @experimental
+ * @public
  */
 export const status = (reaction: Reaction<any, any>): Effect.Effect<Status, never, Reactions> =>
 	Effect.flatMap(Effect.service(Reactions), (reactions) =>
@@ -309,7 +309,7 @@ const messageOf = (cause: Cause.Cause<unknown>): string => {
  * ```
  *
  * @since 0.1.0
- * @experimental
+ * @public
  */
 export const layer = <const Rs extends ReadonlyArray<Reaction<any, any>>>(
 	reactions: Rs,
