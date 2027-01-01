@@ -157,16 +157,14 @@ const messageOf = (exit: Exit.Exit<unknown, unknown>) => {
 }
 
 describe("CausalogAws.alarms (#211)", () => {
-	it.effect.fails("#211: each wake queue gets an alarm on its oldest message and one on its dead letters", () =>
+	it.effect("#211: each wake queue gets an alarm on its oldest message and one on its dead letters", () =>
 		Effect.gen(function* () {
 			// Two models in one stack: each gets six alarms of its own.
 			const stack = stackOf()
 			const ids = yield* Effect.gen(function* () {
 				const lendingQueues = yield* CausalogAws.wakeQueues(Lending)
 				const counterQueues = yield* CausalogAws.wakeQueues(Counter)
-				// @ts-expect-error #211: not built yet
 				yield* typed<unknown, never, Stack>()(CausalogAws.alarms(Lending))
-				// @ts-expect-error #211: not built yet
 				yield* typed<unknown, never, Stack>()(CausalogAws.alarms(Counter))
 				const alarms = yield* alarmsIn(stack.resources)
 				expect(alarms, "twelve alarms in all").toHaveLength(12)
@@ -180,7 +178,6 @@ describe("CausalogAws.alarms (#211)", () => {
 			// The logical ids are stable: another stack declares the same ones.
 			const again = stackOf()
 			yield* Effect.gen(function* () {
-				// @ts-expect-error #211: not built yet
 				yield* typed<unknown, never, Stack>()(CausalogAws.alarms(Lending))
 			}).pipe(Effect.provide(again.layer))
 			const declaredAgain = Object.values(again.resources)
@@ -191,7 +188,7 @@ describe("CausalogAws.alarms (#211)", () => {
 		})
 	)
 
-	it.effect.fails("#211: the alarms take their thresholds and who to tell from the options", () =>
+	it.effect("#211: the alarms take their thresholds and who to tell from the options", () =>
 		Effect.gen(function* () {
 			const topicArn = "arn:aws:sns:eu-west-1:000000000000:causalog-alarms"
 
@@ -199,7 +196,6 @@ describe("CausalogAws.alarms (#211)", () => {
 			const told = stackOf()
 			yield* Effect.gen(function* () {
 				const queues = yield* CausalogAws.wakeQueues(Lending)
-				// @ts-expect-error #211: not built yet
 				yield* typed<unknown, never, Stack>()(CausalogAws.alarms(Lending, { notify: [topicArn], age: { NEAR: "5 minutes" } }))
 				const alarms = checkSix(Lending, queues, yield* alarmsIn(told.resources), { ...defaultAge, NEAR: 300 })
 				for (const alarm of alarms) {
@@ -212,7 +208,6 @@ describe("CausalogAws.alarms (#211)", () => {
 			const quiet = stackOf()
 			yield* Effect.gen(function* () {
 				const queues = yield* CausalogAws.wakeQueues(Lending)
-				// @ts-expect-error #211: not built yet
 				yield* typed<unknown, never, Stack>()(CausalogAws.alarms(Lending))
 				const alarms = checkSix(Lending, queues, yield* alarmsIn(quiet.resources), defaultAge)
 				for (const alarm of alarms) {
@@ -223,12 +218,46 @@ describe("CausalogAws.alarms (#211)", () => {
 
 			// An age below a minute: SQS reports the age once a minute, so the call fails while the stack is built.
 			const tooSoon = stackOf()
-			// @ts-expect-error #211: not built yet
 			const refusing = Effect.suspend(() => typed<unknown, unknown, Stack>()(CausalogAws.alarms(Lending, { age: { NEAR: "10 seconds" } })))
 			const refused = yield* Effect.exit(refusing.pipe(Effect.provide(tooSoon.layer)))
 			expect(Exit.isFailure(refused), "an age below a minute is refused").toBe(true)
 			expect(messageOf(refused), "the message says SQS reports the age once a minute").toMatch(/SQS/)
 			expect(messageOf(refused)).toMatch(/once a minute/i)
+		})
+	)
+})
+
+describe("CausalogAws.alarms: the dead-letter limit", () => {
+	it.effect("a class's dead-letter alarm fires at the limit given, and the others at 1", () =>
+		Effect.gen(function* () {
+			const stack = stackOf()
+			yield* Effect.gen(function* () {
+				const queues = yield* CausalogAws.wakeQueues(Lending)
+				const declared = yield* CausalogAws.alarms(Lending, { deadLetters: { ANALYTIC: 10 } })
+				const alarms = yield* alarmsIn(stack.resources)
+				expect(alarms, "still six").toHaveLength(6)
+				const onDeadLetters = (wakeClass: (typeof classes)[number]) =>
+					alarms.find((alarm) => alarm.queue === queues.deadLetters[wakeClass].FQN)!.props
+				expect(fires(onDeadLetters("ANALYTIC"), 9), "ANALYTIC: 9 dead letters do not fire it").toBe(false)
+				expect(fires(onDeadLetters("ANALYTIC"), 10), "ANALYTIC: 10 fire it").toBe(true)
+				expect(fires(onDeadLetters("NEAR"), 1), "NEAR: still 1").toBe(true)
+				expect(fires(onDeadLetters("INTERACTIVE"), 1), "INTERACTIVE: still 1").toBe(true)
+				// What the call returns is what it declared, in the shape of the queues.
+				expect(declared.deadLetters.ANALYTIC.LogicalId).toBe("LendingWakeANALYTICDeadLetters")
+				expect(declared.NEAR.LogicalId).toBe("LendingWakeNEARAge")
+			}).pipe(Effect.provide(stack.layer))
+		})
+	)
+
+	it.effect("a dead-letter limit under 1 is refused", () =>
+		Effect.gen(function* () {
+			for (const limit of [0, 1.5]) {
+				const refused = yield* Effect.exit(
+					CausalogAws.alarms(Lending, { deadLetters: { NEAR: limit } }).pipe(Effect.provide(stackOf().layer))
+				)
+				expect(Exit.isFailure(refused), `${limit} is refused`).toBe(true)
+				expect(messageOf(refused)).toMatch(/dead-letter limit/)
+			}
 		})
 	)
 })

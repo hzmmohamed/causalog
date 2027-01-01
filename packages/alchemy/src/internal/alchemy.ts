@@ -12,6 +12,7 @@
  * | `Hyperdrive`     | `@alchemy.run/cloudflare/Hyperdrive` (namespace: `Connect`, `ConnectBinding`, `Connection`) |
  * | `Lambda`         | `@alchemy.run/aws/Lambda` (namespace: `HandlerContext`) |
  * | `Callbacks`      | `alchemy`                       |
+ * | `CloudWatch`     | `@alchemy.run/aws/CloudWatch` (namespace: `Alarm`) |
  * | `ObjectHost`     | `alchemy/Workers/ObjectHost`    |
  * | `Output`         | `alchemy/Output` (namespace)    |
  * | `RDS`            | `@alchemy.run/aws/RDS` (namespace: `Connect`, `ConnectionInfo`, `ConnectOptions`, `ConnectResource`) |
@@ -39,6 +40,7 @@
  */
 export { Action, Callbacks, Resource, RuntimeContext, Stack } from "alchemy"
 export * as Binding from "alchemy/Binding"
+export * as CloudWatch from "@alchemy.run/aws/CloudWatch"
 export * as Hyperdrive from "@alchemy.run/cloudflare/Hyperdrive"
 export * as Lambda from "@alchemy.run/aws/Lambda"
 export * as Output from "alchemy/Output"
@@ -61,6 +63,7 @@ export const PINNED = [
 	"Apply",
 	"Binding",
 	"Callbacks",
+	"CloudWatch",
 	"Hyperdrive",
 	"InMemoryState",
 	"Lambda",
