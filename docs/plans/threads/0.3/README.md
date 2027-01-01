@@ -18,7 +18,7 @@ One file per pull request of milestone 0.3, materialisation and serverless (the 
 | QL02, QL03a, QL03b, QL04, QL05, QL06, QL07 | done in #167 | no row |
 | **QL01** | the note is written ([`reducers.md`](../../../architecture/reducers.md), #167) and **accepted by the owner on 2027-01-01** (#236, batch 12, Q-8) | no PR row: an owner gate (below), done |
 | Q07 | done: its first half in PR163 (#202), its second in PR169 (#461); **rescoped by #167**: the SQL accelerator is the reducers' SQL per store (QL03a), hand-written accelerators remain for `reduce` and `list`; the policies and the `Materialize` surface were left to it by QL03b | two rows: [PR163](PR163-materialisation-policies.md) (policies, `Materialize`, `QueryBoundExceeded`), [PR169](PR169-sql-accelerator.md) (the accelerator, shadow-read) |
-| Q08 | not started; **narrowed by DR-75**: handler-written tables only (derived tables are QL03b's) | [PR175](PR175-declared-as-queries.md) |
+| Q08 | done in #677 (PR175); **narrowed by DR-75**: handler-written tables only (derived tables are QL03b's) | [PR175](PR175-declared-as-queries.md) |
 | DX01 | unchanged dependencies; `Query.describe` (QL07) and `Footprint.of` over templates (QL05) are what it shows | [PR156](PR156-inspect.md) |
 | T45 | first part (T45a, the legacy projectors deleted, DR-31) done in #201; second part (T45b, the four projection packages, with #354's `Tombstone`, `QbTable` and `Warm` entries) done in #511; third part (T45c, the warm layer and the pool gauges) done in #512 | [PR168](PR168-projection-packages.md) |
 | C10a | not started; #167's `qb/QbSqlite.ts` renders SQLite DDL and an LWW upsert, and leaves the target to C10a | [PR179](PR179-sqlite-projection-target.md) |
@@ -175,7 +175,7 @@ Status is one of `not started`, `in progress`, `PR open`, `merged`. Each thread 
 | PR172 | not started | | |
 | PR173 | not started | | |
 | PR174 | not started | | |
-| PR175 | not started | | |
+| PR175 | merged | [#677](https://github.com/hzmmohamed/causalog/pull/677) (criteria [#671](https://github.com/hzmmohamed/causalog/pull/671)) | factory |
 | PR176 | merged | [#667](https://github.com/hzmmohamed/causalog/pull/667) (criteria [#666](https://github.com/hzmmohamed/causalog/pull/666)) | factory |
 | PR177 | not started | | |
 | PR178 | not started | | |
