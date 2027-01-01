@@ -21,6 +21,7 @@ One file per pull request of milestone 0.3, materialisation and serverless (the 
 | Q08 | done in #677 (PR175); **narrowed by DR-75**: handler-written tables only (derived tables are QL03b's) | [PR175](PR175-declared-as-queries.md) |
 | DX01 | unchanged dependencies; `Query.describe` (QL07) and `Footprint.of` over templates (QL05) are what it shows | [PR156](PR156-inspect.md) |
 | T45 | first part (T45a, the legacy projectors deleted, DR-31) done in #201; second part (T45b, the four projection packages, with #354's `Tombstone`, `QbTable` and `Warm` entries) done in #511; third part (T45c, the warm layer and the pool gauges) done in #512 | [PR168](PR168-projection-packages.md) |
+| L08 | split by batch 12 (#672): its first part (L08a, #673: `Backfill.run`, `Warm.projectors`, `Warm.leftovers`, `Warm.drop`) done; its second (L08b, #210: `Graph.Materialisation`, the Lambda half) remains | [PR184](PR184-materialisation-deploy.md) |
 | C10a | not started; #167's `qb/QbSqlite.ts` renders SQLite DDL and an LWW upsert, and leaves the target to C10a | [PR179](PR179-sqlite-projection-target.md) |
 
 What #167 left open, and where it went:
@@ -28,7 +29,7 @@ What #167 left open, and where it went:
 - **#353**, `Query.run` does not refuse beyond `bound` (no `QueryBoundExceeded`), found by the docs-coverage thread (#197). `queries.md` §6 says a query is refused beyond its bound *unless it has a materialisation policy*, so the refusal and its exception belong with the policies: **PR163** builds it (Q07's first half).
 - **#354**, warm tables, stored tombstones and effect-qb tables have no public entry point. The entry points are decided where the code moves: **PR168** (T45) exports them from the projection packages (its default: `Tombstone` and `QbTable` from `@causalog/projection-postgres`, `QbTable` under its own subpath, `Warm` from `@causalog/projection`), and **PR163** puts the policies on the core's query kit.
 - **#351**, three stale texts the same thread left (the hub's doc example, the spec's version examples, the parked budget's wording): its own small PR, **PR157**, with no plan id. Its third item is DR-22's meaning, so the brief asks the owner rather than deciding.
-- QL03b's other leftovers (`Queries.explain` over stored witnesses, SQLite warm tables, pruning old warm tables after a spec change) and T36b's (a pruning rule for tombstones under DR-30, `ModelTable`'s key validation, applied log and miss counts) are not 0.3 todos in the plan and get no row; a brief that meets one records it in its PR body.
+- QL03b's other leftovers (`Queries.explain` over stored witnesses, SQLite warm tables, pruning old warm tables after a spec change, which #673 lists and drops on request: `Warm.leftovers`, `Warm.drop`) and T36b's (a pruning rule for tombstones under DR-30, `ModelTable`'s key validation, applied log and miss counts) are not 0.3 todos in the plan and get no row; a brief that meets one records it in its PR body.
 
 ## How to launch
 

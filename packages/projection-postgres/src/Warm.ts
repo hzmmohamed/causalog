@@ -10,13 +10,15 @@ import { LeaseSession, makeSession } from "./Lease.js"
 import * as QueryFreshness from "./QueryFreshness.js"
 import * as Runtime from "./Runtime.js"
 import type { BuiltRuntimeProjector, HandlerSpec, RuntimeSpec } from "./Runtime.js"
+import type { CatchUpUnit } from "./CatchUp.js"
+import { TABLE as UNDECODABLE_TABLE } from "./Undecodable.js"
 import type { FilterExpr, LineageEventFilter, Position } from "causalog/store"
 import type { Registry } from "causalog"
 import type { Fold, ReadFailure, StorageFailure } from "causalog"
 import type { QueryRegistry } from "causalog/store"
 import { EventStoreReader, Sequenced } from "causalog/store"
 import type { Model } from "causalog"
-import { Ddl, Intent, ModelTable } from "@causalog/projection"
+import { Ddl, Freshness, Intent, ModelTable } from "@causalog/projection"
 import { Deployment, Materialize, Reducers } from "causalog"
 import { SqlText } from "@causalog/projection/internal"
 import { WarmFolds, compareCodePoints, isStorageFailure, compareValues, decodePosition, isIdList, payloadFields, plainKind, reducerKit, select, tripleOf, type ReducerEvent } from "causalog/internal"
@@ -964,6 +966,26 @@ type LayerRequirements = SqlClient.SqlClient | EventStoreReader | Sequenced
  */
 const projectorIdOf = (plan: WarmPlan): string => `warm_${plan.table}`
 
+/**
+ * The runtime spec of the projector that keeps one warm query's tables: the same for {@link layer} and
+ * {@link projectors}, so the setup either records is the other's too. Its freshness is the policy's, as a tier.
+ */
+const keptSpec = (
+	model: Model.Model,
+	plan: WarmPlan,
+	policy: Materialize.WarmOnActivity | Materialize.AlwaysWarm,
+	options: { readonly schema: string; readonly batchSize?: number | undefined }
+): RuntimeSpec => ({
+	...projector({
+		id: projectorIdOf(plan),
+		schema: options.schema,
+		registry: model.events,
+		queries: [plan.query],
+		...(options.batchSize === undefined ? {} : { batchSize: options.batchSize }),
+	}).spec,
+	freshness: Freshness.Freshness.of(Materialize.freshnessOf(policy)),
+})
+
 /** One projector, as the layer runs it: a warm query's own, or a declared projector its queries share. */
 interface Keeper {
 	/** The tags the projector takes: an event of another tag is no lag. */
@@ -1216,14 +1238,7 @@ export const layer = (
 					continue
 				}
 				yield* leased
-				const warm = projector({
-					id: projectorIdOf(analysis.plan),
-					schema: options.schema,
-					registry: model.events,
-					queries: [query],
-					...(options.batchSize === undefined ? {} : { batchSize: options.batchSize }),
-				})
-				const built = Runtime.make({ ...warm.spec, idleTick: IDLE_TICK })
+				const built = Runtime.make({ ...keptSpec(model, analysis.plan, policy, options), idleTick: IDLE_TICK })
 				const keeper = yield* keep(built, idleOf(policy), scope, context)
 				warmKept.set(query.name, { plan: analysis.plan, keeper })
 				kept.push({ query: query.name, requirement: Materialize.freshnessOf(policy), keeper })
@@ -1281,6 +1296,305 @@ export const layer = (
 			return Context.make(WarmFolds, folds).pipe(Context.add(WarmHealth, { health: readHealth }))
 		})
 	)
+
+// ============================================================================
+// Without a lease: the warm queries a drain keeps, and the old tables
+// ============================================================================
+
+/**
+ * A warm query's projector as a drain steps it: the query's name and its catch-up unit, which a drain (`Drain.run`
+ * of `@causalog/projection-hosting`) or a backfill (`Backfill.run`) steps, without a lease.
+ *
+ * @since 0.1.0
+ * @public
+ */
+export interface QueryProjector {
+	/** The query whose warm tables the unit keeps. */
+	readonly query: string
+	/** Its catch-up unit: its id is `warm_` and the query's main table, its freshness the policy's. */
+	readonly catchUp: CatchUpUnit<string>
+}
+
+/**
+ * Options of {@link projectors}.
+ *
+ * @since 0.1.0
+ * @public
+ */
+export interface ProjectorsOptions {
+	/** The schema the warm tables and their projectors' checkpoints are kept in, as the {@link layer}'s. */
+	readonly schema: string
+}
+
+/**
+ * The projector of each of `model`'s `Materialize.alwaysWarm()` queries, as a unit a drain steps: for a function
+ * host, which holds no lease, so {@link layer} cannot keep its warm tables. A drain run (`Drain.run` of
+ * `@causalog/projection-hosting`) steps each unit to the store's head, and a backfill (`Backfill.run`) sets them up and
+ * fills them at deploy.
+ *
+ * Each unit's freshness is its query's policy's, as a tier: 1 second or less is `INTERACTIVE`, the default 5 seconds
+ * `NEAR`. A drain's step takes up to the tier's `maxBatch` events. The unit's tables, checkpoint and setup are the
+ * ones {@link layer} keeps on the same `schema`, so a process with the layer takes them over as they are, and the
+ * other way round.
+ *
+ * A `Materialize.warmOnActivity()` query is not among them (its projector runs while the query is read, which a drain
+ * does not see), nor a `Materialize.lazy()` query, one with no policy, or one whose fold has no warm table. Nor is a
+ * query a declared projector answers (`Projector…query(…)`): its projector keeps its own id and tables, and a drain
+ * steps it as the declared projector it is.
+ *
+ * **Example** (Keeping the catalogue's size warm from a drain)
+ *
+ * ```ts
+ * import { Materialize, Model } from "causalog"
+ * import { Warm } from "@causalog/projection-postgres"
+ * import { Filter, library, Query } from "./library.js"
+ *
+ * const CatalogueSize = Query.make("CatalogueSize", {
+ *   description: "How many books the catalogue holds.",
+ *   params: {},
+ *   sources: () => Filter.tag("BookAdded"),
+ *   fold: (f) => f.count(),
+ *   materialize: Materialize.alwaysWarm({ freshness: "1 second" }),
+ * })
+ * const Catalogue = Model.make("Catalogue", { events: library, commands: [], queries: [CatalogueSize] })
+ *
+ * // One unit, INTERACTIVE, for the drain's `units` beside the declared projectors'.
+ * export const units = Warm.projectors(Catalogue, { schema: "warm" }).map((p) => p.catchUp)
+ * ```
+ *
+ * @since 0.1.0
+ * @public
+ */
+export const projectors = (model: Model.Model, options: ProjectorsOptions): ReadonlyArray<QueryProjector> =>
+	model.queries.flatMap((query) => {
+		const policy = query.materialize
+		if (policy === undefined || policy._tag !== "AlwaysWarm" || declaredReadOf(query) !== undefined) return []
+		const analysis = analyse(query)
+		if (analysis._tag === "NotWarmable") return []
+		const built = Runtime.make(keptSpec(model, analysis.plan, policy, options))
+		return [{ query: query.name, catchUp: built.catchUp }]
+	})
+
+/**
+ * An old generation of a warm query, as {@link leftovers} lists it: the projector that kept it, and its tables.
+ *
+ * @since 0.1.0
+ * @public
+ */
+export interface Leftover {
+	/** The projector's id: `warm_` and its main table. */
+	readonly projector: string
+	/** Its tables (and views) in the schema, main first. */
+	readonly tables: ReadonlyArray<string>
+}
+
+/** The prefix of every warm projector's id: `warm_` and the main table's `w_`. */
+const WARM_ID = /^warm_(w_[a-z0-9_]+)$/
+
+/** The main table of a warm projector, from its id; none for any other projector. */
+const mainTableOf = (projectorId: string): Option.Option<string> =>
+	Option.fromNullishOr(WARM_ID.exec(projectorId)?.[1])
+
+/** The ids of every projector with a row in `schema`'s bookkeeping table `table`, when it is there. */
+const idsIn = (sql: SqlClient.SqlClient, schema: string, table: string) =>
+	Effect.gen(function* () {
+		const qualified = `${SqlText.quoteIdent(schema)}.${SqlText.quoteIdent(table)}`
+		const [found] = yield* sql.unsafe<{ readonly present: boolean }>(`SELECT to_regclass($1) IS NOT NULL AS present`, [qualified])
+			.withoutTransform
+		if (found?.present !== true) return []
+		const rows = yield* sql.unsafe<{ readonly id: string }>(`SELECT projection_id AS id FROM ${qualified}`).withoutTransform
+		return rows.map((r) => r.id)
+	})
+
+/** The relations of `schema` a warm projector's main table `main` names: itself and `main__…`, main first. */
+const relationsOf = (sql: SqlClient.SqlClient, schema: string, main: string) =>
+	Effect.map(
+		sql.unsafe<{ readonly name: string; readonly kind: string }>(
+			`SELECT c.relname AS name, c.relkind::text AS kind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+			 WHERE n.nspname = $1 AND c.relkind IN ('r', 'p', 'v', 'm') AND (c.relname = $2 OR starts_with(c.relname, $3))`,
+			[schema, main, `${main}__`]
+		).withoutTransform,
+		(rows) => [...rows].sort((a, b) => (a.name === main ? -1 : b.name === main ? 1 : compareCodePoints(a.name, b.name)))
+	)
+
+/** What a warm query's main table's comment says, and nothing else's: how a warm generation is told apart. */
+const WARM_COMMENT = "Query % kept warm (QL03b)%"
+
+/**
+ * Whether `main` in `schema` is a warm query's main table: its comment (on the table, or on its base table when it
+ * keeps tombstones) is the one a warm plan declares. A declared projector whose id looks like a warm one does not
+ * pass.
+ */
+const isWarmGeneration = (sql: SqlClient.SqlClient, schema: string, main: string) =>
+	Effect.map(
+		sql.unsafe<{ readonly warm: boolean }>(
+			`SELECT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+			 WHERE n.nspname = $1 AND c.relname IN ($2, $3) AND obj_description(c.oid, 'pg_class') LIKE $4) AS warm`,
+			[schema, main, `${main}__rows`, WARM_COMMENT]
+		).withoutTransform,
+		(rows) => rows[0]?.warm === true
+	)
+
+/** The warm projectors `model` keeps: every warmable query with a warm policy. */
+const currentIds = (model: Model.Model): ReadonlySet<string> =>
+	new Set(
+		model.queries.flatMap((query) => {
+			if (query.materialize === undefined || query.materialize._tag === "Lazy" || declaredReadOf(query) !== undefined) return []
+			const analysis = analyse(query)
+			return analysis._tag === "Warmable" ? [projectorIdOf(analysis.plan)] : []
+		})
+	)
+
+/**
+ * The old generations of warm tables in `schema` that `model` no longer keeps, and changes nothing. A warm query
+ * whose fold, sources or policy's kind change gets new tables and a new projector (see {@link layer}); its old
+ * tables, checkpoint and setup record stay, unread. Each is listed here, with its projector's id and its tables, for
+ * {@link drop}.
+ *
+ * Every warm projector with a checkpoint or a setup record in `schema` that is not one of `model`'s warm queries is
+ * listed, so the schema should be the warm tables' of this model alone. A generation is recognised by its main
+ * table, which a warm query's plan declares and comments, so a declared projector in the same schema is never
+ * listed, even one whose id starts `warm_`; nor is a generation whose tables are gone.
+ *
+ * **Example** (Listing the warm tables the catalogue left)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Materialize, Model } from "causalog"
+ * import { Warm } from "@causalog/projection-postgres"
+ * import { Filter, library, Query } from "./library.js"
+ *
+ * const CatalogueSize = Query.make("CatalogueSize", {
+ *   description: "How many books the catalogue holds.",
+ *   params: {},
+ *   sources: () => Filter.tag("BookAdded"),
+ *   fold: (f) => f.count(),
+ *   materialize: Materialize.alwaysWarm(),
+ * })
+ * const Catalogue = Model.make("Catalogue", { events: library, commands: [], queries: [CatalogueSize] })
+ *
+ * // Under a SqlClient: one line per old generation.
+ * export const report = Warm.leftovers(Catalogue, { schema: "warm" }).pipe(
+ *   Effect.map((all) => all.map((l) => `${l.projector}: ${l.tables.join(", ")}`))
+ * )
+ * ```
+ *
+ * @since 0.1.0
+ * @public
+ */
+export const leftovers = (
+	model: Model.Model,
+	options: { readonly schema: string }
+): Effect.Effect<ReadonlyArray<Leftover>, StorageFailure, SqlClient.SqlClient> =>
+	Effect.gen(function* () {
+		const sql = yield* SqlClient.SqlClient
+		const current = currentIds(model)
+		const recorded = [
+			...(yield* idsIn(sql, options.schema, "projection_setup")),
+			...(yield* idsIn(sql, options.schema, "projection_checkpoints")),
+		]
+		const candidates = [...new Set(recorded)].filter((id) => !current.has(id) && Option.isSome(mainTableOf(id)))
+		const old = yield* Effect.filter(candidates.sort(compareCodePoints), (id) =>
+			isWarmGeneration(sql, options.schema, Option.getOrThrow(mainTableOf(id)))
+		)
+		return yield* Effect.forEach(old, (projector) =>
+			Effect.map(relationsOf(sql, options.schema, Option.getOrThrow(mainTableOf(projector))), (rows) => ({
+				projector,
+				tables: rows.map((r) => r.name),
+			}))
+		)
+	}).pipe(Effect.mapError(storageError("Warm.leftovers")))
+
+/**
+ * Drops an old generation of warm tables that {@link leftovers} listed: its tables, its checkpoint, its setup record
+ * and its passed-event records, in one transaction. Dropping one already dropped succeeds and does nothing.
+ *
+ * It takes no lease, and does not wait on one. So drop a generation only once no process runs the model that kept
+ * it, as a deploy does one deploy after the query changed. A process still on the old model (a deploy that has not
+ * finished) goes on answering the query, from its other engines while its tables are gone, but it rebuilds them: its
+ * projector's next write fails on the missing table and ends the projector, the query's next read starts it again,
+ * and its setup creates the tables, checkpoint and setup record anew and refills them from the start. The generation
+ * is then listed again.
+ *
+ * Only a warm query's tables are dropped: an entry naming any other projector (one whose main table is not a warm
+ * plan's, even with an id that starts `warm_`) fails with a `StorageFailure` and drops nothing.
+ *
+ * **Example** (Dropping what the catalogue left)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Materialize, Model } from "causalog"
+ * import { Warm } from "@causalog/projection-postgres"
+ * import { Filter, library, Query } from "./library.js"
+ *
+ * const CatalogueSize = Query.make("CatalogueSize", {
+ *   description: "How many books the catalogue holds.",
+ *   params: {},
+ *   sources: () => Filter.tag("BookAdded"),
+ *   fold: (f) => f.count(),
+ *   materialize: Materialize.alwaysWarm(),
+ * })
+ * const Catalogue = Model.make("Catalogue", { events: library, commands: [], queries: [CatalogueSize] })
+ *
+ * // Under a SqlClient, once every process runs this model.
+ * export const tidy = Warm.leftovers(Catalogue, { schema: "warm" }).pipe(
+ *   Effect.flatMap((all) => Effect.forEach(all, (leftover) => Warm.drop(leftover, { schema: "warm" })))
+ * )
+ * ```
+ *
+ * @since 0.1.0
+ * @public
+ */
+export const drop = (
+	leftover: Leftover,
+	options: { readonly schema: string }
+): Effect.Effect<void, StorageFailure, SqlClient.SqlClient> =>
+	Option.match(mainTableOf(leftover.projector), {
+		onNone: () =>
+			Effect.fail(
+				storageFailureOf(
+					new Error(`not a warm projector: ${leftover.projector}`),
+					`Warm.drop: ${leftover.projector} is not a warm query's projector; its tables are not dropped`
+				)
+			),
+		onSome: (main) =>
+			Effect.gen(function* () {
+				const sql = yield* SqlClient.SqlClient
+				const schema = SqlText.quoteIdent(options.schema)
+				yield* sql.withTransaction(
+					Effect.gen(function* () {
+						const relations = yield* relationsOf(sql, options.schema, main)
+						const recorded = yield* Effect.map(
+							Effect.forEach(["projection_checkpoints", "projection_setup", UNDECODABLE_TABLE], (table) =>
+								idsIn(sql, options.schema, table)
+							),
+							(lists) => lists.some((ids) => ids.includes(leftover.projector))
+						)
+						// Nothing of it is left: a second drop. Anything else must be a warm query's generation.
+						if (relations.length === 0 && !recorded) return
+						if (!(yield* isWarmGeneration(sql, options.schema, main)))
+							return yield* Effect.fail(
+								storageFailureOf(
+									new Error(`not a warm generation: ${leftover.projector}`),
+									`Warm.drop: ${leftover.projector} is not a warm query's projector (its main table ${main} is not a warm plan's); nothing is dropped`
+								)
+							)
+						// Views first: a tombstoned table's view reads its base table.
+						for (const kind of ["v", "m", "r", "p"]) {
+							const names = relations.filter((r) => r.kind === kind).map((r) => `${schema}.${SqlText.quoteIdent(r.name)}`)
+							if (names.length === 0) continue
+							const what = kind === "v" ? "VIEW" : kind === "m" ? "MATERIALIZED VIEW" : "TABLE"
+							yield* sql.unsafe(`DROP ${what} IF EXISTS ${names.join(", ")} CASCADE`).withoutTransform
+						}
+						for (const table of ["projection_checkpoints", "projection_setup", UNDECODABLE_TABLE])
+							if ((yield* idsIn(sql, options.schema, table)).includes(leftover.projector))
+								yield* sql.unsafe(`DELETE FROM ${schema}.${SqlText.quoteIdent(table)} WHERE projection_id = $1`, [
+									leftover.projector,
+								]).withoutTransform
+					})
+				)
+			}).pipe(Effect.mapError((e) => (isStorageFailure(e) ? e : storageError("Warm.drop")(e)))),
+	})
 
 // ============================================================================
 // Freshness per query

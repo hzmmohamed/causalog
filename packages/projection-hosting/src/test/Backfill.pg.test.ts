@@ -179,7 +179,7 @@ const warmIdOf = (query: AnyQuery) => {
 }
 
 describePg("#673 Backfill.run", () => {
-	it.live.fails(
+	it.live(
 		"#673: a backfill sets up and fills each unit, reporting progress",
 		() =>
 			Effect.scoped(
@@ -195,7 +195,6 @@ describePg("#673 Backfill.run", () => {
 							const units = [projector.id, warmId]
 
 							// Neither unit is set up: the run sets up and fills both.
-							// @ts-expect-error #673: not built yet
 							const filling: Fill = Hosting.Backfill.run([projector, ...Warm.projectors(model, { schema })], { budget: "60 seconds", onProgress })
 							const first = yield* Effect.provide(filling, store)
 							expect(first).toBeDefined()
@@ -230,7 +229,6 @@ describePg("#673 Backfill.run", () => {
 
 							// A second run applies nothing: every event was applied once, the checkpoints are where they were.
 							const again = recorder()
-							// @ts-expect-error #673: not built yet
 							const refilling: Fill = Hosting.Backfill.run([projector, ...Warm.projectors(model, { schema })], { budget: "60 seconds", onProgress: again.onProgress })
 							const second = yield* Effect.provide(refilling, store)
 							expect(Hosting.Drain.appliedOf(second)).toBe(0)
@@ -244,7 +242,7 @@ describePg("#673 Backfill.run", () => {
 		60_000
 	)
 
-	it.live.fails(
+	it.live(
 		"#673: an interrupted backfill goes on from where it stopped",
 		() =>
 			Effect.scoped(
@@ -262,7 +260,6 @@ describePg("#673 Backfill.run", () => {
 							const { onProgress } = recorder((p) => {
 								if (p.checkpoint > 1_000) passed()
 							})
-							// @ts-expect-error #673: not built yet
 							const interrupted: Fill = Hosting.Backfill.run([projector], { budget: "60 seconds", onProgress })
 							const fiber = yield* Effect.forkChild(
 								Effect.provide(interrupted, store)
@@ -280,7 +277,6 @@ describePg("#673 Backfill.run", () => {
 							expect(yield* appliedOf(schema)).toEqual({ rows: stopped, most: 1 })
 
 							const again = recorder()
-							// @ts-expect-error #673: not built yet
 							const resumed: Fill = Hosting.Backfill.run([projector], { budget: "60 seconds", onProgress: again.onProgress })
 							yield* Effect.provide(resumed, store)
 							expect(again.calls.length).toBeGreaterThan(0)
@@ -294,7 +290,6 @@ describePg("#673 Backfill.run", () => {
 					yield* ProjectorTesting.withScratchSchema("backfill_twice", (schema) =>
 						Effect.gen(function* () {
 							const projector = counter("backfill_twice", schema)
-							// @ts-expect-error #673: not built yet
 							const racing: Fill = Hosting.Backfill.run([projector], { budget: "60 seconds" })
 							const once = Effect.provide(racing, store).pipe(Effect.andThen(checkpointOf(schema, projector.id)))
 							const [a, b] = yield* Effect.all([once, once], { concurrency: 2 })
@@ -307,7 +302,7 @@ describePg("#673 Backfill.run", () => {
 		60_000
 	)
 
-	it.live.fails(
+	it.live(
 		"#673: a backfill that cannot finish fails naming the unit and how far it got",
 		() =>
 			Effect.scoped(
@@ -320,7 +315,6 @@ describePg("#673 Backfill.run", () => {
 					yield* ProjectorTesting.withScratchSchema("backfill_budget", (schema) =>
 						Effect.gen(function* () {
 							const projector = counter("backfill_budget", schema, { sleep: 0.001 })
-							// @ts-expect-error #673: not built yet
 							const outOfTime: Fill = Hosting.Backfill.run([projector], { budget: "1500 millis" })
 							const error = yield* Effect.flip(
 								Effect.provide(outOfTime, store)
@@ -342,7 +336,6 @@ describePg("#673 Backfill.run", () => {
 							Effect.gen(function* () {
 								const healthy = counter("backfill_healthy", healthySchema)
 								const poisoned = counter("backfill_poisoned", poisonedSchema, { failOn: 3_000 })
-								// @ts-expect-error #673: not built yet
 								const poisonedRun: Fill = Hosting.Backfill.run([healthy, poisoned], { budget: "60 seconds" })
 								const error = yield* Effect.flip(
 									Effect.provide(poisonedRun, store)
@@ -364,5 +357,79 @@ describePg("#673 Backfill.run", () => {
 				})
 			).pipe(Effect.provide(ProjectorTesting.layer)),
 		60_000
+	)
+})
+
+describePg("Backfill.run beyond the criteria", () => {
+	it.live(
+		"a run to a given position fills to it, and a callback that returns nothing is called too",
+		() =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const store = yield* ProjectorTesting.memoryStore(registry)
+					yield* appendCounted(store, 1_200)
+					yield* ProjectorTesting.withScratchSchema("backfill_to", (schema) =>
+						Effect.gen(function* () {
+							const projector = counter("backfill_to", schema)
+							const calls: Array<Progress> = []
+							const report = yield* Effect.provide(
+								Hosting.Backfill.run([projector], {
+									budget: "30 seconds",
+									to: 700,
+									onProgress: (p) => {
+										calls.push(p)
+									},
+								}),
+								store
+							)
+							expect(report.head).toBe(700)
+							expect(yield* checkpointOf(schema, projector.id)).toBe(700)
+							expect(yield* appliedOf(schema)).toEqual({ rows: 700, most: 1 })
+							expect(calls[0]).toEqual({ unit: projector.id, checkpoint: 0, head: 700 })
+							expect(calls[calls.length - 1]).toEqual({ unit: projector.id, checkpoint: 700, head: 700 })
+						})
+					)
+				})
+			).pipe(Effect.provide(ProjectorTesting.layer)),
+		30_000
+	)
+
+	it.live(
+		"a unit whose setup fails ends the run with the failure as its cause, and no step is taken",
+		() =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const store = yield* ProjectorTesting.memoryStore(registry)
+					yield* appendCounted(store, 100)
+					yield* ProjectorTesting.withScratchSchema("backfill_setup", (schema) =>
+						Effect.gen(function* () {
+							const broken = Projector.for(registry)
+								.withId("backfill_broken")
+								.withName("Broken setup")
+								.withSchema(schema)
+								.freshness(Freshness.NEAR)
+								.table("broken", ddl`CREATE TABLE broken (event_id TEXT PRIMARY KEY, n no_such_type NOT NULL)`)
+								.events(["Counted"])
+								.build()
+							const calls: Array<Progress> = []
+							const error = yield* Effect.flip(
+								Effect.provide(
+									Hosting.Backfill.run([broken], { budget: "30 seconds", onProgress: (p) => Effect.sync(() => calls.push(p)) }),
+									store
+								)
+							)
+							expect(error._tag).toBe("UnitIncomplete")
+							expect(error.unit).toBe("backfill_broken")
+							expect(error.cause).toBeDefined()
+							expect(error.checkpoint).toBeUndefined()
+							expect(error.message).toContain("its setup failed")
+							expect((error.cause as { readonly _tag?: string })._tag).toBe("DeclarationUnreadable")
+							expect(calls).toEqual([])
+							expect(yield* checkpointOf(schema, "backfill_broken").pipe(Effect.orElseSucceed(() => 0))).toBe(0)
+						})
+					)
+				})
+			).pipe(Effect.provide(ProjectorTesting.layer)),
+		30_000
 	)
 })

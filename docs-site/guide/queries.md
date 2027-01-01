@@ -63,7 +63,16 @@ While a table catches up, and without the layer, the query's other engines answe
 with no warm table (a `list` of a function, a `reduce`) keeps none, and the layer logs a warning naming it. The policy
 is part of the query's fingerprint, so changing it shows in the deployment manifest (`Deployment.diff`): a query whose
 fold, sources or policy's kind change (a new `idle` does not count) gets a new warm table, which its projector fills
-from the start. The old table and its checkpoint stay in the schema, unread, until someone drops them.
+from the start. The old table and its checkpoint stay in the schema, unread: `Warm.leftovers(model, { schema })`
+lists each old generation (its projector and its tables) and changes nothing, and `Warm.drop(leftover, { schema })`
+drops one (its tables, its checkpoint and its setup record), once no process runs the model that kept it.
+
+The layer holds a lease per projector, so it is for a process that stays up. A function host keeps its `alwaysWarm`
+queries with a drain instead: `Warm.projectors(model, { schema })` gives each one's projector as a unit the drain
+steps (`Drain.run` of `@causalog/projection-hosting`), with the tier of its policy's freshness (1 second or less is
+`INTERACTIVE`, the default 5 seconds `NEAR`). Its tables are the layer's on the same schema, so a process with the
+layer takes them over as they are. At deploy, `Backfill.run` sets them up and fills them (below, in
+[Deploying](./deploying.md#the-projectors)).
 
 Both warm policies take a freshness requirement, how far behind the store's head the warm table may fall:
 `Materialize.alwaysWarm({ freshness: "2 seconds" })`, `warmOnActivity({ freshness: "2 seconds" })`, 5 seconds when
