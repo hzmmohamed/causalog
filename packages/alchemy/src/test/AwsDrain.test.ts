@@ -612,10 +612,19 @@ describePg("CausalogAws.consumeWakes (#209)", () => {
 					expect(yield* setup.checkpoint(setup.near)).toBe(head)
 					expect(yield* setup.checkpoint(setup.analytic)).toBeLessThan(head)
 
-					// The ANALYTIC queue's handler steps all three.
-					expect(failedIds(yield* invoke(analytic, event, handler))).toEqual([])
-					expect(yield* setup.checkpoint(setup.analytic)).toBe(head)
-					expect(yield* setup.rows(setup.analytic)).toBe(3)
+					// Another append puts all three behind; the ANALYTIC queue's handler, woken by it, steps all three.
+					yield* setup.append("Counted", [4, 5])
+					const later = sqsEvent([encodeSignal(setup.signals[setup.signals.length - 1]!)])
+					const newHead = yield* setup.head
+					for (const projector of [setup.interactive, setup.near, setup.analytic])
+						expect(yield* setup.checkpoint(projector), `${projector.id} behind before ANALYTIC runs`).toBeLessThan(newHead)
+					expect(failedIds(yield* invoke(analytic, later, handler))).toEqual([])
+					expect(yield* setup.checkpoint(setup.interactive)).toBe(newHead)
+					expect(yield* setup.checkpoint(setup.near)).toBe(newHead)
+					expect(yield* setup.checkpoint(setup.analytic)).toBe(newHead)
+					expect(yield* setup.rows(setup.interactive)).toBe(5)
+					expect(yield* setup.rows(setup.near)).toBe(5)
+					expect(yield* setup.rows(setup.analytic)).toBe(5)
 				})
 			),
 		30_000
