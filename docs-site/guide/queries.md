@@ -44,7 +44,7 @@ select more than `n` events up to the frontier, `Queries.run` fails with `QueryB
 `bound`; HTTP 422 from an `Api`) instead of answering. The count is the events the sources select, not every event in
 the store, and it holds whichever engine answers: the fold in process, the store's SQL for a reducer (Postgres,
 SQLite), and a fold cache reading from scratch. Only an answer that reads no history is exempt: a cache entry
-advanced with the events after its frontier, and (once the warm layer lands) a warm table. `Queries.watch` is not
+advanced with the events after its frontier, and a warm table. `Queries.watch` is not
 refused. `n` is a whole number of events; `Query.make` throws on any other.
 
 A policy, `materialize` in `Query.make`, lifts the bound and says how the answer is kept:
@@ -56,9 +56,14 @@ A policy, `materialize` in `Query.make`, lifts the bound and says how the answer
 - `materialize: Materialize.warmOnActivity({ idle: "15 minutes" })` asks for the warm table to be kept from the
   query's first read until `idle` passes with no read (15 minutes when left out).
 
-The policies are declarations for now: the layer a host runs to keep the warm tables arrives with T45, and until then
-a query with `alwaysWarm` or `warmOnActivity` is answered by its other engines, as a `lazy` one is. The policy is
-part of the query's fingerprint, so changing it shows in the deployment manifest (`Deployment.diff`).
+A host keeps the warm tables with `Warm.layer(model, { schema })` from `@causalog/projection-postgres`: given to
+`Queries.run`, it runs a projector for each of the model's `alwaysWarm` queries (for as long as the layer runs) and
+`warmOnActivity` queries (started by the query's first read and stopped when `idle` passes with no read), keeps their tables in `schema`, and answers a query from its table when the table is at the frontier asked for.
+While a table catches up, and without the layer, the query's other engines answer it, as they do a `lazy` one. A fold
+with no warm table (a `list` of a function, a `reduce`) keeps none, and the layer logs a warning naming it. The policy
+is part of the query's fingerprint, so changing it shows in the deployment manifest (`Deployment.diff`): a query whose
+fold, sources or policy's kind change (a new `idle` does not count) gets a new warm table, which its projector fills
+from the start. The old table and its checkpoint stay in the schema, unread, until someone drops them.
 
 ### A query's own SQL, and the shadow read
 

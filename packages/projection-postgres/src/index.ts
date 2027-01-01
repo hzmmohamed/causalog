@@ -2,8 +2,9 @@
  * `@causalog/projection-postgres`: the projector over Postgres. A projector is declared (`Builder`,
  * `Declaration`, `Lint`, `Parse`), set up against its schema (`Catalog`, `Diff`, `Setup`, `Metadata`), and run
  * (`Runtime`, `CatchUp`, `Checkpoint`, `Feed`, `Consumer`, `Emit`, `SqlIntent`, `Lookup`, `ProjectionLocks`,
- * `Undecodable`), with its rows typed by `Rows`. `Tombstone` keeps the rows a delete marks, and `Warm` keeps the
- * warm tables a query reads. The tables declared with effect-qb are under `@causalog/projection-postgres/qb`.
+ * `Undecodable`), with its rows typed by `Rows`. `Tombstone` keeps the rows a delete marks, `Warm` keeps the
+ * warm tables a query reads (`Warm.layer`), and `PoolGauges`
+ * measures a connection pool. The tables declared with effect-qb are under `@causalog/projection-postgres/qb`.
  */
 export * as Builder from "./Builder.js"
 export * as Catalog from "./Catalog.js"
@@ -18,6 +19,7 @@ export * as Lint from "./Lint.js"
 export * as Lookup from "./Lookup.js"
 export * as Metadata from "./Metadata.js"
 export * as Parse from "./Parse.js"
+export * as PoolGauges from "./PoolGauges.js"
 export * as ProjectionLocks from "./ProjectionLocks.js"
 export * as Rows from "./Rows.js"
 export * as Runtime from "./Runtime.js"
