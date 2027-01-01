@@ -279,15 +279,25 @@ export const make = (options?: Options): Shim => {
 		return value
 	}
 
-	/** The end of the last `transaction()` queued: each starts once the one before it has finished, as on the object. */
-	let queue: Promise<unknown> = Promise.resolve()
-	/** Set while a `transaction()` runs, so one started inside it nests instead of waiting for it. */
-	const inTransaction = new AsyncLocalStorage<true>()
+	/**
+	 * A queue of `transaction()` calls: the end of the last one queued. Each starts once the one before it has
+	 * finished, as on the object.
+	 */
+	interface Queue {
+		last: Promise<unknown>
+	}
+	/** The queue of calls made outside any transaction. */
+	const outside: Queue = { last: Promise.resolve() }
+	/**
+	 * The queue of the transaction running in this async context: each running transaction has its own, so a call made
+	 * inside it nests in it (it does not wait for it), and two such calls that overlap run one after the other.
+	 */
+	const current = new AsyncLocalStorage<Queue>()
 
 	const transaction = <T>(closure: (txn: DurableObjectTransaction) => Promise<T>): Promise<T> => {
-		if (inTransaction.getStore() === true) return runTransaction(closure)
-		const run = queue.then(() => inTransaction.run(true, () => runTransaction(closure)))
-		queue = run.then(
+		const queue = current.getStore() ?? outside
+		const run = queue.last.then(() => current.run({ last: Promise.resolve() }, () => runTransaction(closure)))
+		queue.last = run.then(
 			() => undefined,
 			() => undefined
 		)

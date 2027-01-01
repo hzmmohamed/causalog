@@ -23,7 +23,7 @@ documentation before relying on it. Everything unmarked comes from code in this 
 **Checked on 2027-01-01 (C02, #213).** The SQL limits in section 2.1's "Limits that bite" and in section 4's table
 were read that day on Cloudflare's Durable Objects "Limits" page
 (<https://developers.cloudflare.com/durable-objects/platform/limits/>) and its WebSocket pages, and checked in
-`workerd` 2026-11-17 on SQLite-backed objects (batch 13, `docs/factory/batches/2027-01-01-batch-13.md`): it refused a
+`workerd` 1.20261117.1 (run 2027-01-01) on SQLite-backed objects (batch 13, `docs/factory/batches/2027-01-01-batch-13.md`): it refused a
 statement of 100,001 bytes, 101 bound parameters, 101 joined `OR`s and a value of 8,390,000 bytes, and took the values
 just below. They are marked ✓, not ‡. `@causalog/do` holds them as one table of constants (`Limits`), and its Node
 shim (`@causalog/do/testing`) enforces the SQL ones.

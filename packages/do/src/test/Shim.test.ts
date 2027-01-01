@@ -168,4 +168,32 @@ describe("the Durable Object shim", () => {
 			expect(stored(storage)).toEqual([1, 3])
 		})
 	)
+
+	it(
+		"runs two overlapping transaction() calls nested in one transaction one after the other",
+		withStorage(async (storage) => {
+			storage.sql.exec("CREATE TABLE scans (n INTEGER)")
+			const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+			const results = await storage.transaction(async () => {
+				storage.sql.exec("INSERT INTO scans VALUES (1)")
+				const a = storage
+					.transaction(async () => {
+						storage.sql.exec("INSERT INTO scans VALUES (2)")
+						await sleep(5)
+						throw new Error("boom")
+					})
+					.catch((error: Error) => `A: ${error.message}`)
+				const b = storage
+					.transaction(async () => {
+						storage.sql.exec("INSERT INTO scans VALUES (3)")
+						await sleep(20)
+						return "B: ok"
+					})
+					.catch((error: Error) => `B: ${error.message}`)
+				return [await a, await b]
+			})
+			expect(results).toEqual(["A: boom", "B: ok"])
+			expect(stored(storage)).toEqual([1, 3])
+		})
+	)
 })
