@@ -109,8 +109,8 @@ confirmation is missing, and **open** when nothing is assumed.
 |---|---|---|---|---|
 | DR-31 | Keep or drop `effect-wide-event` | Drop it for spans if its licence is not MIT-compatible; check first | **decided 2026-12-17** (owner, as recommended): option 1, drop it; the batch's fields go on the step's span and a log line per batch. Neither the npm package (0.3.0) nor `github.com/cevr/effect-wide-event` states a licence (checked 2026-12-17) | T45 |
 | DR-32 | The first object-host path (deployment decision DS-8) | SQLite in Durable Objects (C02–C06, L09); the host-neutral `ObjectHost` path (L10) waits for placement | recommended | C02 onward, L09 |
-| DR-33 | Reactions: what is offered (`queries.md` §8) | Reactions by content idempotence and time-bucket schedules; no sagas with compensation. Exactly-once holds only under the derived-nonce and derived-salt rules (`spec/event-id.md` §4.1, §5) and with time buckets declared by natural key | recommended | RX02 |
-| DR-34 | Installing Cloudflare's test tooling (`wrangler`, Miniflare, `@cloudflare/vitest-pool-workers`) as dev dependencies (R2C-14) | Accept, pinned, dev only | recommended | C12 |
+| DR-33 | Reactions: what is offered (`queries.md` §8) | Reactions by content idempotence and time-bucket schedules; no sagas with compensation. Exactly-once holds only under the derived-nonce and derived-salt rules (`spec/event-id.md` §4.1, §5) and with time buckets declared by natural key | **decided 2027-01-01** (owner accepted) | RX02 |
+| DR-34 | Installing Cloudflare's test tooling (`wrangler`, Miniflare, `@cloudflare/vitest-pool-workers`) as dev dependencies (R2C-14) | Accept, pinned, dev only | **decided 2027-01-01** (owner accepted) | C12 |
 
 ### 0.4 (identity, access and personal data)
 
