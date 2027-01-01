@@ -83,8 +83,9 @@ const AFTER_IN = /\bIN\s*$/i
 /**
  * `statement` as it is when it binds at most `maxBound` parameters. Otherwise the same statement binding one: a JSON
  * array of the values, each `?` read from it with `json_extract` and each `IN (?, …)` list with `json_each`. So a
- * statement stays within a Durable Object's 100 parameters whatever its filter holds, and its text grows by a few
- * bytes per value, not per list entry. Text in quotes is left as it is.
+ * statement stays within a Durable Object's 100 parameters whatever its filter holds. Its text grows by about 24
+ * bytes per value (`json_extract(?1, '$[i]')`) and about 40 per `IN` list, not per entry. Text in quotes is left
+ * as it is.
  */
 export const fitStatement = (statement: SqlWithParams, maxBound: number): SqlWithParams => {
 	if (statement.params.length <= maxBound) return statement

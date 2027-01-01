@@ -36,6 +36,7 @@ import {
 	SalesByItem,
 	shop,
 } from "../../../testing/src/conformance/reducerContract.js"
+import { fitStatement } from "../FilterSql.js"
 import { Sqlite } from "../index.js"
 
 import type { Store } from "causalog/store"
@@ -604,4 +605,26 @@ describe("#683: a longer append on Node", () => {
 			expect(withContext.some((r) => r.sql.includes("json_extract(?1"))).toBe(false)
 		}).pipe(Effect.provide(sqliteStore(parcels)))
 	)
+})
+
+// Beside the criteria (#693's review): the fitted statement leaves quoted text as it is.
+describe("#683: fitStatement", () => {
+	it("reads each ? and IN list from one JSON array, and leaves ? inside quotes alone", () => {
+		const fitted = fitStatement(
+			{
+				sql: `SELECT '?', "a?b" FROM t WHERE x = ? AND note = 'IN (?, ?)' AND y IN (?, ?) AND z = 'it''s ?'`,
+				params: [1, "a", "b"],
+			},
+			2
+		)
+		expect(fitted.sql).toBe(
+			`SELECT '?', "a?b" FROM t WHERE x = json_extract(?1, '$[0]') AND note = 'IN (?, ?)' AND y IN (SELECT value FROM json_each(?1, '$[1]')) AND z = 'it''s ?'`
+		)
+		expect(fitted.params).toEqual([JSON.stringify([1, ["a", "b"]])])
+	})
+
+	it("returns a statement within the limit as it is", () => {
+		const statement = { sql: "SELECT ? WHERE x IN (?, ?)", params: [1, 2, 3] }
+		expect(fitStatement(statement, 3)).toBe(statement)
+	})
 })
