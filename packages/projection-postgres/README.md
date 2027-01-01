@@ -10,7 +10,7 @@ npm install causalog @causalog/postgres @causalog/projection-postgres effect @ef
 
 | Entry | What it holds |
 |---|---|
-| `@causalog/projection-postgres` | `Builder`, `Declaration`, `Lint`, `Parse`; `Catalog`, `Diff`, `Setup`, `Metadata`; `Runtime`, `CatchUp`, `Checkpoint`, `Feed`, `Consumer`, `Emit`, `SqlIntent`, `Lookup`, `ProjectionLocks`, `Undecodable`; `Rows`; `Tombstone` (the rows a delete marks) and `Warm` (the warm tables a query reads) |
+| `@causalog/projection-postgres` | `Builder`, `Declaration`, `Lint`, `Parse`; `Catalog`, `Diff`, `Setup`, `Metadata`; `Runtime`, `CatchUp`, `Checkpoint`, `Feed`, `Consumer`, `Emit`, `SqlIntent`, `Lookup`, `ProjectionLocks`, `Undecodable`; `Rows`; `Tombstone` (the rows a delete marks) and `Warm` (the warm tables a query reads: `Warm.layer` on a server, `Warm.projectors` for a drain, `Warm.leftovers` and `Warm.drop` for the old ones) |
 | `@causalog/projection-postgres/qb` | `QbTable`, `QbStatements`, `QbSqlite`: tables declared with effect-qb |
 | `@causalog/projection-postgres/testing` | a scratch schema and a harness for a projector's tests |
 

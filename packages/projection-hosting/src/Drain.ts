@@ -131,6 +131,8 @@ export interface DrainOptions {
 	readonly owner?: boolean
 	/** How long one step of more than one row may take before it is retried smaller; default {@link STEP_SLICE}. */
 	readonly stepSlice?: Duration.Duration
+	/** Called after each step a unit commits, with the unit's id and the checkpoint the step left it at. */
+	readonly onAdvance?: (unit: string, checkpoint: number) => Effect.Effect<void>
 }
 
 /**
@@ -208,7 +210,8 @@ const drainUnit = (
 	maxEvents: number,
 	owner: boolean,
 	deadlineAt: number,
-	sliceMs: number
+	sliceMs: number,
+	onAdvance: (unit: string, checkpoint: number) => Effect.Effect<void>
 ): Effect.Effect<UnitDrain, never, SqlClient.SqlClient | EventStoreReader | Sequenced> => {
 	const loop = (
 		steps: number,
@@ -255,21 +258,24 @@ const drainUnit = (
 						UpToDate: ({ checkpoint }) =>
 							Effect.succeed(UnitDrain.CaughtUp({ checkpoint, steps, applied, skipped })),
 						Advanced: (a) =>
-							a.to >= head
-								? Effect.succeed(
-										UnitDrain.CaughtUp({
-											checkpoint: a.to,
-											steps: steps + 1,
-											applied: applied + a.applied,
-											skipped: skipped + a.skipped,
-										})
-									)
-								: loop(
-										steps + 1,
-										applied + a.applied,
-										skipped + a.skipped,
-										Math.min(maxEvents, size * 2)
-									),
+							Effect.andThen(
+								onAdvance(unit.id, a.to),
+									a.to >= head
+									? Effect.succeed(
+											UnitDrain.CaughtUp({
+												checkpoint: a.to,
+												steps: steps + 1,
+												applied: applied + a.applied,
+												skipped: skipped + a.skipped,
+											})
+										)
+									: loop(
+											steps + 1,
+											applied + a.applied,
+											skipped + a.skipped,
+											Math.min(maxEvents, size * 2)
+										)
+							),
 						// The owner must apply its rows (a `.version` replay): someone holding
 						// the lock for a moment (another drain finding the row paused, a
 						// read-time step) is waited out, within the budget.
@@ -356,7 +362,8 @@ export function run(options: DrainOptions): Effect.Effect<DrainReport, never, Dr
 						maxEvents,
 						owner,
 						deadlineAt,
-						Duration.toMillis(options.stepSlice ?? STEP_SLICE)
+						Duration.toMillis(options.stepSlice ?? STEP_SLICE),
+						options.onAdvance ?? (() => Effect.void)
 					)
 					return {
 						unit: unit.id,
@@ -392,13 +399,23 @@ export function run(options: DrainOptions): Effect.Effect<DrainReport, never, Dr
 	}).pipe(Effect.withSpan("projector.drain"))
 }
 
-/** A unit the owner's run ({@link runAll}) could not bring to the head. */
+/**
+ * A unit the owner's run ({@link runAll}) or a backfill (`Backfill.run`) could not bring to the head. A backfill
+ * also says where the unit was (`checkpoint`, of `head`), and gives the failure of a setup as `cause`.
+ */
 export class UnitIncomplete extends Data.TaggedError("UnitIncomplete")<{
 	readonly unit: string
 	readonly outcome: UnitDrain
+	/** The unit's checkpoint when the run stopped. */
+	readonly checkpoint?: number
+	/** The head the run stepped to. */
+	readonly head?: number
+	/** The failure, when the unit's setup failed. */
+	readonly cause?: unknown
 }> {
 	override get message() {
-		return `${this.unit} did not reach the head: ${describeUnit(this.outcome)}`
+		const at = this.checkpoint === undefined || this.head === undefined ? "" : ` (at ${this.checkpoint} of ${this.head})`
+		return `${this.unit} did not reach the head${at}: ${describeUnit(this.outcome)}`
 	}
 }
 

@@ -190,7 +190,7 @@ const declaredIn = (schema: string) =>
 		.build()
 
 describePg("#673 warm queries without a lease", () => {
-	it.live.fails(
+	it.live(
 		"#673: a drain keeps a warm query without a lease",
 		() =>
 			Effect.scoped(
@@ -212,7 +212,6 @@ describePg("#673 warm queries without a lease", () => {
 							const model = Causalog.Model.make("Counting", { events: registry, commands: [], queries })
 
 							// One projector per alwaysWarm query with a warm table, with the tier of its freshness.
-							// @ts-expect-error #673: not built yet
 							const projectors: ReadonlyArray<{ readonly catchUp: CatchUpUnit<string> }> = Warm.projectors(model, { schema })
 							const byId = new Map(projectors.map((p) => [p.catchUp.id, p.catchUp] as const))
 							expect([...byId.keys()].sort()).toEqual([planOf(quick).id, planOf(steady).id].sort())
@@ -274,7 +273,7 @@ describePg("#673 warm queries without a lease", () => {
 		60_000
 	)
 
-	it.live.fails(
+	it.live(
 		"#673: a warm query's old tables are listed, and dropped only when asked",
 		() =>
 			Effect.scoped(
@@ -316,7 +315,6 @@ describePg("#673 warm queries without a lease", () => {
 
 							// Listing: exactly the old generation, and nothing changes.
 							const listedFrom = yield* snapshot(schema)
-							// @ts-expect-error #673: not built yet
 							const listing: Effect.Effect<ReadonlyArray<Leftover>, unknown, SqlClient.SqlClient> = Warm.leftovers(newModel, { schema })
 							const leftovers = yield* listing
 							expect(leftovers.map((l) => l.projector)).toEqual([old.id])
@@ -327,7 +325,6 @@ describePg("#673 warm queries without a lease", () => {
 
 							// Dropping it removes its tables, checkpoint and setup record; the rest of the schema stays.
 							const declaredRows = yield* ProjectorTesting.rows(schema, "declared_rows")
-							// @ts-expect-error #673: not built yet
 							const dropping: Effect.Effect<unknown, unknown, SqlClient.SqlClient> = Warm.drop(leftover!, { schema })
 							yield* dropping
 							const dropped = yield* snapshot(schema)
@@ -342,7 +339,6 @@ describePg("#673 warm queries without a lease", () => {
 							expect(yield* storedAnswer(after, schema)).toBe((300 * 301) / 2)
 
 							// A second drop succeeds and does nothing.
-							// @ts-expect-error #673: not built yet
 							const droppingAgain: Effect.Effect<unknown, unknown, SqlClient.SqlClient> = Warm.drop(leftover!, { schema })
 							yield* droppingAgain
 							expect(yield* snapshot(schema)).toEqual(dropped)
@@ -362,5 +358,37 @@ describePg("#673 warm queries without a lease", () => {
 				})
 			).pipe(Effect.provide(ProjectorTesting.layer)),
 		60_000
+	)
+})
+
+describePg("Warm.leftovers and Warm.drop beyond the criteria", () => {
+	it.live(
+		"a schema with nothing in it has no leftovers, and a declared projector's tables are never dropped",
+		() =>
+			Effect.scoped(
+				Effect.gen(function* () {
+					const store = yield* ProjectorTesting.memoryStore(registry)
+					yield* appendCounted(store, 1, 50)
+					const head = yield* headOf(store)
+					yield* ProjectorTesting.withScratchSchema("warm_refuse", (schema) =>
+						Effect.gen(function* () {
+							const model = Causalog.Model.make("Counting", { events: registry, commands: [], queries: [] })
+							expect(yield* Warm.leftovers(model, { schema })).toEqual([])
+
+							const declared = declaredIn(schema)
+							yield* Effect.provide(declared.catchUp.setup, store)
+							yield* stepToHead(declared.catchUp, store, head)
+							const before = yield* snapshot(schema)
+							expect(yield* Warm.leftovers(model, { schema })).toEqual([])
+
+							const refused = yield* Effect.flip(Warm.drop({ projector: declared.id, tables: ["declared_rows"] }, { schema }))
+							expect(refused._tag).toBe("StorageRejected")
+							expect(refused.message).toContain(declared.id)
+							expect(yield* snapshot(schema)).toEqual(before)
+						})
+					)
+				})
+			).pipe(Effect.provide(ProjectorTesting.layer)),
+		30_000
 	)
 })

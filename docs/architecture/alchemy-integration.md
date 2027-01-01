@@ -924,6 +924,16 @@ Same format as `docs/plans/2026-12-10-rebuild-todos.md`; its "For every todo" bl
 - **Done when:** adding a projector to the example and deploying fills it from 100,000 events with progress
   printed; interrupting and re-running the deploy waits on the same run.
 - **Size:** L. **Risk:** medium.
+- **As built, first part (#673, L08a; batch 12 split L08 in two, DR-09: the resource is a thin wrapper over a
+  function):** the core function is `Backfill.run(projectors, { budget, onProgress })` in
+  `@causalog/projection-hosting`, not a `Materialiser.backfill` in the core: it runs each unit's setup and steps it to
+  the head as the DDL owner (`Drain.runAll`), reports `{ unit, checkpoint, head }` per committed step, returns the
+  drain's report, and fails with `Drain.UnitIncomplete` (the unit, its checkpoint and the head). An interrupted fill
+  stops and the next run resumes it from each checkpoint (Q-6 of batch 12). An `alwaysWarm` query's projector is a
+  unit too: `Warm.projectors(model, { schema })`, with its policy's freshness as the tier, the same setup as
+  `Warm.layer`'s. Removing or changing a warm query leaves its old tables: `Warm.leftovers` lists them and
+  `Warm.drop` drops one; when to drop (one deploy later) is the resource's. The resource, `runOn` and the Lambda half
+  are the second part (#210, L08b); `causalog backfill` (L16) calls the same function.
 
 ### L09. Cloudflare: units, layout, serve
 

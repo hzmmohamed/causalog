@@ -91,6 +91,16 @@ client on their database. A message is acked when its projectors reached the hea
 behind (the queue's `maxRetries` and `retryDelay` apply), and acked with one warning naming its id when its body is
 not a wake signal. The projectors' setup is the deploy step's; the drain runs none.
 
+The deploy step is `Backfill.run(projectors, { budget, onProgress })` of `@causalog/projection-hosting`, run before
+traffic reaches the new code. It takes the declared projectors and the warm queries' (`Warm.projectors(model, {
+schema })` of `@causalog/projection-postgres`, for a host without `Warm.layer`), runs each one's setup, and steps it
+to the store's head within one budget, calling `onProgress({ unit, checkpoint, head })` as it goes; its report is
+the drain's (`Drain.DrainReport`). It never applies an event twice: an interrupted run, or one that failed, leaves
+what it committed, and the next goes on from each unit's checkpoint. Two runs at once share the work. The first unit
+it cannot fill ends the run with `Drain.UnitIncomplete`, naming the unit, its checkpoint and the head (a handler's
+failure, a setup that failed, the budget running out). The Alchemy resource that runs it at deploy is still to come
+(todo L08's second part).
+
 A Worker is a short-lived host, so the projector's lease, its long-running runtime (`run`, which holds the lease
 and follows the store) and the shared feed are not for it: they need a process that stays up, as on a server or a
 Kubernetes runner. The Worker only steps, within each batch's budget.

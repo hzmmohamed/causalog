@@ -302,6 +302,16 @@ Built in Q07's first half (PR163, #202):
   frontier's sequence, before and after the rows; the projectors' idle tick is 250 ms, so the checkpoint follows the
   head past events no warm query reads. Without the layer the policies are declarations and the other engines
   answer.
+- **Without a lease** (L08a, #673): `Warm.projectors(model, { schema })` gives each `alwaysWarm` query's projector
+  as a catch-up unit a drain steps, for a function host. Its freshness is the policy's as a tier (1 second or less
+  INTERACTIVE, the default 5 seconds NEAR), and `Warm.layer` gives its projectors the same, so both record one setup
+  and either takes the other's tables over. `Backfill.run` (`@causalog/projection-hosting`) sets the units up and
+  fills them at deploy. A `warmOnActivity` query has no unit: a drain does not see its reads.
+- **Old generations** (#665's first point, L08a): `Warm.leftovers(model, { schema })` lists every warm projector
+  (`warm_w_…`) with a checkpoint or setup record in `schema` that the model no longer keeps, with its tables
+  (`w_…` and `w_…__…`), and changes nothing; `Warm.drop(leftover, { schema })` drops its tables, checkpoint, setup
+  record and passed-event rows in one transaction, taking no lease (a process still on the old model then answers
+  from its other engines). When to drop, one deploy later (batch 12, Q-6), is the deploy resource's (L08b).
 
 ## 7. Freshness per query (finding C-23)
 

@@ -28,8 +28,8 @@
 		"members": 107
 	},
 	"@causalog/projection-hosting": {
-		"total": 2,
-		"members": 37
+		"total": 3,
+		"members": 41
 	},
 	"@causalog/projection-postgraphile": {
 		"total": 1,
