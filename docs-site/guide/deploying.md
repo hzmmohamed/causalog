@@ -81,6 +81,20 @@ curl "$URL/openapi.json"
 The workflow's smoke test, `examples/company/test/smoke.test.ts`, does the same through the generated RPC client
 and an MCP client.
 
+### The projectors
+
+A Worker steps the declared projectors from a Queue of wake signals: `CausalogCloudflare.drain(model, { classes,
+budget, projectors })` is the `process` function `Cloudflare.Queues.consumeQueueMessages` takes. A batch is one run
+of the drain (`Drain.run` of `@causalog/projection-hosting`) within `budget`: the projectors of `classes` that a
+signal's tags name are stepped to the store's head over the Worker's Postgres store (`layerPostgres`'s Layer) and a
+client on their database. A message is acked when its projectors reached the head, retried when the run left them
+behind (the queue's `maxRetries` and `retryDelay` apply), and acked with one warning naming its id when its body is
+not a wake signal. The projectors' setup is the deploy step's; the drain runs none.
+
+A Worker is a short-lived host, so the projector's lease, its long-running runtime (`run`, which holds the lease
+and follows the store) and the shared feed are not for it: they need a process that stays up, as on a server or a
+Kubernetes runner. The Worker only steps, within each batch's budget.
+
 **AWS** (RDS and a Lambda function, the second stack of `docs/architecture/alchemy-integration.md` §3.3) has its
 writer side: `@causalog/alchemy/Aws` gives the Postgres store on a function over `RDS.Connect`
 (`CausalogAws.layerPostgres`) and the wake as one SQS queue per class (`CausalogAws.wake`, `CausalogAws.wakeQueues`), and

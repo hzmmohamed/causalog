@@ -5,9 +5,14 @@ import { Effect, Result } from "effect"
 import { describe, expect, it } from "vitest"
 
 import { OfflineCases, verify } from "../src/Checks.ts"
-import { Company } from "../src/Company.ts"
+import { Company, Courier } from "../src/Company.ts"
 
 describe("Verify.model over the company", () => {
+	it("checks both models, each declaring the courier as its actor", () => {
+		expect(Company.actor).toBe(Courier)
+		expect(OfflineCases.actor).toBe(Courier)
+	})
+
 	it("keeps its rules", async () => {
 		// `Verify.model` fails when anything fails, so this test needs no assertion after it.
 		await Effect.runPromise(verify(Company))

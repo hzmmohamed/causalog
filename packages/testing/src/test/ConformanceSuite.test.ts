@@ -13,18 +13,40 @@ import type { Registry } from "causalog"
 
 /** Each case the suite registered: its title, and the variant (`it.effect`, `it.effect.fails`, …). */
 const recorded = vi.hoisted(() => [] as Array<{ readonly title: string; readonly variant: string }>)
+/**
+ * The mock's `describe` collects as vitest does: a body registered inside another runs after that one returns,
+ * in order, and a skipped body runs too, its cases recorded as skipped. `children` is the running body's list of
+ * bodies still to run (absent at the top level); `skipping`, whether the running body is skipped.
+ */
+const collecting = vi.hoisted(() => ({ skipping: false, children: undefined as Array<() => void> | undefined }))
 
 vi.mock("@effect/vitest", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("@effect/vitest")>()
 	const tester = (variant: string): unknown =>
-		new Proxy((title: string) => void recorded.push({ title, variant }), {
+		new Proxy((title: string) => void recorded.push({ title, variant: collecting.skipping ? `${variant}.skip` : variant }), {
 			get: (_, key) =>
 				key === "skipIf" || key === "runIf"
 					? (condition: unknown) => tester(`${variant}.${key}(${Boolean(condition)})`)
 					: tester(`${variant}.${String(key)}`),
 		})
-	const run = (_title: string, body: () => void) => body()
-	const skip = () => {}
+	const collect = (body: () => void, skipped: boolean) => {
+		const skipping = collecting.skipping || skipped
+		const run = () => {
+			const before = { ...collecting }
+			const children: Array<() => void> = []
+			Object.assign(collecting, { skipping, children })
+			try {
+				body()
+			} finally {
+				Object.assign(collecting, before)
+			}
+			for (const child of children) child()
+		}
+		if (collecting.children === undefined) run()
+		else collecting.children.push(run)
+	}
+	const run = (_title: string, body: () => void) => collect(body, false)
+	const skip = (_title: string, body: () => void) => collect(body, true)
 	const describe = Object.assign(run, {
 		skip,
 		skipIf: (condition: unknown) => (condition ? skip : run),
@@ -95,4 +117,23 @@ it("#505: a known gap naming a case the store skips is refused, naming it", () =
 			knownGaps: [{ case: skippedCase, because: "a planted gap" }],
 		})
 	).toThrow(`knownGaps names a case this store skips: "${skippedCase}"`)
+})
+
+it("a known gap naming a case of a trailing skipped describe is refused as skipped, not as no case", () => {
+	// Without `syncInbox`, the export contract, the suite's last describe, is skipped whole. The memory store has an
+	// inbox, so the flags are cast to say it lacks one.
+	const exportCase = "export, wipe, import: the same events in the same order, each with its payload revision"
+	const capabilities = { ...Store.Conformance.everyCapability, syncInbox: false } as unknown as typeof Store.Conformance.everyCapability
+	recorded.length = 0
+	Store.Conformance.suite({ name: "memory", layer: Memory.layer, capabilities, views })
+	expect(recorded.some(({ title, variant }) => title === exportCase && kindOf(variant) === "skipped")).toBe(true)
+	expect(() =>
+		Store.Conformance.suite({
+			name: "memory",
+			layer: Memory.layer,
+			capabilities,
+			views,
+			knownGaps: [{ case: exportCase, because: "a planted gap" }],
+		})
+	).toThrow(`knownGaps names a case this store skips: "${exportCase}"`)
 })

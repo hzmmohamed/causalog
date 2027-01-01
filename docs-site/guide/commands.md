@@ -29,7 +29,7 @@ trace back to it, through the backlinks (`loan.book`: the return's loan, then th
 `refuse` names the error a refused command fails with: the refusal is tagged by that name, so a caller catches it
 with `Effect.catchTag("BookAlreadyLoaned", …)`, in process and over a client alike. The name stays a literal in the
 type, so a command's errors say which requirements can refuse it. `holds` takes the answer, then the parameters,
-and so does the optional `detail`, which answers the refusal's message, or a `Requirement.Refused({ name })` naming
+and so does the optional `detail`, which answers the refusal's message, or a `new Requirement.Refused({ name })` naming
 one of the further refusals `or: [refuse(…)]` lists, for a requirement that checks several rules over one read.
 
 ## Decisions

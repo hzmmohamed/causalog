@@ -712,14 +712,15 @@ export const getByIdWithTag = (
 /**
  * @internal. `findById` over a store's `getById`: the same lookup by id
  * (and in the alias table), with an id the store does not hold answered as
- * `Option.none()`; a wrong tag fails as `getById` fails.
+ * `Option.none()`; a wrong tag fails as `getById` fails. Typed by the
+ * registry `getById` is typed by.
  */
-export const findByIdOf = (getById: GetById): FindById =>
+export const findByIdOf = <Reg extends AnyRegistry = AnyRegistry>(getById: GetById<Reg>): FindById<Reg> =>
 	((id: string, tag?: string) =>
 		(tag === undefined ? getById(id) : getById(id, tag)).pipe(
 			Effect.map(Option.some),
 			Effect.catchTag("EventNotFound", () => Effect.succeed(Option.none()))
-		)) as FindById
+		)) as FindById<Reg>
 
 /**
  * @internal. A store's `query` and `queryEncoded` over its decoding read

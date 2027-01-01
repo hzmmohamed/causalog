@@ -139,7 +139,7 @@ const reportPackage = (pkgDir: string): Report | undefined => {
 			if (unpublished && files.some((f) => unpublished.test(f)) && !(internal.has(entry.subpath) && typeOnly))
 				violations.push(`${name}: \`${entry.subpath}\` exports ${decl.name} from ${decl.source}, which no entry point may export (DR-15)`);
 
-			// The classes of a namespace export (`export * as SyncServer from …`, `Ai`) count too, in every
+			// The classes of a namespace export (`export * as SyncServer from …`, `Api`) count too, in every
 			// package: a namespace is how a package publishes most of its errors (T44b).
 			const members = declarations.some((d) => ts.isSourceFile(d))
 				? checker.getExportsOfModule(target).flatMap((m) => {

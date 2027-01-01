@@ -328,7 +328,7 @@ The merge step alone (modules): events with the merge against every module witho
 
 ### Command and model styles
 
-The same registries and the same commands, queries and requirements, written in the shapes of `docs/architecture/api-ergonomics.md` (all the library's: the object form of `Command.make` since PR105, `Command.record` since PR107, the model from lists since PR108): *fluent*, today's commands with the filters as `Filter.tag(…).tracesTo(id, { via })` (the library's since PR103, so the same program as *builder*); *list*, today's commands with the model built from lists; *object*, every command as `Command.make(name, { … })` with the fluent filter and the list-built model; *record*, as *object* with each plain fact as `Command.record(tag, { offline })`; *template*, as *object* with each query's sources a template, `{ template: (p) => … }` (QL05). Against the builder row of the same style, form and size.
+The same registries and the same commands, queries and requirements, written in the shapes of `docs/architecture/api-ergonomics.md` (all the library's: the object form of `Command.make` since PR105, `Command.record` since PR107, the model from lists since PR108): *fluent*, today's commands with the filters as `Filter.tag(…).tracesTo(id, { via })` (the library's since PR103, so the same program as *builder*); *list*, today's commands with the model built from lists; *object*, every command as `Command.make(name, { … })` with the fluent filter and the list-built model; *record*, as *object* with each plain fact as `Command.record(tag, { offline })`; *template*, as *object* with each query's sources written over `p`, `(p) => …`, the template detected (QL05; one form since #503). Against the builder row of the same style, form and size.
 
 | Style | Form | Events | Commands | Whole (s) | Whole inst. | Whole MB | Domain (s) | Domain inst. | Against the builder, whole (time, inst.) |
 |---|---|---:|---|---:|---:|---:|---:|---:|---|
@@ -556,3 +556,6 @@ Template against object, same run: identical instantiations to within 1k at ever
 union `sources` type costs every program about 2k instantiations (chained/one/300: 17,598k → 17,600k whole), under
 0.2% everywhere. Check times moved only within single-run noise. The template form fits: it costs what the function
 form costs.
+
+(Measured before #503, which removed `{ template }`: the *template* style now writes each query's sources as a function
+over `p`, whose template `Query.make` detects. The numbers above are of the old form.)
