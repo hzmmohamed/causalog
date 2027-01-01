@@ -327,10 +327,11 @@ describe("#213: the Durable Object's SQL storage, in Node", () => {
 			}
 
 			// Bound parameters: 100 is the most.
-			const placeholders = (n: number) => `SELECT ${Array.from({ length: n }, () => "?").join(" + ")} AS total`
+			// An IN list, so the expression stays shallow: the depth limit is not what refuses 101.
+			const placeholders = (n: number) => `SELECT 42 IN (${Array.from({ length: n }, () => "?").join(", ")}) AS found`
 			const values = (n: number) => Array.from({ length: n }, (_, i) => i)
 			refused(placeholders(101), values(101))
-			expect(sql.exec(placeholders(100), ...values(100)).one()).toEqual({ total: 4_950 })
+			expect(sql.exec(placeholders(100), ...values(100)).one()).toEqual({ found: 1 })
 
 			// Statements: 100,000 bytes is the most, counted in bytes, not characters.
 			refused(statementOfBytes(100_001), [])
