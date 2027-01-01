@@ -92,32 +92,16 @@ give the emitted events another tag, or a filter that leaves them out.
 The memory cursor lives as long as its process. `ReactionCursor.layer({ schema })` from
 `@causalog/projection-postgres` keeps each reaction's cursor as a row of that schema's `projection_checkpoints`,
 under the reaction's name, beside the projectors' rows. One replica runs each reaction, by the projectors' lease; the
-others stand by, and one of them takes over from the cursor when it stops:
+others stand by, and one of them takes over from the cursor when it stops. In place of the memory cursor:
 
-```ts example
-import { PgClient } from "@effect/sql-pg"
-import { Config, Effect, Layer, Redacted, Schema as S } from "effect"
-import { Model, Reaction, Registry } from "causalog"
-import { Postgres } from "@causalog/postgres"
-import { ReactionCursor } from "@causalog/projection-postgres"
-
-const library = Registry.define({ Lending: { LoanOverdue: { payload: { day: S.String }, oneFactPer: "occurrence" } } })
-const { Filter } = Model.kit(library)
-
-const NoteOverdue = Reaction.make("NoteOverdue", {
-	on: Filter.tag("LoanOverdue"),
-	run: (overdue) => Effect.logInfo(`overdue since ${overdue.payload.day}`),
-})
-
-const Database = PgClient.layerConfig({ url: Config.Redacted("DATABASE_URL") })
-// The key, hex in the environment: the same on every replica.
-const key = Effect.map(Config.Redacted("REACTION_KEY"), (hex) => Uint8Array.from(Buffer.from(Redacted.value(hex), "hex")))
-
-export const Live = Layer.unwrap(Effect.map(key, (key) => Reaction.layer([NoteOverdue], { key }))).pipe(
-	Layer.provide(ReactionCursor.layer({ schema: "reactions" })),
-	Layer.provideMerge(Postgres.layer(library, { tableName: "library_events" })),
-	Layer.provideMerge(Database)
+```text
+Reaction.layer([RemindOverdue], { key }).pipe(
+  Layer.provide(ReactionCursor.layer({ schema: "reactions" })),  // needs a SqlClient (PgClient.layer)
+  Layer.provideMerge(Postgres.layer(library, { tableName: "library_events" }))
 )
 ```
+
+The cursor layer creates the schema's `projection_checkpoints` when it is not there yet. A standby replica tries for
+the lease every `pollInterval` (5 seconds by default), and `Reaction.status` answers `Standby` meanwhile.
 
 A reaction needs a process that stays up: `subscribe` and the lease do. It does not run on a function host.
