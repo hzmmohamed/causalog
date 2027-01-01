@@ -14,6 +14,8 @@
  * 4. The built @causalog/sync (T44b), loaded the same two ways from its own directory: its three entries load,
  *    and its hub, on the memory store, refuses a fetch of an unknown event with the core's own
  *    `EventNotFound` (the sync ports use the core's errors, not copies).
+ * 4a. The built @causalog/do (C02), loaded the same two ways from its own directory: its root gives the limits
+ *    and no Node built-in's code, and its `./testing` shim stores a row and refuses a `BEGIN` and 101 bound parameters.
  * 5. The built projection packages (T45b), each loaded from its own directory: every entry of `@causalog/projection`
  *    (both ways), `-postgres`, `-postgraphile` and `-hosting` (as ESM: they ship no CommonJS, since effect-qb ships
  *    none) loads and exports namespaces only, and the modules they share exist once (`@causalog/projection-postgres`'s `Parse.DdlUnparsable` is the pure package's
@@ -50,8 +52,8 @@ const pkg = JSON.parse(readFileSync(join(pkgDir, "package.json"), "utf8")) as { 
 const PROJECTION = ["projection", "projection-postgres", "projection-postgraphile", "projection-hosting"];
 /** The projection packages built as ESM only (effect-qb, which their runtime reaches, ships no CommonJS). */
 const ESM_ONLY = new Set(["projection-postgres", "projection-postgraphile", "projection-hosting"]);
-if (["causalog", "sqlite", "kv", "sync", ...PROJECTION].some((dir) => !existsSync(join(root, "packages", dir, "dist", "index.js")))) {
-	console.error("dist-smoke: the dist of packages/causalog, sqlite, kv, sync or a projection package is missing; run `pnpm build` first");
+if (["causalog", "sqlite", "kv", "sync", "do", ...PROJECTION].some((dir) => !existsSync(join(root, "packages", dir, "dist", "index.js")))) {
+	console.error("dist-smoke: the dist of packages/causalog, sqlite, kv, sync, do or a projection package is missing; run `pnpm build` first");
 	process.exit(1);
 }
 
@@ -156,6 +158,23 @@ if (!(failure instanceof EventNotFound))
 console.log("  @causalog/sync: 3 entries load; its hub throws the core's EventNotFound")
 `;
 
+/** @causalog/do: its root gives the limits, and its shim stores, reads and refuses as a Durable Object does. */
+const doScenario = (load: string) => `
+const { Limits } = ${load}("@causalog/do")
+if (Limits.boundParameters !== 100 || Limits.statementBytes !== 100000) throw new Error("@causalog/do's limits are " + JSON.stringify(Limits))
+const { DurableObjectStorage } = ${load}("@causalog/do/testing")
+const storage = DurableObjectStorage.make()
+storage.sql.exec("CREATE TABLE parcels (id TEXT, label BLOB)")
+storage.transactionSync(() => storage.sql.exec("INSERT INTO parcels VALUES (?, ?)", "p1", new Uint8Array([1, 2]).buffer))
+const row = storage.sql.exec("SELECT id, label FROM parcels").one()
+if (row.id !== "p1" || !(row.label instanceof ArrayBuffer)) throw new Error("the shim read back " + JSON.stringify(row))
+const refuses = (f) => { try { f() } catch { return true } return false }
+if (!refuses(() => storage.sql.exec("BEGIN"))) throw new Error("the shim ran BEGIN")
+if (!refuses(() => storage.sql.exec("SELECT 1", ...Array.from({ length: 101 }, () => 1)))) throw new Error("the shim bound 101 parameters")
+storage.close()
+console.log("  @causalog/do: its root gives the limits; its shim stores a row and refuses BEGIN and 101 parameters")
+`;
+
 /** A projection package's entries, as specifiers, from its own `package.json`. */
 const entriesOf = (dir: string): Array<string> => {
 	const p = JSON.parse(readFileSync(join(root, "packages", dir, "package.json"), "utf8")) as { name: string; exports: Record<string, unknown> };
@@ -235,6 +254,7 @@ const run = (format: "esm" | "cjs") => {
 	for (const store of [
 		...stores,
 		{ dir: join(root, "packages", "sync"), scenario: syncScenario },
+		{ dir: join(root, "packages", "do"), scenario: doScenario },
 		...PROJECTION.filter((dir) => format === "esm" || !ESM_ONLY.has(dir)).map((dir) => ({
 			dir: join(root, "packages", dir),
 			scenario: projectionScenario(dir),

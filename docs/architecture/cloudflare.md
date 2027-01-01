@@ -20,6 +20,14 @@ Nothing was installed or downloaded and nothing was run on Cloudflare.
 the platform, not from documentation read for this report. Limits change; check each against current Cloudflare
 documentation before relying on it. Everything unmarked comes from code in this repository.
 
+**Checked on 2027-01-01 (C02, #213).** The SQL limits in section 2.1's "Limits that bite" and in section 4's table
+were read that day on Cloudflare's Durable Objects "Limits" page
+(<https://developers.cloudflare.com/durable-objects/platform/limits/>) and its WebSocket pages, and checked in
+`workerd` 2026-11-17 on SQLite-backed objects (batch 13, `docs/factory/batches/2027-01-01-batch-13.md`): it refused a
+statement of 100,001 bytes, 101 bound parameters, 101 joined `OR`s and a value of 8,390,000 bytes, and took the values
+just below. They are marked ✓, not ‡. `@causalog/do` holds them as one table of constants (`Limits`), and its Node
+shim (`@causalog/do/testing`) enforces the SQL ones.
+
 Line references are into `packages/causalog/src/`; SQ and PG are the SQLite and Postgres store files.
 
 ## Summary
@@ -155,8 +163,9 @@ A Durable Object runs one event at a time, and its SQL API is synchronous‡. Ea
   real closure sizes before choosing between this and `flat_ids`.
 - **Payload predicates.** Already compiled: `json-logic-effect` has a SQLite dialect. Bind parameters, **at most
   100 per statement**‡, so `IN` lists are chunked.
-- **Limits that bite**‡: about 100 KB per statement, about 2 MB per row or string, 10 GB per object. Inlined
-  payload JSON fails first.
+- **Limits that bite**✓: 100,000 bytes per statement (UTF-8 bytes, not characters), 8 MB per row or string
+  (8,388,608 bytes as `workerd` counts them; the 2 MB figure is D1's), expressions at most 100 levels deep (a chain of
+  101 `OR`s is refused), 10 GB per object. Inlined payload JSON fails first.
 - **Point-in-time recovery**‡ rewinds sequence numbers. The cursor's `instance_id` (SQ:396) must change on a
   restore, or a saved cursor skips re-used numbers.
 - **Alarms** (one per object‡): projection steps, the outbox backstop, exports.
@@ -243,18 +252,18 @@ Worker (commands and reads, live: false) ── Hyperdrive ──> Postgres
 A global sequence and full SQL, and the existing store and drain unchanged. Live reads need polling or a small
 notifier object. This is the bridge for a deployment that already has Postgres.
 
-## 4. Platform limits that shape the design (all ‡)
+## 4. Platform limits that shape the design (‡, but the rows marked ✓)
 
 | Limit | Consequence |
 |---|---|
 | Durable Object SQL: no `BEGIN` / `SAVEPOINT`; `transactionSync`; writes without an intervening await are coalesced; output gates hold responses until durable | **The decisive constraint.** The commit must be a synchronous function; Effect's `withTransaction` cannot be the mechanism |
-| 10 GB per object; about 2 MB per row; about 100 KB per statement; 100 bound parameters | Scope granularity; high-volume tags need their own scopes; bind payloads; chunk `IN` lists; refuse payloads over the row limit at append |
+| ✓ 10 GB per object; 8 MB per row or value (not D1's 2 MB); 100,000 bytes per statement; 100 bound parameters; expressions 100 levels deep | Scope granularity; high-volume tags need their own scopes; bind payloads; chunk `IN` lists; refuse payloads over the row limit at append |
 | CPU time per request or alarm (30 s by default) | Steps and drains are bounded (they already are); `queryStream` on SQLite loads everything (SQ:649) and needs paging |
 | 128 MB per isolate | Shrink caches: `getById` 10,000 entries (SQ:239), the Postgres parent cache 50,000 (PG:339), the unbounded backlink-migration cache, the feed's 64 MiB window. The key-value store's full index rules it out as a hub |
 | Subrequests per invocation (50 free, 1,000 paid) | Ancestor copy-in must fetch a closure in one call; `replicateFromRemote` recurses one parent at a time today |
 | No background work outside a request or an alarm | `subscribe` loops, the runtime's tenure loop, the feed and the sync worker cannot exist; push on commit, alarms and Queues replace them |
 | One alarm per object, at least once | A keyed schedule table on top; handlers idempotent (steps already are) |
-| WebSocket message size (about 1 MiB) | Page pushes; a backlog on connect is several frames |
+| ✓ WebSocket messages: 32 MiB received by a Durable Object; 16,384 bytes per hibernatable socket's attachment | Page pushes; a backlog on connect is several frames |
 | `Date.now()` does not advance during execution | `occurredAt` defaults to now (SQ:1453). Two identical commands in the same frozen millisecond hash to **the same id** and the second is skipped as already held. True of content addressing anywhere; likelier here. Decide whether that is intended |
 | `crypto.subtle.digest` is asynchronous | Keep `@noble/hashes`: hashing must be synchronous to run in the commit |
 

@@ -24,6 +24,7 @@ A program that runs somewhere other than a server adds the packages for that pla
 ```sh
 npm install @causalog/sqlite @effect/sql-sqlite-node   # the SQLite store (Node)
 npm install @causalog/kv                                # the key-value store (a phone, a browser)
+npm install @causalog/do                                # a Cloudflare Durable Object's SQL storage, its limits and a Node shim
 npm install @causalog/sync                              # sync between devices and a hub
 npm install @causalog/atom                              # query and command atoms for a UI
 npm install @causalog/auth-oidc                         # bearer tokens verified against an issuer's key set
@@ -46,6 +47,7 @@ does not install. Deploying with Alchemy adds its own packages, named on [its pa
 | `@causalog/postgres` | The Postgres store, over `@effect/sql-pg` | [Deploying](./deploying) |
 | `@causalog/sqlite` | The SQLite store, over `@effect/sql-sqlite-node` | [Stores](./stores) |
 | `@causalog/kv` | The key-value store, over any synchronous key-value storage that tells its listeners which key changed; it ships a memory backing and no driver | [Stores](./stores) |
+| `@causalog/do` | A Cloudflare Durable Object: the part of its SQL storage causalog calls and its limits; `@causalog/do/testing` is that storage in Node, over `node:sqlite`, for tests. The store on the object comes in a later release | [Imports](./imports#stores) |
 | `@causalog/sync` | The sync protocol (`@causalog/sync`), the hub (`@causalog/sync/hub`) and the device (`@causalog/sync/device`) | [Sync](./sync) |
 | `@causalog/atom` | `Atoms.local` and `Atoms.client`: query and command atoms, built on `effect/reactivity` | [Offline answers](./offline) |
 | `@causalog/auth-oidc` | `Oidc`: JWTs from any OpenID Connect provider, verified against its key set, behind the `Authentication` port | [Identity](./identity) |
