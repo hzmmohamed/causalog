@@ -436,6 +436,32 @@ Postgres, its reducers answered by SQL (`examples/company/test/shadow.test.ts`);
 reducers' SQL and in an accelerator dies naming the query and both answers, and without the shadow `run` reads once
 (`packages/sqlite/src/test/ShadowRead.test.ts`).
 
+### 11.3 Declared projectors as queries (Q08)
+
+DR-75 leaves two kinds of table: derived from reducers (QL03b, the warm tables above) and declared, written by a
+projector's handlers. `Projector.query(projector, name, { params, read, description?, answer?, materialize? })`
+(`@causalog/projection-postgres`) reads a declared projector's tables as a core `Query` with `declared: { projector,
+declaration }` and no fold to run. `read` is `(params) => Effect<A, E, SqlClient>`.
+
+- **Answered by the warm layer only.** `Warm.layer` keeps the projector under its own id and schema (not a `warm_`
+  projector), one run for every query of the model over it: `alwaysWarm()` by default, `warmOnActivity` when every
+  query over it asks so (the shortest `idle`). `WarmFolds.declared` runs the read and reads the checkpoint in one
+  read-only, repeatable-read transaction, so the answer is the tables' at that checkpoint; a first read waits for the
+  projector's setup to make one. A SQL failure of the read is a `StorageFailure`, another failure a defect.
+- **The frontier is the checkpoint.** `run` answers at the projector's checkpoint (the head's position with the
+  checkpoint's sequence), which may be behind the head. A token (`after`) past it fails with `PositionAhead`: the
+  tables do not include it, and the answer is never given behind it. `upTo`, `explain` and `watch` are refused (a
+  defect): the tables hold one frontier, and there is no fold.
+- **Unserved without the layer.** No `WarmFolds` in context, or one that does not keep the query: `QueryUnserved {
+  query }`. It is in `run`'s error type only for a query whose type has `declared`.
+- **Fingerprint.** `declared` (the projector's id and its declaration as data: schema, tables, events, version) is
+  part of `Deployment.queryFingerprint`; the read function is not (DR-76). `Warm.health` reports the query, its lag
+  read from the projector's checkpoint and its tags.
+
+Tested: `packages/projection-postgres/src/test/DeclaredQuery.pg.test.ts` (#203): answers at the checkpoint equal to
+a reference fold's, a lagging projector's frontier and health, the token past it refused, the fingerprint, and
+`QueryUnserved`.
+
 ## 12. Worked example
 
 RouteLab's `packages/commands/src/lineage.ts` folds ("still in the network", "not archived", "not retracted") are

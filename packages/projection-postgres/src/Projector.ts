@@ -21,50 +21,20 @@ interface DeclaredRead {
 }
 
 /**
- * A declared query's parameters as {@link query} takes them: plain fields, or a schema.
- *
- * @since 0.1.0
- * @public
- */
-export type Params = S.Struct.Fields | S.Top
-
-/**
- * The parameters' type of `P`.
- *
- * @since 0.1.0
- * @public
- */
-export type ParamsType<P extends Params> = P extends S.Top
-	? P["Type"]
-	: P extends S.Struct.Fields
-		? S.Struct<P>["Type"]
-		: never
-
-/**
- * A query read from a declared projector's tables: a core `Query` whose `declared` names the projector.
- *
- * @since 0.1.0
- * @public
- */
-export type DeclaredQuery<Name extends string, P, A> = Query<Name, P, A, Registry.Any> & {
-	readonly declared: { readonly projector: string; readonly declaration: unknown }
-}
-
-/**
  * Options of {@link query}.
  *
  * @since 0.1.0
  * @public
  */
-export interface QueryOptions<P extends Params, A, E> {
-	/** The parameters: plain fields (`{ book: Id("BookAdded") }`), or a schema. */
+export interface QueryOptions<P extends S.Struct.Fields, A, E> {
+	/** The parameters, as plain fields (`{ book: Id("BookAdded") }`). */
 	readonly params: P
 	/**
 	 * Reads the answer from the projector's tables, with the warm layer's connection. It runs in one read-only
 	 * transaction with the read of the checkpoint, so the answer is the tables' as of that checkpoint. A SQL failure
 	 * is the run's `StorageFailure`; another failure is a defect.
 	 */
-	readonly read: (params: ParamsType<P>) => Effect.Effect<A, E, SqlClient.SqlClient>
+	readonly read: (params: S.Struct<P>["Type"]) => Effect.Effect<A, E, SqlClient.SqlClient>
 	/** One sentence on what it answers (the OpenAPI operation's and MCP tool's description). */
 	readonly description?: string
 	/** The answer's schema: the Api encodes the answer with it. Absent, the answer travels as it is. */
@@ -116,6 +86,7 @@ const unfoldable = (name: string): Fold<never, never> => ({
  * import { Effect } from "effect"
  * import { SqlClient } from "effect/sql"
  * import { Model, Queries } from "causalog"
+ * import type { EventId } from "causalog"
  * import { Ddl, Freshness, Intent } from "@causalog/projection"
  * import { Builder, Projector } from "@causalog/projection-postgres"
  * import { Id, library } from "./library.js"
@@ -124,7 +95,7 @@ const unfoldable = (name: string): Fold<never, never> => ({
  *   .withId("open_loans")
  *   .withName("Open loans")
  *   .withSchema("lending")
- *   .freshness(Freshness.NEAR)
+ *   .freshness(Freshness.Freshness.NEAR)
  *   .table("open_loans", Ddl.ddl`CREATE TABLE open_loans (id TEXT PRIMARY KEY, book_id TEXT NOT NULL)`, { lww: ["row"] })
  *   .events(["BookLoaned", "BookReturned"])
  *   .on("BookLoaned", (e) =>
@@ -142,17 +113,20 @@ const unfoldable = (name: string): Fold<never, never> => ({
  * export const Lending = Model.make("Lending", { events: library, commands: [], queries: [OpenLoansOf] })
  *
  * // Under `Warm.layer(Lending, { schema: "lending" })`: the rows at the projector's checkpoint, and that checkpoint.
- * export const program = (book: typeof OpenLoansOf.params.Type["book"]) => Queries.run(OpenLoansOf, { book })
+ * export const program = (book: EventId<"BookAdded">) => Queries.run(OpenLoansOf, { book })
  * ```
  *
  * @since 0.1.0
  * @public
  */
-export const query = <const Name extends string, P extends Params, A, E>(
+export const query = <const Name extends string, P extends S.Struct.Fields, A, E>(
 	projector: BuiltRuntimeProjector,
 	name: Name,
 	options: QueryOptions<P, A, E>
-): DeclaredQuery<Name, ParamsType<P>, A> => {
+): Query<Name, S.Struct<P>["Type"], A, Registry.Any> & {
+	/** The projector's id and its declaration, as data (`Query.declared`). */
+	readonly declared: { readonly projector: string; readonly declaration: unknown }
+} => {
 	const registry = projector.spec.registry
 	const tags = [...projector.eventTags]
 	if (tags.length === 0) throw new Error(`Projector.query "${name}": projector "${projector.id}" reads no events`)
@@ -169,7 +143,7 @@ export const query = <const Name extends string, P extends Params, A, E>(
 		name,
 		description: options.description ?? `Read from the tables of the projector "${projector.name}".`,
 		registry,
-		params: S.isSchema(options.params) ? options.params : S.Struct(options.params as S.Struct.Fields),
+		params: S.Struct(options.params),
 		sources,
 		fold: unfoldable(name),
 		...(options.answer === undefined ? {} : { answer: options.answer }),
@@ -178,5 +152,5 @@ export const query = <const Name extends string, P extends Params, A, E>(
 	})
 	const read: DeclaredRead = { projector, read: options.read as DeclaredRead["read"] }
 	Object.defineProperty(made, DECLARED, { value: read, enumerable: false })
-	return made as unknown as DeclaredQuery<Name, ParamsType<P>, A>
+	return made as never
 }

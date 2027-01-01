@@ -10,7 +10,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 - **MCP**: `tool-error` is a tool result with `isError: true` carrying the error's tagged JSON; `internal-error` is a JSON-RPC internal error.
 - **Sync verdict**: what a submitted chain gets when this error refuses it (`—`: sync never returns it).
 
-97 tags.
+98 tags.
 
 ## definition
 
@@ -96,6 +96,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 |---|---|---|---|---|---|---|---|---|
 | `PositionAhead` | expected | no | yes | 409 | tool-error | — | <a id="positionahead"></a>A read-your-writes token (`Queries.run(…, { after })`) names a position past the store's head: not one this store issued, so it is refused at once rather than waited on. | `src/Position.ts` (`./store`) |
 | `QueryBoundExceeded` | expected | no | yes | 422 | tool-error | — | <a id="queryboundexceeded"></a>`Queries.run` refused a query with a `bound` and no materialisation policy whose sources select more events than the bound up to the frontier (`queries.md` §6), whichever engine answers: a cold read that large is refused, not waited on. Give the query a policy (`Materialize`) or narrower sources. | `src/Query.ts` (`.`) |
+| `QueryUnserved` | expected | no | yes | 503 | tool-error | — | <a id="queryunserved"></a>`Queries.run` was given a query read from a declared projector's tables (`Projector.query` of `@causalog/projection-postgres`), and no warm layer in context keeps that projector: there is no table to answer from and no fold to answer otherwise. Provide `Warm.layer` with the model the query is in. | `src/Query.ts` (`.`) |
 | `ShadowReadDiffered` | defect | no | yes | 500 | internal-error | — | <a id="shadowreaddiffered"></a>Under `Queries.shadow()` (a test layer), a run's engine (the reducers' SQL, a query's accelerator, a warm table or a fold cache) answered otherwise than the reference fold at the same frontier: the engine is wrong. The defect names the query, the engine and both answers. | `src/Query.ts` (`.`) |
 
 ## sync
