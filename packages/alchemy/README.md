@@ -5,7 +5,7 @@ Alchemy resources and Layers for causalog. It is the only package of the reposit
 [`docs/decisions/2026-12-deployment-boundary.md`](../../docs/decisions/2026-12-deployment-boundary.md));
 `pnpm alchemy-imports` enforces both.
 
-Entries: `.` (deploy-time constructs, L07), `./Cloudflare` (the Worker's Postgres Layer, L05a, and `serve`, L13)
+Entries: `.` (deploy-time constructs, L07), `./Cloudflare` (the Worker's Postgres Layer, L05a, `serve`, L13, and `drain`, C13)
 and `./Aws` (the Postgres store on a Lambda function and the wake's queues, L05b). Peers: `causalog`,
 `@causalog/postgres`, `@causalog/api`, `@effect/sql-pg`, `pg`, `effect`, `alchemy` and, for `./Cloudflare`,
 `@alchemy.run/cloudflare`, for `./Aws`, `@alchemy.run/aws`, in the range [`COMPATIBILITY.md`](COMPATIBILITY.md)
@@ -113,6 +113,14 @@ export default class Api extends Cloudflare.Worker<Api>()(
 	}).pipe(Effect.provide(Cloudflare.Hyperdrive.ConnectBinding))
 ) {}
 ```
+
+`drain(model, { classes, budget?, projectors? })` (C13): the `process` function of
+`Cloudflare.Queues.consumeQueueMessages`, for a queue of wake signals. A batch is one `Drain.run` (from
+`@causalog/projection-hosting`) within `budget` (or the `Budget` in context) over the declared projectors of
+`classes` that the batch's signals name; a message is acked when its projectors reached the head, retried when the run
+left them behind, and acked with one warning naming its id when its body is not a wake signal. Provide the handler
+`layerPostgres`'s Layer and a `SqlClient` on the projectors' database. Leases, the long-running runtime and the feed
+are not for a Worker.
 
 [`examples/company`](../../examples/company) runs both under `alchemy dev`.
 

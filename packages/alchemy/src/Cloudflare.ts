@@ -316,15 +316,6 @@ export const serve = <A extends Api.Any, S = never, SE = never, SR = never>(
 // --- drain ---
 
 /**
- * A freshness class a {@link drain} steps: the tier its projectors declare (`Freshness.INTERACTIVE`, `NEAR` or
- * `ANALYTIC`, or the tier of `Freshness.of(duration)`).
- *
- * @since 0.1.0
- * @experimental
- */
-export type DrainClass = "INTERACTIVE" | "NEAR" | "ANALYTIC"
-
-/**
  * A declared projector as {@link drain} steps it: the one `Projector.for(registry)…build()` of
  * `@causalog/projection-postgres` returns, or anything with its catch-up unit.
  *
@@ -342,8 +333,12 @@ export interface DrainProjector {
  * @experimental
  */
 export interface DrainOptions {
-	/** The classes this consumer steps: a projector of another class, or with no declared freshness, is left alone. */
-	readonly classes: ReadonlyArray<DrainClass>
+	/**
+	 * The freshness classes this consumer steps: the tiers its projectors declare (`Freshness.INTERACTIVE`, `NEAR` or
+	 * `ANALYTIC`, or the tier of `Freshness.of(duration)`). A projector of another class, or with no declared
+	 * freshness, is left alone.
+	 */
+	readonly classes: ReadonlyArray<"INTERACTIVE" | "NEAR" | "ANALYTIC">
 	/**
 	 * The budget of one batch's run: no step starts after it, and the one in flight rolls back. Without it, the run
 	 * reads the `Budget` service of `causalog/store` when it starts, which the Worker must then provide.
@@ -368,19 +363,13 @@ export interface DrainMessage {
 	retry(): void
 }
 
-/**
- * What {@link drain}'s `process` needs from the Worker's handler: the store ({@link layerPostgres}'s Layer) and a
- * client on the projectors' database, with `Budget` when no `budget` is given.
- *
- * @since 0.1.0
- * @experimental
- */
-export type DrainServices = SqlClient.SqlClient | EventStoreReader | Sequenced
+/** What a drain run needs from the handler: the store and a client on the projectors' database. */
+type DrainServices = SqlClient.SqlClient | EventStoreReader | Sequenced
 
 const decodeSignalText = S.decodeUnknownEffect(S.fromJsonString(Wake.Signal))
 const decodeSignalValue = S.decodeUnknownEffect(Wake.Signal)
 
-const classOf = (projector: DrainProjector): Option.Option<DrainClass> =>
+const classOf = (projector: DrainProjector): Option.Option<DrainOptions["classes"][number]> =>
 	Option.map(projector.catchUp.freshness, (freshness) => freshness.tier)
 
 /**
@@ -395,7 +384,7 @@ const classOf = (projector: DrainProjector): Option.Option<DrainClass> =>
  * read it, with one warning log that names the message id.
  *
  * Provide the handler the store (the Layer {@link layerPostgres} returns) and a `SqlClient` on the projectors'
- * database, as per request. The drain runs no setup and never fails: every problem is a projector's outcome.
+ * database, per event. The drain runs no setup and never fails: every problem is a projector's outcome.
  * Leases, the long-running runtime and the shared feed are not for this host.
  *
  * **Example** (The drain of a wake queue)
@@ -435,11 +424,15 @@ const classOf = (projector: DrainProjector): Option.Option<DrainClass> =>
 export function drain(
 	model: Model.Model,
 	options: DrainOptions & { readonly budget: Duration.Input }
-): (stream: Stream.Stream<DrainMessage>) => Effect.Effect<void, never, DrainServices>
+): (
+	stream: Stream.Stream<DrainMessage>
+) => Effect.Effect<void, never, SqlClient.SqlClient | EventStoreReader | Sequenced>
 export function drain(
 	model: Model.Model,
 	options: DrainOptions
-): (stream: Stream.Stream<DrainMessage>) => Effect.Effect<void, never, DrainServices | Budget>
+): (
+	stream: Stream.Stream<DrainMessage>
+) => Effect.Effect<void, never, SqlClient.SqlClient | EventStoreReader | Sequenced | Budget>
 export function drain(
 	model: Model.Model,
 	options: DrainOptions
