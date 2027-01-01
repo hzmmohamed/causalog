@@ -135,6 +135,55 @@ describe("Wake (L03)", () => {
 		})
 	)
 
+	it.effect.fails("#209: the signal sent at a window's end names every tag appended inside it", () =>
+		Effect.gen(function* () {
+			const decode = S.decodeUnknownSync(S.fromJsonString(Store.Wake.Signal))
+			const cases: ReadonlyArray<{
+				readonly debounce: Duration.Input
+				readonly signals: ReadonlyArray<readonly [number, ReadonlyArray<string>]>
+				/** Each message's position (as the signal's sequence number, when the case says it) and its tags, sorted. */
+				readonly expected: ReadonlyArray<readonly [number | undefined, ReadonlyArray<string>]>
+			}> = [
+				// The leading send names A; the trailing send, with the fourth signal's position, every tag after it, once.
+				{
+					debounce: "2 seconds",
+					signals: [[0, ["A"]], [500, ["B"]], [1_000, ["C"]], [1_500, ["B", "D"]]],
+					expected: [[1, ["A"]], [4, ["B", "C", "D"]]],
+				},
+				// A shorter window: the trailing send names the second signal's tag as well as the third's.
+				{
+					debounce: "500 millis",
+					signals: [[0, ["X"]], [100, ["Y"]], [200, ["Z"]]],
+					expected: [[undefined, ["X"]], [undefined, ["Y", "Z"]]],
+				},
+			]
+			for (const c of cases) {
+				const near = recorder()
+				const now = recorder()
+				const start = yield* Clock.currentTimeMillis
+				const wake: Notifies = Store.Wake.fromSinks({
+					near: near.sink,
+					now: now.sink,
+					debounce: c.debounce,
+					interactiveTags: ["Scan"],
+				})
+				for (const [i, [ms, tags]] of c.signals.entries()) {
+					yield* to(start, ms)
+					yield* wake.notify(signal(i + 1, tags))
+					yield* settle
+				}
+				yield* to(start, 20_000)
+				const messages = near.sent.map((s) => decode(s.message))
+				expect(messages, `${String(c.debounce)}: two messages`).toHaveLength(c.expected.length)
+				for (const [i, [seq, tags]] of c.expected.entries()) {
+					if (seq !== undefined) expect(messages[i]?.position).toEqual(Store.sequencePosition(seq))
+					expect([...(messages[i]?.tags ?? [])].sort(), `${String(c.debounce)}: message ${i + 1}'s tags`).toEqual(tags)
+				}
+				expect(now.sent).toEqual([])
+			}
+		})
+	)
+
 	it(
 		"#207: a failing sink never fails a notify",
 		async () => {
