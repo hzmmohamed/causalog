@@ -85,6 +85,7 @@ A retry gives the same answer. The error names what to change in the calling cod
 | `PositionAhead` | 409 | A read-your-writes token names a position past the store's head | Pass a token this store issued |
 | `PositionFromAnotherInstance` | 409 | A read or an append named a position another store instance issued; a restore is another instance | Read again from this instance |
 | `QueryBoundExceeded` | 422 | A query with a `bound` and no materialisation policy selects more events than the bound | Narrow the query, or give it a policy ([Queries](./queries#bounds-and-materialisation-policies)) |
+| `QueryUnserved` | 503 | A query read from a declared projector's tables (`Projector.query`) was run with no `Warm.layer` in context that keeps it | Provide `Warm.layer` with the model the query is in ([Queries](./queries#a-declared-projector-s-tables-as-a-query)) |
 | `OperationUnknown` | 404 | `run_operation` was given a name the `Api` does not expose | Pick a name `find_operations` lists |
 | `FetchFilterMissing` | 400 | A `FetchByFilter` named no filter | Name a filter; the hub serves no page of everything |
 | `EventDeletionRefused` | 409 | `deleteEvents` refused the call and deleted nothing | Read the reason each refused id gives |
