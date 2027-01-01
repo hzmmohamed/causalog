@@ -1324,8 +1324,6 @@ export interface QueryProjector {
 export interface ProjectorsOptions {
 	/** The schema the warm tables and their projectors' checkpoints are kept in, as the {@link layer}'s. */
 	readonly schema: string
-	/** Events each step reads and commits at most, when the unit's freshness allows more (1,000 by default). */
-	readonly batchSize?: number
 }
 
 /**
@@ -1335,8 +1333,9 @@ export interface ProjectorsOptions {
  * fills them at deploy.
  *
  * Each unit's freshness is its query's policy's, as a tier: 1 second or less is `INTERACTIVE`, the default 5 seconds
- * `NEAR`. Its tables, checkpoint and setup are the ones {@link layer} keeps on the same `schema`, so a process with the
- * layer takes them over as they are, and the other way round.
+ * `NEAR`. A drain's step takes up to the tier's `maxBatch` events. The unit's tables, checkpoint and setup are the
+ * ones {@link layer} keeps on the same `schema`, so a process with the layer takes them over as they are, and the
+ * other way round.
  *
  * A `Materialize.warmOnActivity()` query is not among them (its projector runs while the query is read, which a drain
  * does not see), nor a `Materialize.lazy()` query, one with no policy, or one whose fold has no warm table. Nor is a
