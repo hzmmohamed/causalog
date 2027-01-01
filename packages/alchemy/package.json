@@ -104,12 +104,12 @@
 		"causalog": "workspace:*",
 		"@causalog/api": "workspace:*",
 		"@causalog/postgres": "workspace:*",
+		"@causalog/projection": "workspace:*",
+		"@causalog/projection-postgres": "workspace:*",
 		"@causalog/testing": "workspace:*",
 		"pg": "^8.16.3",
 		"tsup": "^8.5.0",
 		"typescript": "^5.9.3",
-		"vitest": "^5.0.5",
-		"@causalog/projection": "workspace:*",
-		"@causalog/projection-postgres": "workspace:*"
+		"vitest": "^5.0.5"
 	}
 }

@@ -383,30 +383,37 @@ const classOf = (projector: DrainProjector): Option.Option<DrainOptions["classes
  * queue's `maxRetries` and `retryDelay` apply. A body that is not a wake signal is acked, since a retry would never
  * read it, with one warning log that names the message id.
  *
+ * The projectors of a batch are stepped one at a time (each step holds a connection, and a Worker has few), so a
+ * slow one can use up the budget: the ones after it end short of the head and their messages are retried, and a
+ * later batch finds the caught-up ones at the head at the cost of one read each.
+ *
  * Provide the handler the store (the Layer {@link layerPostgres} returns) and a `SqlClient` on the projectors'
- * database, per event. The drain runs no setup and never fails: every problem is a projector's outcome.
- * Leases, the long-running runtime and the shared feed are not for this host.
+ * database, both built per event: a client built in the construction phase would hold a socket of another event.
+ * The drain runs no setup and never fails: every problem is a projector's outcome. Leases, the long-running runtime and the shared feed are not for this host.
  *
  * **Example** (The drain of a wake queue)
  *
  * ```ts
- * import { Effect, Layer, Stream } from "effect"
- * import type { SqlClient } from "effect/sql"
+ * import { PgClient } from "@effect/sql-pg"
+ * import { Effect, Layer, Redacted, Stream } from "effect"
  * import * as CausalogCloudflare from "@causalog/alchemy/Cloudflare"
  * import { Library, library } from "./library.js"
  *
  * // The stack's Hyperdrive connection (`Cloudflare.Hyperdrive.Connection(…)`).
  * type Connection = Parameters<typeof CausalogCloudflare.layerPostgres>[1]
  *
- * // The Worker's construction phase. `projectors` are the declared projectors (`Projector.for(library)…build()`),
- * // `target` a client on their database; `consume` is what `Cloudflare.Queues.consumeQueueMessages` takes.
+ * // The Worker's construction phase. `projectors` are the declared projectors (`Projector.for(library)…build()`);
+ * // `connectionString` is the binding's accessor, `(yield* Cloudflare.Hyperdrive.Connect(connection)).connectionString`,
+ * // which reads the event's own string each time it runs. `consume` is what `consumeQueueMessages` takes.
  * export const construct = (
  *   connection: Connection,
- *   projectors: ReadonlyArray<CausalogCloudflare.DrainProjector>,
- *   target: Layer.Layer<SqlClient.SqlClient>
+ *   connectionString: Effect.Effect<Redacted.Redacted>,
+ *   projectors: ReadonlyArray<CausalogCloudflare.DrainProjector>
  * ) =>
  *   Effect.gen(function* () {
  *     const store = yield* CausalogCloudflare.layerPostgres(library, connection, { tableName: "library_events" })
+ *     // The projectors' client, built per event as the store is: a workerd socket belongs to the event that opened it.
+ *     const target = Layer.unwrap(Effect.map(connectionString, (url) => PgClient.layer({ url })))
  *     const process = CausalogCloudflare.drain(Library, {
  *       classes: ["INTERACTIVE", "NEAR"],
  *       budget: "20 seconds",

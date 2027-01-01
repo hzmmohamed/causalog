@@ -119,7 +119,9 @@ export default class Api extends Cloudflare.Worker<Api>()(
 `@causalog/projection-hosting`) within `budget` (or the `Budget` in context) over the declared projectors of
 `classes` that the batch's signals name; a message is acked when its projectors reached the head, retried when the run
 left them behind, and acked with one warning naming its id when its body is not a wake signal. Provide the handler
-`layerPostgres`'s Layer and a `SqlClient` on the projectors' database. Leases, the long-running runtime and the feed
+`layerPostgres`'s Layer and a `SqlClient` on the projectors' database, both built per event (the client as
+`PgClient.layer({ url })` over the Hyperdrive binding's `connectionString`). The projectors of a batch are stepped one
+at a time, so a slow one can use up the budget and leave the others' messages to be retried. Leases, the long-running runtime and the feed
 are not for a Worker.
 
 [`examples/company`](../../examples/company) runs both under `alchemy dev`.

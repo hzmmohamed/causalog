@@ -9,6 +9,7 @@ import { Context, Effect, Layer, Logger, Redacted, References, Schema as S, Stre
 import type { Scope } from "effect"
 import { SqlClient } from "effect/sql"
 import { Model, Registry } from "causalog"
+import { Budget } from "causalog/store"
 import { Postgres } from "@causalog/postgres"
 
 import * as CausalogCloudflare from "../Cloudflare.js"
@@ -308,6 +309,85 @@ describePg("CausalogCloudflare.drain (#224)", () => {
 					expect(yield* setup.rows(setup.interactive)).toBe(5)
 				})
 			),
+		30_000
+	)
+})
+
+/** Messages of `bodies` of any value (a JSON message's body is its decoded value), recording `ack` and `retry`. */
+const valueMessagesOf = (bodies: ReadonlyArray<unknown>) => {
+	const acked: Array<string> = []
+	const retried: Array<string> = []
+	const messages = bodies.map((body, i) => ({
+		id: `message-${i + 1}`,
+		body,
+		ack: () => void acked.push(`message-${i + 1}`),
+		retry: () => void retried.push(`message-${i + 1}`),
+	}))
+	return { stream: Stream.fromIterable(messages), acked, retried }
+}
+
+const encodeSignalValue = S.encodeSync(Wake.Signal)
+
+describePg("CausalogCloudflare.drain, beyond the criteria", () => {
+	it.live(
+		"a body Cloudflare decoded from JSON (contentType json) is a wake signal: drained and acked",
+		() =>
+			withSetup("worker_drain_json_body_events", (setup) =>
+				Effect.gen(function* () {
+					yield* setup.append("Counted", [1, 2, 3])
+					const { stream, acked, retried } = valueMessagesOf(setup.signals.map((signal) => encodeSignalValue(signal)))
+					const consume = CausalogCloudflare.drain(Counter, {
+						classes: ["INTERACTIVE", "NEAR"],
+						budget: "20 seconds",
+						projectors: [setup.interactive, setup.near],
+					})
+					yield* Effect.provideContext(consume(stream), setup.context)
+
+					expect(acked).toEqual(["message-1"])
+					expect(retried).toEqual([])
+					const head = yield* setup.head
+					expect(yield* setup.checkpoint(setup.interactive)).toBe(head)
+					expect(yield* setup.checkpoint(setup.near)).toBe(head)
+				})
+			),
+		30_000
+	)
+
+	it.live(
+		"without a budget, the run reads the Budget in context",
+		() =>
+			Effect.gen(function* () {
+				for (const [tableName, remaining, reaches] of [
+					["worker_drain_budget_ctx_events", "20 seconds", true],
+					["worker_drain_budget_ctx_zero_events", "0 millis", false],
+				] as const)
+					yield* withSetup(tableName, (setup) =>
+						Effect.gen(function* () {
+							yield* setup.append("Counted", [1, 2])
+							const { stream, acked, retried } = valueMessagesOf(
+								setup.signals.map((signal) => encodeSignal(signal))
+							)
+							const consume = CausalogCloudflare.drain(Counter, {
+								classes: ["INTERACTIVE"],
+								projectors: [setup.interactive],
+							})
+							yield* Effect.provideContext(consume(stream), setup.context).pipe(
+								Effect.provide(Budget.layerFixed(remaining))
+							)
+
+							const head = yield* setup.head
+							if (reaches) {
+								expect(acked).toEqual(["message-1"])
+								expect(retried).toEqual([])
+								expect(yield* setup.checkpoint(setup.interactive)).toBe(head)
+							} else {
+								expect(acked).toEqual([])
+								expect(retried).toEqual(["message-1"])
+								expect(yield* setup.checkpoint(setup.interactive)).toBeLessThan(head)
+							}
+						})
+					)
+			}),
 		30_000
 	)
 })
