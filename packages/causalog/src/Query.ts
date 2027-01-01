@@ -113,6 +113,55 @@ export interface Query<
 	 * folding the sources' events. Only a `list` or `reduce` fold takes one.
 	 */
 	readonly accelerate?: Accelerator<A>
+	/**
+	 * Present on a query read from a declared projector's tables (`Projector.query` in
+	 * `@causalog/projection-postgres`): the projector's id and its declaration, as data. Such a query has no fold to
+	 * run: only the warm layer that keeps its projector answers it, at the projector's checkpoint, and `run` refuses
+	 * it with {@link QueryUnserved} where no layer does. The declaration is part of its fingerprint; the read
+	 * function is not (DR-76).
+	 */
+	readonly declared?: {
+		/** The projector's id: its checkpoint is the answer's frontier. */
+		readonly projector: string
+		/** The projector's declaration (its schema, tables, events and version), as plain data. */
+		readonly declaration: unknown
+	}
+}
+
+/**
+ * `Queries.run` was given a query read from a declared projector's tables, and no warm layer in context keeps that
+ * projector: there is no table to answer it from, and no fold to answer it otherwise. Provide the layer that keeps
+ * it (`Warm.layer` of `@causalog/projection-postgres`, given the model the query is in).
+ *
+ * **Example** (Telling a missing warm layer apart from the store's failures)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { Queries } from "causalog"
+ * import type { Query } from "causalog"
+ * import type { library } from "./library.js"
+ *
+ * // A query of the library read from a declared projector's tables (`Projector.query`), defined elsewhere.
+ * declare const OpenLoans: Query<"OpenLoans", {}, number, typeof library> & {
+ *   readonly declared: { readonly projector: string; readonly declaration: unknown }
+ * }
+ *
+ * // Only a declared query can be refused so: until the host provides its `Warm.layer`.
+ * export const openLoans = Queries.run(OpenLoans, {}).pipe(
+ *   Effect.catchTag("QueryUnserved", (refusal) => Effect.die(`provide the warm layer that keeps ${refusal.query}`))
+ * )
+ * ```
+ *
+ * @since 0.1.0
+ * @public
+ */
+export class QueryUnserved extends S.TaggedError<QueryUnserved>()("QueryUnserved", {
+	/** The query's name. */
+	query: S.String,
+}) {
+	get message() {
+		return `query "${this.query}" is read from a declared projector's tables, and no warm layer in context keeps it`
+	}
 }
 
 /**

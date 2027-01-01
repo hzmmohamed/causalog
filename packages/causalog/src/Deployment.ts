@@ -321,8 +321,14 @@ const paramsDescription = (query: AnyQuery): unknown => {
  *   too (`freshness`, in milliseconds); a policy given none adds nothing, so
  *   its fingerprint is what it was before the option existed.
  *
+ * - **Declared projector** (Q08): for a query read from a declared
+ *   projector's tables (`Query.declared`), the projector's id and its
+ *   declaration (schema, tables, events, version) as `declared`, so a changed
+ *   table is a changed query. Its read function is a function, and is not
+ *   part of it (DR-76).
+ *
  * The value is `hashCanonical` of `{ fingerprint: 2, name, params, sources }`
- * (and `fold`, `revisions`, `materialize`, `freshness` when described), where `2` is the
+ * (and `fold`, `revisions`, `declared`, `materialize`, `freshness` when described), where `2` is the
  * version of this description (1 also described each leaf's advisory flag).
  *
  * **Example** (Finding a query's fingerprint in a manifest)
@@ -354,7 +360,12 @@ export const queryFingerprint = (query: AnyQuery): string => {
 	})
 	const base = { fingerprint: 2, name: query.name, params: paramsDescription(query), sources }
 	const fold = foldDescription(query)
-	const described = fold === undefined ? base : { ...base, ...fold }
+	const folded = fold === undefined ? base : { ...base, ...fold }
+	// A declared projector's query: the projector's declaration, as data; never its read function (DR-76).
+	const described =
+		query.declared === undefined
+			? folded
+			: { ...folded, declared: { projector: query.declared.projector, declaration: query.declared.declaration } }
 	// The policy's kind and its freshness requirement when given, not its idle time (which keeps the same table).
 	const policy = query.materialize
 	if (policy === undefined) return hashCanonical(described)

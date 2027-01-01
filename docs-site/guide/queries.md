@@ -76,6 +76,43 @@ event's first append, so a device that syncs after a time offline makes its even
 their projector takes them. A given requirement is part of the fingerprint, so setting one
 gives the query a new warm table; a policy given none keeps its fingerprint.
 
+### A declared projector's tables as a query
+
+A fold is the reference answer: the events, folded. A projector you declare yourself (`Builder.Projector.for`, its
+tables written by its handlers) holds answers no fold gives, and `Projector.query(projector, name, { params, read })`
+from `@causalog/projection-postgres` reads its tables as a query. `read` takes the parameters and returns an `Effect`
+that reads the tables with the `SqlClient` (from `effect/sql`). The query goes in the model like any other, and
+`Warm.layer(model, { schema })` keeps its projector, under the projector's own id and in its own schema, one run for
+all the queries over it. Its policy is `Materialize.alwaysWarm()` unless `materialize` says
+`Materialize.warmOnActivity({ idle })`, and its `freshness` is the query's requirement in `Warm.health`.
+
+```text
+const OpenLoansOf = Projector.query(loans, "OpenLoansOf", {
+  description: "The open loans of a book.",
+  params: { book: Id("BookAdded") },
+  read: ({ book }) =>
+    Effect.flatMap(SqlClient.SqlClient, (sql) => sql`SELECT id FROM lending.open_loans WHERE book_id = ${book}`),
+  materialize: Materialize.alwaysWarm({ freshness: "2 seconds" }),
+})
+const Lending = Model.make("Lending", { events: library, commands: [], queries: [OpenLoansOf] })
+
+// Under Warm.layer(Lending, { schema: "lending" }): the rows at the projector's checkpoint.
+Queries.run(OpenLoansOf, { book })
+```
+
+Here `loans` is the projector (`Builder.Projector.for(library)…build()`) that writes `lending.open_loans`, one row
+per loan, deleted by its return; the reference's `Projector.query` has the whole module, checked.
+
+The answer's `position` is the projector's checkpoint: the point up to which its tables include every event, which
+is behind the head while the projector catches up. So a read-your-writes token past the checkpoint
+(`{ after: result }`) fails with `PositionAhead` instead of being answered from tables that do not include it yet.
+That token is one this store issued, behind its head, and it is the one case of `PositionAhead` a retry resolves:
+retry once the projector has caught up. A token past the head itself was never issued by this store, and a retry
+gives the same answer. Without the layer `Queries.run` fails with `QueryUnserved` (its `query`):
+there is no fold to answer otherwise. Such a query takes no `upTo` and no `explain`, and `Queries.watch` does not take
+it. Its fingerprint covers the projector's declaration (its schema, tables, events and version), so adding a column
+is a changed query in `Deployment.diff`; the read function is a function and is not hashed.
+
 ### A query's own SQL, and the shadow read
 
 On Postgres and SQLite a reducer fold (`count`, `set`, `groupBy` and the rest) is answered by one SQL statement the

@@ -71,10 +71,17 @@ export class PositionFromAnotherInstance extends Schema.TaggedError<PositionFrom
 }
 
 /**
- * A read-your-writes token naming a position past the store's head
- * (`docs/architecture/queries.md` §4): a position this store has not reached,
- * so not one it issued (a forged token, or one from a store restored to an
- * earlier point). Refused at once, never waited on.
+ * A read-your-writes token naming a position past what the answer can include
+ * (`docs/architecture/queries.md` §4, §11.3), refused at once, never waited
+ * on. Two cases:
+ *
+ * - Past the store's head: a position this store has not reached, so not one
+ *   it issued (a forged token, or one from a store restored to an earlier
+ *   point). A retry gives the same answer.
+ * - For a query read from a declared projector's tables, past the
+ *   projector's checkpoint: a position the store issued, behind its head,
+ *   that the tables do not include yet. A retry once the projector catches
+ *   up is answered.
  *
  * @since 0.1.0
  * @public
@@ -82,11 +89,14 @@ export class PositionFromAnotherInstance extends Schema.TaggedError<PositionFrom
 export class PositionAhead extends Schema.TaggedError<PositionAhead>()("PositionAhead", {
 	/** The position the token names. */
 	position: Position,
-	/** The store's head when the token was refused. */
+	/**
+	 * The furthest position the answer could include when the token was refused: the store's head, or, for a
+	 * declared projector's query, the projector's checkpoint.
+	 */
 	head: Position,
 }) {
 	get message() {
-		return "a read-your-writes token names a position past this store's head"
+		return "a read-your-writes token names a position past what this answer can include: this store's head, or a declared projector's checkpoint"
 	}
 }
 
