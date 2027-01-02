@@ -81,6 +81,7 @@ export const areas: ReadonlyArray<Area> = [
 			{ text: "Queries kept warm, with freshness per query", issues: [203, 204, 512] },
 			{ text: "Read tables in SQLite on a Durable Object", issues: [220] },
 			{ text: "Reactions: work that runs when events arrive", issues: [230, 231, 336] },
+			{ text: "Work on a schedule, once per period", issues: [674] },
 			{ text: "The newest N, and filters on part of a field", issues: [560] },
 			{ text: "A query reports what it read", issues: [552] },
 		],
