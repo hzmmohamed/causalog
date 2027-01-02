@@ -51,6 +51,11 @@ export interface Context<P = unknown> {
 	readonly params: P
 	/** The frontier the answer is as of: the events at or before this store position. */
 	readonly upTo: Position
+	/**
+	 * The frontier's sequence number: the events whose `sequence_number` is at most this. Bind it in the statement
+	 * to bound what it reads, rather than reading `upTo`'s encoding.
+	 */
+	readonly upToSequence: number
 }
 
 /**
@@ -68,7 +73,7 @@ export interface Accelerator<A = unknown> {
 
 /**
  * An accelerator in SQL: `ctx` names the store's dialect and events table, the run's parameters and its frontier
- * (`upTo`); the effect reads the store's `SqlClient` and returns the fold's answer.
+ * (`upTo`, and its sequence number `upToSequence`); the effect reads the store's `SqlClient` and returns the fold's answer.
  *
  * **Example** (Counting a book's loans in SQL)
  *
@@ -91,11 +96,10 @@ export interface Accelerator<A = unknown> {
  *       const sql = yield* SqlClient.SqlClient
  *       const [row] = yield* sql.unsafe<{ readonly n: number }>(
  *         `SELECT count(*) AS n FROM ${ctx.table} WHERE tag = 'BookLoaned' AND json_extract(backlinks, '$.book') = ?
- *          AND sequence_number <= json_extract(?, '$.seq')`,
- *         // The frontier: this reads the position's internal encoding (`$.seq`), which may change; no public
- *         // function gives a position's sequence number yet. `ctx.params` is untyped here, so the cast is not
- *         // the guide's way of naming ids: it only reads the parameter back.
- *         [(ctx.params as { readonly book: string }).book, ctx.upTo]
+ *          AND sequence_number <= ?`,
+ *         // The frontier as a sequence number. `ctx.params` is untyped here, so the cast is not the guide's way
+ *         // of naming ids: it only reads the parameter back.
+ *         [(ctx.params as { readonly book: string }).book, ctx.upToSequence]
  *       )
  *       return row?.n ?? 0
  *     })
