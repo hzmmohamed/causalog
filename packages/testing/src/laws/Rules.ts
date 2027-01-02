@@ -55,13 +55,11 @@
  * @experimental
  */
 import { EventStore } from "causalog"
-import type { Actor } from "causalog"
-
-import { asSetupActor } from "../internal/setupActor.js"
 import { makeLineageEventFilter } from "causalog/store"
 import { sequenceOf } from "causalog/internal"
 import { eventIdFields, Footprint, leavesOf, paramsFor } from "../internal/coreSource.js"
-import type { StoredEvent } from "causalog"
+import { asSetupActor } from "../internal/setupActor.js"
+import type { Actor, StoredEvent } from "causalog"
 import type { FilterExpr } from "causalog/store"
 import type { Registry } from "causalog"
 import type { AnyRule, Kind } from "../internal/coreSource.js"
@@ -167,10 +165,9 @@ export class FilterUnpinned extends Data.TaggedError("FilterUnpinned")<{
  * import { Library, setup } from "./library.js"
  *
  * const asTest = Actor.provide(Actor.system("test"))
- * const setupAs = asTest(setup)
  *
  * const program = Effect.gen(function* () {
- *   const findings = yield* Rules.lint(Library, { setup: setupAs })
+ *   const findings = yield* Rules.lint(Library, { setup })
  *   for (const finding of findings) console.log(Rules.describeUnpinned(finding))
  * }).pipe(asTest)
  * ```
@@ -342,12 +339,10 @@ const lintOf = (model: RuleModel, footprints: Footprints): ReadonlyArray<Unpinne
  * import { footprintSetup, Library, setup } from "./library.js"
  *
  * const asTest = Actor.provide(Actor.system("test"))
- * const setupAs = asTest(setup)
- * const footprintSetupAs = asTest(footprintSetup)
  *
  * const program = Effect.gen(function* () {
  *   // No history is generated: the footprints alone decide.
- *   const findings = yield* Rules.lint(Library, { setup: setupAs, footprintSetup: footprintSetupAs })
+ *   const findings = yield* Rules.lint(Library, { setup, footprintSetup })
  *   console.log(findings.map((finding) => `${finding.command} / ${finding.rule}`))
  * }).pipe(asTest)
  * ```
@@ -642,11 +637,9 @@ export const answerHere = (rule: AnyRule, params: unknown): Effect.Effect<unknow
  * import { footprintSetup, Library, setup } from "./library.js"
  *
  * const asTest = Actor.provide(Actor.system("test"))
- * const setupAs = asTest(setup)
- * const footprintSetupAs = asTest(footprintSetup)
  *
  * const program = Effect.gen(function* () {
- *   const report = yield* Rules.evaluate(Library, { setup: setupAs, footprintSetup: footprintSetupAs, depth: 2 })
+ *   const report = yield* Rules.evaluate(Library, { setup, footprintSetup, depth: 2 })
  *   for (const { rule, verdict } of report.results) console.log(rule, verdict._tag)
  *   console.log(report.skipped) // commands that cannot affect a rule
  * }).pipe(asTest)
@@ -731,12 +724,10 @@ const evaluateWith = (model: RuleModel, options: CheckOptions, footprints: Footp
  * import { footprintSetup, Library, setup } from "./library.js"
  *
  * const asTest = Actor.provide(Actor.system("test"))
- * const setupAs = asTest(setup)
- * const footprintSetupAs = asTest(footprintSetup)
  *
  * // Fails with `RuleBroken`, naming the shortest history, or with `FilterUnpinned`.
  * const program = Effect.gen(function* () {
- *   const report = yield* Rules.check(Library, { setup: setupAs, footprintSetup: footprintSetupAs, depth: 3 })
+ *   const report = yield* Rules.check(Library, { setup, footprintSetup, depth: 3 })
  *   console.log(report.text)
  * }).pipe(asTest)
  * ```

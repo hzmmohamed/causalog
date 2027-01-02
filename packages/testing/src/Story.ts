@@ -56,17 +56,15 @@
  */
 import { Clock, Data, Effect, Result, Stream } from "effect"
 import { EventStore, Model } from "causalog"
-import type { Actor } from "causalog"
-
-import { asSetupActor } from "./internal/setupActor.js"
 import { DraftEventChain, makeLineageEventFilter, Sequenced } from "causalog/store"
 import { encodeInput, sequenceOf } from "causalog/internal"
 import { Memory } from "causalog/memory"
 
+import { asSetupActor } from "./internal/setupActor.js"
 import * as Explore from "./laws/Explore.js"
 import * as Rules from "./laws/Rules.js"
 
-import type { AnyCommandDefinition, CommandDefinition, Reaction } from "causalog"
+import type { Actor, AnyCommandDefinition, CommandDefinition, Reaction } from "causalog"
 import type { Registry } from "causalog"
 import type { Schema } from "effect"
 import type { AnyRule } from "./internal/coreSource.js"

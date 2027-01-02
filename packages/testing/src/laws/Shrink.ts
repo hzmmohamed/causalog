@@ -115,13 +115,12 @@ const bindOf = (i: number) => `s${i}.`
  * import { Library, OneOpenLoanPerBook, setup } from "./library.js"
  *
  * const asTest = Actor.provide(Actor.system("test"))
- * const setupAs = asTest(setup)
  *
  * const program = Effect.gen(function* () {
- *   const { results } = yield* Rules.evaluate(Library, { setup: setupAs })
+ *   const { results } = yield* Rules.evaluate(Library, { setup })
  *   for (const { rule, verdict } of results) {
  *     if (verdict._tag !== "Broken") continue
- *     const shrunk = yield* Shrink.counterexample(Library, rule, verdict.counterexample, { setup: setupAs })
+ *     const shrunk = yield* Shrink.counterexample(Library, rule, verdict.counterexample, { setup })
  *     console.log(`${shrunk.from} commands down to ${shrunk.counterexample.history.length}`)
  *   }
  * }).pipe(asTest)

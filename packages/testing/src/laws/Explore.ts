@@ -56,14 +56,13 @@
  * @experimental
  */
 import { Actor, EventStore, Model } from "causalog"
-
-import { asSetupActor } from "../internal/setupActor.js"
 import type { Reaction, Requirement } from "causalog"
 import { makeLineageEventFilter, Sequenced, sequencePosition } from "causalog/store"
 import { filterMatcher } from "causalog/store/authoring"
 import { sequenceOf } from "causalog/internal"
 import { Memory } from "causalog/memory"
 import { eventIdFields, isCanonicalValue, ReactionRun, sequenceRange } from "../internal/coreSource.js"
+import { asSetupActor } from "../internal/setupActor.js"
 import type { ReactionRunShape } from "../internal/coreSource.js"
 import type { FilterExpr } from "causalog/store"
 import type { Registry } from "causalog"
@@ -968,10 +967,9 @@ const searchSpace = (model: ModelCommands, options: ExploreOptions) =>
  * import { Library, setup } from "./library.js"
  *
  * const asTest = Actor.provide(Actor.system("test"))
- * const setupAs = asTest(setup)
  *
  * const program = Effect.gen(function* () {
- *   const explored = yield* Explore.run(Library, { setup: setupAs, depth: 2, commands: ["LoanBook", "ReturnBook"] })
+ *   const explored = yield* Explore.run(Library, { setup, depth: 2, commands: ["LoanBook", "ReturnBook"] })
  *   console.log(explored.sequences.length, explored.truncated)
  *   console.log(Explore.report(explored))
  * }).pipe(asTest)
@@ -1080,15 +1078,14 @@ export const run = (model: ModelCommands, options: ExploreOptions = {}): Effect.
  * import { Filter, Library, setup } from "./library.js"
  *
  * const asTest = Actor.provide(Actor.system("test"))
- * const setupAs = asTest(setup)
  *
  * const program = Effect.gen(function* () {
- *   const explored = yield* Explore.run(Library, { setup: setupAs, depth: 2 })
+ *   const explored = yield* Explore.run(Library, { setup, depth: 2 })
  *   const last = explored.sequences.at(-1) ?? []
  *   const loans = Effect.flatMap(Effect.service(EventStore), (store) =>
  *     store.queryEncoded(Filter.tag("BookLoaned")).pipe(Stream.runCollect)
  *   )
- *   console.log(yield* Explore.replay(Library, last, loans, { setup: setupAs }))
+ *   console.log(yield* Explore.replay(Library, last, loans, { setup }))
  * }).pipe(asTest)
  * ```
  *
@@ -1158,11 +1155,10 @@ const generator = (seed: number) => {
  * import { Library, setup } from "./library.js"
  *
  * const asTest = Actor.provide(Actor.system("test"))
- * const setupAs = asTest(setup)
  *
  * const program = Effect.gen(function* () {
  *   // The same seed draws the same walks.
- *   const walked = yield* Explore.walk(Library, { setup: setupAs, seed: 42, walks: 20, depth: 8 })
+ *   const walked = yield* Explore.walk(Library, { setup, seed: 42, walks: 20, depth: 8 })
  *   console.log(Explore.report(walked))
  * }).pipe(asTest)
  * ```
@@ -1279,10 +1275,9 @@ const outcomesOf = (
  * import { Library, setup } from "./library.js"
  *
  * const asTest = Actor.provide(Actor.system("test"))
- * const setupAs = asTest(setup)
  *
  * const program = Effect.gen(function* () {
- *   const explored = yield* Explore.run(Library, { setup: setupAs, depth: 2 })
+ *   const explored = yield* Explore.run(Library, { setup, depth: 2 })
  *   for (const step of explored.sequences.at(-1) ?? []) console.log(Explore.formatStep(step), step.outcome._tag)
  * }).pipe(asTest)
  * ```
@@ -1319,10 +1314,9 @@ export const formatStep = (step: Step): string => {
  * import { Library, setup } from "./library.js"
  *
  * const asTest = Actor.provide(Actor.system("test"))
- * const setupAs = asTest(setup)
  *
  * const program = Effect.gen(function* () {
- *   const explored = yield* Explore.run(Library, { setup: setupAs, depth: 3 })
+ *   const explored = yield* Explore.run(Library, { setup, depth: 3 })
  *   // Per command, the shortest sequence reaching each event and refusal it declares.
  *   console.log(Explore.report(explored))
  * }).pipe(asTest)
