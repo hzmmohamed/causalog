@@ -12,11 +12,20 @@
  *     causalog inspect <module> <Query> --params '<json>' and the events it folded, at the answer's position
  *     causalog inspect <module> --footprints              the footprint report of the model's commands
  *     causalog inspect <module> --verify                  `Verify.model`'s counterexamples, as Mermaid DAGs
+ *     causalog migrate <module> [--manifest <file>]       the deploy gate, the store's layout applied to DATABASE_URL,
+ *                                                         the new manifest kept (at DEPLOYED_MANIFEST without the flag)
+ *     causalog backfill <module> [--timeout] [--drop-old] the declared projectors and warm queries filled to the head
+ *     causalog manifest <module>                          this build's deployment manifest, as JSON (no database)
  *
  * `inspect` reads no server: it imports the model module given by path
  * (a module exporting one `Model`, and optionally `verify`, the options
  * `Verify.model` runs it with). With `--params` it reads the store `main` is
  * given (`MainOptions.store`).
+ *
+ * `migrate`, `backfill` and `manifest` deploy to Postgres without Alchemy: they
+ * import the model module as `inspect` does, and read its `deploy` export
+ * (`{ store, projectors, warm: { schema } }`, each optional). The Postgres
+ * packages are optional peers, imported only by these (`MainOptions.importPackage`).
  *
  * Where the `Api` is served: `--url <url>`, else the `url` output of a stack's
  * outputs file (`--outputs <file>`, read as JSON: no Alchemy here, DR-09), else
@@ -30,7 +39,7 @@
  *
  * @module
  */
-import { Console, Data, Effect, FileSystem, Layer, Option, Path, Schema as S, Sink, Stdio, Stream, Terminal } from "effect"
+import { Console, Effect, FileSystem, Layer, Option, Path, Schema as S, Sink, Stdio, Stream, Terminal } from "effect"
 import { Argument, CliConfig, Command, Flag, GlobalFlag } from "effect/cli"
 import { ChildProcessSpawner } from "effect/process"
 import { EventStore, Model, Queries } from "causalog"
@@ -38,6 +47,9 @@ import { Footprint } from "causalog/store"
 import { EventStoreReader } from "causalog/store"
 import { readerOf } from "causalog/store/authoring"
 import type { Verify } from "@causalog/testing"
+
+import { deployCommands } from "./Deploy.js"
+import { fail, Failure, messageOf } from "./Failure.js"
 
 /**
  * What the tool reaches outside itself: the network, the environment, files.
@@ -58,12 +70,13 @@ export interface MainOptions {
 	 * `causalog` bin gives none, so there `--params` fails.
 	 */
 	readonly store?: Layer.Layer<EventStore, unknown>
+	/**
+	 * Imports a package by name: the Postgres packages `migrate`, `backfill` and `manifest` read (`@causalog/postgres`,
+	 * `@effect/sql-pg`, `@causalog/projection-postgres`, `@causalog/projection-hosting`), which are your project's.
+	 * `import(name)` unless given; a package it fails to import is named, with the command to install it.
+	 */
+	readonly importPackage?: (name: string) => Promise<unknown>
 }
-
-/** A failure of the tool: its message on standard error, and the exit code. */
-class Failure extends Data.TaggedError("CliFailure")<{ readonly message: string; readonly exitCode: 1 | 2 }> {}
-
-const fail = (message: string) => Effect.fail(new Failure({ message, exitCode: 1 }))
 
 /** An error the `Api` answered with (tagged JSON), as a failure; one that names its `requirement` is a refusal. */
 const answeredError = (status: number, body: unknown): Failure => {
@@ -439,8 +452,6 @@ const watch = (connection: Connection, query: string, params: unknown) =>
 
 // --- inspect ---
 
-const messageOf = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
-
 /** JSON when it encodes, else the value's text. */
 const showValue = (value: unknown): string => {
 	try {
@@ -460,10 +471,14 @@ const encodeAnswer = (query: { readonly answer?: S.Top }, value: unknown) =>
 		? Effect.succeed(value)
 		: S.encodeUnknownEffect(S.toCodecJson(query.answer as S.Codec<unknown, unknown>))(value)
 
-/** A model module, loaded: its one `Model`, and its `verify` export (`Verify.model`'s options) if it has one. */
+/**
+ * A model module, loaded: its one `Model`, its `verify` export (`Verify.model`'s options) if it has one, and its
+ * `deploy` export as it is (what the deploy commands read).
+ */
 interface ModelModule {
 	readonly model: Model.Model
 	readonly verify: object | undefined
+	readonly deploy: unknown
 }
 
 const isModel = (value: unknown): value is Model.Model =>
@@ -492,7 +507,11 @@ const loadModule = (file: string): Effect.Effect<ModelModule, Failure> =>
 			)
 		}
 		const verify = exports["verify"]
-		return { model: models[0]!, verify: typeof verify === "object" && verify !== null ? verify : undefined }
+		return {
+			model: models[0]!,
+			verify: typeof verify === "object" && verify !== null ? verify : undefined,
+			deploy: exports["deploy"],
+		}
 	})
 
 /** The query of `model` named `name`. */
@@ -800,8 +819,10 @@ const command = (options: MainOptions = {}, fields: ReadonlyArray<readonly [stri
 	)
 
 	return Command.make("causalog").pipe(
-		Command.withDescription("Talk to a served causalog Api: its commands and queries; inspect a model."),
-		Command.withSubcommands([describe, run, query, watchCommand, inspect])
+		Command.withDescription(
+			"Talk to a served causalog Api: its commands and queries; inspect a model; deploy it to Postgres without Alchemy."
+		),
+		Command.withSubcommands([describe, run, query, watchCommand, inspect, ...deployCommands(options, loadModule)])
 	)
 }
 
@@ -876,6 +897,21 @@ const splitFieldFlags = (
  *   fetch: (input, init) => server.fetch(new Request(input, init)),
  *   env: { CAUSALOG_URL: "http://library.test" },
  * }).pipe(Effect.provide(layerNode))
+ * ```
+ *
+ * **Example** (Deploying a model module to Postgres)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { layerNode, main } from "@causalog/api/cli"
+ *
+ * // `causalog migrate src/library.ts`: the gate against the kept manifest, the layout, the new manifest; then 0.
+ * export const migrated = main(["migrate", "src/library.ts"], {
+ *   env: { DATABASE_URL: "postgres://localhost/library", DEPLOYED_MANIFEST: "deploy/manifest.json" },
+ * }).pipe(Effect.provide(layerNode))
+ *
+ * // `causalog manifest src/library.ts`: the manifest `migrate` keeps, printed as JSON, with no database.
+ * export const manifest = main(["manifest", "src/library.ts"], { env: {} }).pipe(Effect.provide(layerNode))
  * ```
  *
  * @since 0.1.0

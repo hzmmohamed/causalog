@@ -182,6 +182,71 @@ On a host that takes a web `fetch` (Deno, Bun, a Worker), `Api.toWebHandler(Libr
 server: HTTP, RPC and MCP on one `fetch`. With `GES_PG_URL` set, `deploying.test.ts` runs both commands against that database and calls the server
 over HTTP.
 
+### With the causalog commands
+
+The `causalog` command of `@causalog/api` runs the same steps with no code of your own: `causalog migrate` is
+`migrate.ts` (the gate, the schema, the manifest kept), `causalog backfill` fills the projectors and the warm
+queries, and `causalog manifest` prints the manifest ([Command line](./cli#deploying-to-postgres)). They import a
+model module by path, which exports the model and, beside it, `deploy`: what the commands read.
+
+```ts example
+// src/deploy.ts
+import { Materialize, Model, Registry } from "causalog"
+import { Schema as S } from "effect"
+
+const library = Registry.define({
+  Catalog: { BookAdded: { payload: { title: S.String }, oneFactPer: ["title"] } },
+})
+const { Filter, Query } = Model.kit(library)
+
+/** Kept warm: `causalog backfill` fills its table before the server starts. */
+const CatalogueSize = Query.make("CatalogueSize", {
+  description: "How many books the catalogue holds.",
+  params: {},
+  sources: () => Filter.tag("BookAdded"),
+  fold: (f) => f.count(),
+  materialize: Materialize.alwaysWarm(),
+})
+
+export default Model.make("Library", { events: library, commands: [], queries: [CatalogueSize], rules: [] })
+
+/**
+ * What the deploy commands read: the store's options (`Postgres.migrate`'s), the declared projectors
+ * (`Projector…build()`, none here) and the schema of the warm queries' tables. Each key is optional.
+ */
+export const deploy = {
+  store: { tableName: "library_events" },
+  projectors: [],
+  warm: { schema: "library_warm" },
+}
+```
+
+| Variable | Read by | What |
+|---|---|---|
+| `DATABASE_URL` | `causalog migrate`, `causalog backfill` | the Postgres connection string; no message of the commands prints it or its password |
+| `DEPLOYED_MANIFEST` | `causalog migrate` | the path where the deploys keep their manifest, as `migrate.ts` reads it; `--manifest <file>` in its place |
+
+```sh
+npm install @causalog/api @causalog/postgres @effect/sql-pg pg     # and @causalog/projection-postgres @causalog/projection-hosting for projectors or warm queries
+
+DATABASE_URL=postgres://… DEPLOYED_MANIFEST=deploy/manifest.json causalog migrate src/deploy.ts   # gate, schema, manifest
+DATABASE_URL=postgres://… causalog backfill src/deploy.ts                                        # each unit to the head
+DATABASE_URL=postgres://… PORT=3000 node src/server.ts
+causalog manifest src/deploy.ts                                                                   # this build's manifest, no database
+```
+
+- **`migrate`** refuses as `migrate.ts` does, writing nothing: a finding of the gate (exit 1, each finding on
+  standard error), a file at the manifest's path that is not a version 2 manifest (named), no `DATABASE_URL`, no
+  manifest path. Run again, it applies no step.
+- **`backfill`** runs before traffic reaches the new code, within `--timeout` (10 minutes by default). A run that
+  stops exits 1 naming the unit and its checkpoint, and keeps what it committed: run it again and it goes on from
+  each unit's checkpoint, applying no event twice.
+- **Old warm tables.** A warm query whose fold changed gets new tables; `backfill` lists the old generation and
+  keeps it, since a process still on the old build reads it. Once none does, a deploy later, `causalog backfill
+  --drop-old` drops it.
+
+`deploying.test.ts` deploys the guide's model so: `causalog migrate`, `backfill` and `manifest`, then the server.
+
 ## The gate without Alchemy
 
 The pre-deploy gate is the core's: `Deployment.check(model, options)` reports what fails a deploy, and
@@ -240,5 +305,5 @@ The manifest is the boundary between a deploy and the next (`version: 2`): its `
 the description `Registry.incompatibilities` compares. `migrate.ts` reads the manifest kept at `DEPLOYED_MANIFEST` as
 `previous` (step 1 above), and writes the new one there once the schema is applied.
 
-What 0.1 does not have yet: a command line for this path. The `causalog` CLI (todo L16, release 0.3) will run the
-gate, the schema and the rest as four commands against any Postgres.
+The `causalog` commands run the same gate, the schema and the rest against any Postgres: see [With the causalog
+commands](#with-the-causalog-commands) above.

@@ -71,16 +71,36 @@
 	"peerDependencies": {
 		"effect": "^4.2.1",
 		"causalog": "workspace:^",
-		"@causalog/testing": "workspace:^"
+		"@causalog/testing": "workspace:^",
+		"@causalog/postgres": "workspace:^",
+		"@causalog/projection-postgres": "workspace:^",
+		"@causalog/projection-hosting": "workspace:^",
+		"@effect/sql-pg": "^4.2.1"
 	},
 	"peerDependenciesMeta": {
 		"@causalog/testing": {
 			"optional": true
+		},
+		"@causalog/postgres": {
+			"optional": true
+		},
+		"@causalog/projection-postgres": {
+			"optional": true
+		},
+		"@causalog/projection-hosting": {
+			"optional": true
+		},
+		"@effect/sql-pg": {
+			"optional": true
 		}
 	},
 	"devDependencies": {
+		"@causalog/postgres": "workspace:*",
+		"@causalog/projection-hosting": "workspace:*",
+		"@causalog/projection-postgres": "workspace:*",
 		"@causalog/testing": "workspace:*",
 		"@effect/language-service": "0.87.5",
+		"@effect/sql-pg": "4.2.1",
 		"@effect/vitest": "4.2.1",
 		"@types/node": "^24.0.0",
 		"effect": "4.2.1",

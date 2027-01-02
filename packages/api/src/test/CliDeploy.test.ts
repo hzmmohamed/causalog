@@ -176,7 +176,7 @@ const unreachable = "postgres://causalog:s3cret-word@127.0.0.1:1/none"
 describe("#212: the deploy commands", () => {
 	// Live services: a backfill's budget is measured on the clock, which `it.effect`'s TestClock holds still.
 	describe.skipIf(pgUrl === undefined)("on Postgres", { timeout: 60_000 }, () => {
-		it.live.fails("#212: causalog migrate gates the deploy, applies the schema and keeps the manifest", () =>
+		it.live("#212: causalog migrate gates the deploy, applies the schema and keeps the manifest", () =>
 			Effect.gen(function* () {
 				const { layout, steps } = yield* freshSteps
 				expect(steps.length).toBeGreaterThan(0)
@@ -225,7 +225,7 @@ describe("#212: the deploy commands", () => {
 			})
 		)
 
-		it.live.fails("#212: a refused deploy writes nothing", () =>
+		it.live("#212: a refused deploy writes nothing", () =>
 			Effect.gen(function* () {
 				const table = `public.${Tally.tableName}`
 
@@ -277,7 +277,7 @@ describe("#212: the deploy commands", () => {
 			})
 		)
 
-		it.live.fails("#212: causalog backfill fills the module's warm queries and projectors", () =>
+		it.live("#212: causalog backfill fills the module's warm queries and projectors", () =>
 			Effect.gen(function* () {
 				const db = yield* freshDatabase
 				const head = yield* appendCounted(db.url, 500)
@@ -348,7 +348,7 @@ describe("#212: the deploy commands", () => {
 		)
 	})
 
-	it.effect.fails("#212: causalog manifest prints what Deployment.manifest gives", () =>
+	it.effect("#212: causalog manifest prints what Deployment.manifest gives", () =>
 		Effect.gen(function* () {
 			const printed = yield* cli(["manifest", deployModule], { env: {} })
 			expect(printed.err).toBe("")
@@ -365,7 +365,7 @@ describe("#212: the deploy commands", () => {
 		})
 	)
 
-	it.effect.fails("#212: a missing Postgres package is named, and no connection string is printed", () =>
+	it.effect("#212: a missing Postgres package is named, and no connection string is printed", () =>
 		Effect.gen(function* () {
 			const manifest = join(scratch(), "manifest.json")
 			const env = { DATABASE_URL: unreachable, DEPLOYED_MANIFEST: manifest }
@@ -375,7 +375,6 @@ describe("#212: the deploy commands", () => {
 				name === "@causalog/postgres"
 					? Promise.reject(new Error(`Cannot find package '${name}' imported from the causalog command`))
 					: import(/* @vite-ignore */ name)
-			// @ts-expect-error #212: not built yet
 			const withoutPostgres: MainOptions = { env, importPackage }
 			const missing = yield* cli(["migrate", deployModule], withoutPostgres)
 			expect(missing.code).toBe(1)
@@ -401,6 +400,214 @@ describe("#212: the deploy commands", () => {
 			const { code, out } = yield* cli(["inspect", deployModule, "Counts"])
 			expect(code).toBe(0)
 			expect(out).toBe(Model.kit(Tally.tallyRegistry).Query.toCypher(Tally.Counts as never))
+		})
+	)
+})
+
+// The tests beyond the criteria read these too.
+import { chmodSync, readdirSync } from "node:fs"
+
+/** Under root, `chmod` does not stop a write, so the tests that make a write fail with it are skipped. */
+const asRoot = process.getuid?.() === 0
+
+/** A module in a scratch directory that re-exports the fixture's model with `deploy` as `source` writes it. */
+const moduleWith = (deploySource: string) => {
+	const file = join(scratch(), "module.ts")
+	writeFileSync(
+		file,
+		`import tally, { deploy as fixture } from ${JSON.stringify(deployModule)}\nexport default tally\nvoid fixture\nexport const deploy = ${deploySource}\n`
+	)
+	return file
+}
+
+describe("#212: the deploy commands, beyond the criteria", () => {
+	describe.skipIf(pgUrl === undefined)("on Postgres", { timeout: 60_000 }, () => {
+		it.live("backfill goes on from each unit's checkpoint, and fills no warm query without a warm schema", () =>
+			Effect.gen(function* () {
+				const db = yield* freshDatabase
+				const env = { DATABASE_URL: db.url }
+				const first = yield* appendCounted(db.url, 500)
+				expect((yield* cli(["backfill", deployModule], { env })).code).toBe(0)
+				expect(yield* checkpointOf(db.url, Tally.projectorSchema, Tally.projectorId)).toBe(first)
+
+				// 300 more: the next run starts at the last one's head and applies only the new events.
+				const head = yield* appendCounted(db.url, 300)
+				const resumed = yield* cli(["backfill", deployModule], { env })
+				expect(resumed.err).toBe("")
+				expect(resumed.code).toBe(0)
+				for (const unit of [Tally.projectorId, warmUnitOf(Tally.default)]) {
+					const lines = linesOf(resumed.out, unit)
+					expect(lines[0], unit).toContain(`${first} of ${head}`)
+					expect(lines.at(-1), unit).toContain(`${head} of ${head}`)
+				}
+				expect(resumed.out).toContain("600 events applied")
+				expect(yield* appliedOf(db.url)).toEqual({ rows: 800, most: 1 })
+
+				// No `warm` in the deploy export: the projector is filled, the warm query named as not filled.
+				const noWarm = yield* cli(["backfill", moduleWith(`{ store: fixture.store, projectors: fixture.projectors }`)], { env })
+				expect(noWarm.code).toBe(0)
+				expect(noWarm.out).toContain("Counts is kept warm")
+				expect(noWarm.out).not.toContain(warmUnitOf(Tally.default))
+				expect(linesOf(noWarm.out, Tally.projectorId).at(-1)).toContain(`${head} of ${head}`)
+			})
+		)
+
+		it.live("an empty --manifest is refused as a missing one, before the layout", () =>
+			Effect.gen(function* () {
+				const db = yield* freshDatabase
+				// What `--manifest "$MANIFEST"` becomes with the variable unset: no path, so no gate either.
+				for (const given of ["", "  "]) {
+					const run = yield* cli(["migrate", deployModule, "--manifest", given], { env: { DATABASE_URL: db.url } })
+					expect(run.code).toBe(1)
+					expect(run.err).toContain("--manifest is empty")
+				}
+				// The flag wins over the variable, so an empty one is refused even with DEPLOYED_MANIFEST set.
+				const withVariable = yield* cli(["migrate", deployModule, "--manifest", ""], {
+					env: { DATABASE_URL: db.url, DEPLOYED_MANIFEST: join(scratch(), "manifest.json") },
+				})
+				expect(withVariable.code).toBe(1)
+				expect(withVariable.err).toContain("--manifest is empty")
+				expect(yield* exists(db.url, `public.${Tally.tableName}`)).toBe(false)
+			})
+		)
+
+		it.live("migrate prints none of the store's INFO lines", () =>
+			Effect.gen(function* () {
+				const db = yield* freshDatabase
+				const run = yield* cli(["migrate", deployModule, "--manifest", join(scratch(), "manifest.json")], {
+					env: { DATABASE_URL: db.url },
+				})
+				expect(run.code).toBe(0)
+				expect(`${run.out}\n${run.err}`).not.toContain("eventstore")
+			})
+		)
+
+		it.live.skipIf(asRoot)("a manifest that cannot be written says the layout is applied, and leaves no file", () =>
+			Effect.gen(function* () {
+				const db = yield* freshDatabase
+				const dir = scratch()
+				chmodSync(dir, 0o555)
+				const path = join(dir, "manifest.json")
+				const run = yield* cli(["migrate", deployModule, "--manifest", path], { env: { DATABASE_URL: db.url } })
+				chmodSync(dir, 0o755)
+				expect(run.code).toBe(1)
+				expect(run.err).toContain("the layout is applied")
+				expect(run.err).toContain("still the last deploy's")
+				expect(yield* exists(db.url, `public.${Tally.tableName}`)).toBe(true)
+				expect(readdirSync(dir)).toEqual([])
+			})
+		)
+
+		it.live.skipIf(asRoot)("the kept manifest is replaced by a rename, never written in place", () =>
+			Effect.gen(function* () {
+				const db = yield* freshDatabase
+				const path = join(scratch(), "manifest.json")
+				const env = { DATABASE_URL: db.url }
+				expect((yield* cli(["migrate", deployModule, "--manifest", path], { env })).code).toBe(0)
+				// A file that cannot be written in place: a new one renamed over it still replaces it.
+				chmodSync(path, 0o444)
+				const again = yield* cli(["migrate", deployModule, "--manifest", path], { env })
+				expect(again.err).toBe("")
+				expect(again.code).toBe(0)
+				expect(yield* S.decodeUnknownEffect(ManifestJson)(readFileSync(path, "utf8"))).toEqual(tallyManifest())
+				expect(readdirSync(join(path, ".."))).toEqual(["manifest.json"])
+			})
+		)
+
+		it.live("migrate makes the manifest's directory", () =>
+			Effect.gen(function* () {
+				const db = yield* freshDatabase
+				const path = join(scratch(), "deploy", "kept", "manifest.json")
+				const migrated = yield* cli(["migrate", deployModule, "--manifest", path], { env: { DATABASE_URL: db.url } })
+				expect(migrated.err).toBe("")
+				expect(migrated.code).toBe(0)
+				expect(yield* S.decodeUnknownEffect(ManifestJson)(readFileSync(path, "utf8"))).toEqual(tallyManifest())
+			})
+		)
+	})
+
+	it.effect("a deploy export the commands cannot read is refused, naming what is wrong", () =>
+		Effect.gen(function* () {
+			const misspelt = yield* cli(["manifest", moduleWith(`{ stor: { tableName: "x" } }`)])
+			expect(misspelt.code).toBe(1)
+			expect(misspelt.err).toContain("stor")
+			const notProjectors = yield* cli(["manifest", moduleWith(`{ projectors: [{ id: "x" }] }`)])
+			expect(notProjectors.code).toBe(1)
+			expect(notProjectors.err).toContain("projectors")
+			const noSchema = yield* cli(["manifest", moduleWith(`{ warm: {} }`)])
+			expect(noSchema.code).toBe(1)
+			expect(noSchema.err).toContain("warm")
+		})
+	)
+
+	it.effect("backfill names a timeout that is not a duration, and a missing DATABASE_URL", () =>
+		Effect.gen(function* () {
+			const badTimeout = yield* cli(["backfill", deployModule, "--timeout", "soon"], { env: { DATABASE_URL: unreachable } })
+			expect(badTimeout.code).toBe(1)
+			expect(badTimeout.err).toContain("--timeout")
+			const noDatabase = yield* cli(["backfill", deployModule], { env: {} })
+			expect(noDatabase.code).toBe(1)
+			expect(noDatabase.err).toContain("DATABASE_URL")
+		})
+	)
+
+	it.effect("warm's unknown keys are refused by name", () =>
+		Effect.gen(function* () {
+			const run = yield* cli(["manifest", moduleWith(`{ warm: { schema: "w", shcema: "x" } }`)])
+			expect(run.code).toBe(1)
+			expect(run.err).toContain("warm.shcema")
+		})
+	)
+
+	/** A URL whose password needs percent-encoding, and the password itself. */
+	const secretUrl = "postgres://causalog:s3cret%40word@127.0.0.1:1/none"
+	const secrets = ["s3cret", "s3cret%40word", "s3cret@word", secretUrl]
+
+	/** `@effect/sql-pg` whose client logs at `info` and `warning` and then fails (or dies) holding the URL and password. */
+	const leakyDriver = (how: "fail" | "die") => ({
+		PgClient: {
+			layer: (options: { readonly url: Redacted.Redacted<string> }) => {
+				const url = Redacted.value(options.url)
+				const error = new Error(`cannot connect to ${url} as causalog with password s3cret@word`)
+				return Layer.effectDiscard(
+					Effect.gen(function* () {
+						yield* Effect.logInfo(`eventstore init: connecting to ${url}`)
+						yield* Effect.logWarning(`retrying ${url}`)
+						return yield* how === "fail" ? Effect.fail(error) : Effect.die(error)
+					})
+				)
+			},
+		},
+	})
+
+	for (const how of ["fail", "die"] as const)
+		it.effect(`no stream holds the URL or its password when the driver ${how === "fail" ? "fails" : "dies"} with them`, () =>
+			Effect.gen(function* () {
+				const importPackage = (name: string): Promise<unknown> =>
+					name === "@effect/sql-pg" ? Promise.resolve(leakyDriver(how)) : import(/* @vite-ignore */ name)
+				const env = { DATABASE_URL: secretUrl, DEPLOYED_MANIFEST: join(scratch(), "manifest.json") }
+				for (const command of ["migrate", "backfill"]) {
+					const run = yield* cli([command, deployModule], { env, importPackage })
+					expect(run.code, command).toBe(1)
+					expect(run.err, command).toContain("cannot connect to")
+					// The warning is printed, scrubbed; the info line is not.
+					expect(run.err, command).toContain("retrying ***")
+					expect(`${run.out}\n${run.err}`, command).not.toContain("eventstore init")
+					for (const secret of secrets) {
+						expect(run.out, `${command}: ${secret}`).not.toContain(secret)
+						expect(run.err, `${command}: ${secret}`).not.toContain(secret)
+					}
+				}
+			})
+		)
+
+	it.effect("a missing projection package is named by backfill", () =>
+		Effect.gen(function* () {
+			const importPackage = (name: string): Promise<unknown> =>
+				name === "@causalog/projection-hosting" ? Promise.reject(new Error("not installed")) : import(/* @vite-ignore */ name)
+			const missing = yield* cli(["backfill", deployModule], { env: { DATABASE_URL: unreachable }, importPackage })
+			expect(missing.code).toBe(1)
+			expect(missing.err).toContain("npm install @causalog/projection-hosting")
 		})
 	)
 })

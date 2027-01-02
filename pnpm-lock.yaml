@@ -547,12 +547,24 @@ importers:
 
   packages/api:
     devDependencies:
+      '@causalog/postgres':
+        specifier: workspace:*
+        version: link:../postgres
+      '@causalog/projection-hosting':
+        specifier: workspace:*
+        version: link:../projection-hosting
+      '@causalog/projection-postgres':
+        specifier: workspace:*
+        version: link:../projection-postgres
       '@causalog/testing':
         specifier: workspace:*
         version: link:../testing
       '@effect/language-service':
         specifier: 0.87.5
         version: 0.87.5
+      '@effect/sql-pg':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)
       '@effect/vitest':
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1)(vitest@5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1)))
