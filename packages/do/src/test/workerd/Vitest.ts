@@ -172,56 +172,102 @@ const ownKeys = (value: object, all: boolean): Array<string | symbol> =>
 		(key) => all || (value as Record<string | symbol, unknown>)[key] !== undefined
 	)
 
-/** vitest's `toEqual`: by value, recursively; a property whose value is `undefined` is as if absent. */
-const equals = (a: unknown, b: unknown, seen: Array<[unknown, unknown]> = []): boolean => {
+const bytesOf = (v: ArrayBuffer | ArrayBufferView) =>
+	v instanceof ArrayBuffer ? new Uint8Array(v) : new Uint8Array(v.buffer, v.byteOffset, v.byteLength)
+
+/**
+ * vitest's `toEqual`: by value, recursively; a property whose value is `undefined` is as if absent, and so is a hole
+ * of a sparse array. With `strict`, vitest's `toStrictEqual`: such a property counts, a hole differs from
+ * `undefined`, and both sides have the same prototype.
+ */
+const equals = (a: unknown, b: unknown, strict = false, seen: Array<[unknown, unknown]> = []): boolean => {
 	if (Object.is(a, b)) return true
 	if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false
 	if (tagOf(a) !== tagOf(b)) return false
+	if (strict && Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false
 	if (seen.some(([x, y]) => x === a && y === b)) return true
 	const within: Array<[unknown, unknown]> = [...seen, [a, b]]
 	if (a instanceof Date) return a.getTime() === (b as Date).getTime()
 	if (a instanceof RegExp) return String(a) === String(b)
 	if (a instanceof Error && b instanceof Error && (a.message !== b.message || a.name !== b.name)) return false
 	if (a instanceof ArrayBuffer || ArrayBuffer.isView(a)) {
-		const bytes = (v: unknown) =>
-			v instanceof ArrayBuffer ? new Uint8Array(v) : new Uint8Array((v as ArrayBufferView).buffer, (v as ArrayBufferView).byteOffset, (v as ArrayBufferView).byteLength)
-		const x = bytes(a)
-		const y = bytes(b)
+		const x = bytesOf(a)
+		const y = bytesOf(b as ArrayBuffer | ArrayBufferView)
 		return x.length === y.length && x.every((byte, i) => byte === y[i])
 	}
 	if (Array.isArray(a)) {
 		const other = b as Array<unknown>
 		if (a.length !== other.length) return false
-		if (!a.every((item, i) => equals(item, other[i], within))) return false
+		for (let i = 0; i < a.length; i++) {
+			if (strict && i in a !== i in other) return false
+			if (!equals(a[i], other[i], strict, within)) return false
+		}
 	} else if (a instanceof Set) {
 		const other = b as Set<unknown>
 		if (a.size !== other.size) return false
-		if (![...a].every((item) => other.has(item) || [...other].some((o) => equals(item, o, within)))) return false
-		return true
+		return [...a].every((item) => other.has(item) || [...other].some((o) => equals(item, o, strict, within)))
 	} else if (a instanceof Map) {
 		const other = b as Map<unknown, unknown>
 		if (a.size !== other.size) return false
-		return [...a].every(([key, value]) => other.has(key) && equals(value, other.get(key), within))
+		return [...a].every(([key, value]) => other.has(key) && equals(value, other.get(key), strict, within))
 	} else if (isIterableObject(a) && isIterableObject(b as object)) {
 		if (a.constructor !== (b as object).constructor) return false
 		const x = [...a]
 		const y = [...(b as Iterable<unknown>)]
-		if (x.length !== y.length || !x.every((item, i) => equals(item, y[i], within))) return false
+		if (x.length !== y.length || !x.every((item, i) => equals(item, y[i], strict, within))) return false
 	}
-	const keysA = ownKeys(a, false)
-	const keysB = ownKeys(b, false)
+	const keysA = ownKeys(a, strict)
+	const keysB = ownKeys(b, strict)
 	if (keysA.length !== keysB.length) return false
 	return keysA.every(
-		(key) => keysB.includes(key) && equals((a as Record<string | symbol, unknown>)[key], (b as Record<string | symbol, unknown>)[key], within)
+		(key) =>
+			keysB.includes(key) &&
+			equals((a as Record<string | symbol, unknown>)[key], (b as Record<string | symbol, unknown>)[key], strict, within)
 	)
 }
 
-/** vitest's `toMatchObject`: every property `expected` names matches, recursively; arrays element by element. */
+/** An object `toMatchObject` compares by the properties it names: not an array, a date, a pattern, an error or bytes. */
+const isObjectWithKeys = (value: unknown): value is object =>
+	value !== null &&
+	typeof value === "object" &&
+	!Array.isArray(value) &&
+	!(value instanceof Date) &&
+	!(value instanceof RegExp) &&
+	!(value instanceof Error) &&
+	!(value instanceof ArrayBuffer) &&
+	!ArrayBuffer.isView(value) &&
+	!(value instanceof Map) &&
+	!(value instanceof Set)
+
+/**
+ * vitest's `toMatchObject`: an object matches by the properties `expected` names, recursively; an array element by
+ * element, of the same length; a Map by the same keys and matching values, a Set by a matching element for each, both
+ * of the same size; an error by its name, its message and the properties it names; bytes, a date or a pattern by
+ * `toEqual`.
+ */
 const matches = (actual: unknown, expected: unknown): boolean => {
 	if (Array.isArray(expected)) {
 		return Array.isArray(actual) && actual.length === expected.length && expected.every((item, i) => matches(actual[i], item))
 	}
-	if (expected !== null && typeof expected === "object" && !(expected instanceof Date) && !(expected instanceof RegExp)) {
+	if (expected instanceof Map) {
+		return (
+			actual instanceof Map &&
+			actual.size === expected.size &&
+			[...expected].every(([key, value]) => actual.has(key) && matches(actual.get(key), value))
+		)
+	}
+	if (expected instanceof Set) {
+		return actual instanceof Set && actual.size === expected.size && [...expected].every((item) => [...actual].some((a) => matches(a, item)))
+	}
+	if (expected instanceof Error) {
+		return (
+			actual instanceof Error &&
+			actual.name === expected.name &&
+			actual.message === expected.message &&
+			ownKeys(expected, true).every((key) => key in actual && matches((actual as never)[key], (expected as never)[key]))
+		)
+	}
+	if (isObjectWithKeys(expected)) {
 		if (actual === null || typeof actual !== "object") return false
 		return ownKeys(expected, true).every(
 			(key) =>
@@ -245,7 +291,7 @@ type Matcher = (actual: unknown, ...expected: Array<unknown>) => { readonly pass
 const matchers: Record<string, Matcher> = {
 	toBe: (actual, expected) => ({ pass: Object.is(actual, expected), says: `to be ${show(expected)}` }),
 	toEqual: (actual, expected) => ({ pass: equals(actual, expected), says: `to equal ${show(expected)}` }),
-	toStrictEqual: (actual, expected) => ({ pass: equals(actual, expected), says: `to strictly equal ${show(expected)}` }),
+	toStrictEqual: (actual, expected) => ({ pass: equals(actual, expected, true), says: `to strictly equal ${show(expected)}` }),
 	toMatchObject: (actual, expected) => ({ pass: matches(actual, expected), says: `to match ${show(expected)}` }),
 	toContain: (actual, item) => ({ pass: contains(actual, item), says: `to contain ${show(item)}` }),
 	toHaveLength: (actual, length) => ({ pass: lengthOf(actual) === length, says: `to have length ${String(length)}` }),
@@ -283,7 +329,7 @@ const assertion = (actual: unknown, message: string | undefined, negated: boolea
 				const matcher = matchers[key]
 				if (matcher === undefined) {
 					return () => {
-						throw new AssertionError(`the Worker's expect has no matcher ${key}`)
+						throw new AssertionError(`matcher ${key} isn't supported in workerd`)
 					}
 				}
 				return (...expected: Array<unknown>) => {

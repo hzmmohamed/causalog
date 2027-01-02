@@ -46,6 +46,9 @@ describe("the Durable Object shim", () => {
 			expect(storage.sql.exec("INSERT INTO scans VALUES (3); SELECT n FROM scans WHERE n > ?", 1).toArray()).toEqual([{ n: 2 }, { n: 3 }])
 			expect(() => storage.sql.exec("INSERT INTO scans VALUES (?); SELECT 1", 4)).toThrow(/only the last statement can have parameters/)
 			expect(() => storage.sql.exec("SELECT ':not a parameter' AS s; SELECT ? AS n", 5).toArray()).not.toThrow()
+			// Nor is a sign in a comment, or a `$` inside a name.
+			expect(() => storage.sql.exec("SELECT 1 AS a$b /* :c ? */; -- @d\nSELECT ? AS n", 6).toArray()).not.toThrow()
+			expect(() => storage.sql.exec("SELECT $x AS v; SELECT 1", 7)).toThrow(/only the last statement can have parameters/)
 			expect(stored(storage)).toEqual([1, 2, 3])
 		})
 	)
@@ -65,6 +68,23 @@ describe("the Durable Object shim", () => {
 			expect(kept(undefined)).toEqual({ v: null, t: "null" })
 			expect(kept(7)).toEqual({ v: 7, t: "real" })
 			expect(() => storage.sql.exec("SELECT ? AS v", 1n)).toThrow(TypeError)
+		})
+	)
+
+	it(
+		"refuses a LIKE or GLOB pattern over 50 bytes itself, and matches as SQLite does below it",
+		withStorage((storage) => {
+			const like = (pattern: string, escape?: string) =>
+				escape === undefined
+					? storage.sql.exec<{ m: number }>("SELECT 'a_c' LIKE ? AS m", pattern).one().m
+					: storage.sql.exec<{ m: number }>("SELECT 'a_c' LIKE ? ESCAPE ? AS m", pattern, escape).one().m
+			// The shim's own refusal, whatever this Node's node:sqlite passes on to SQLite's limit.
+			expect(() => like(`${"a".repeat(50)}%`)).toThrow(/LIKE or GLOB pattern too complex.*Limits.likePatternBytes/)
+			expect(() => storage.sql.exec("SELECT 'abc' GLOB ? AS m", `${"a".repeat(50)}*`).toArray()).toThrow(/LIKE or GLOB pattern too complex.*Limits.likePatternBytes/)
+			expect(like(`${"a".repeat(49)}%`)).toBe(0)
+			expect([like("A%"), like("a\\_c", "\\"), like("ab_", "\\"), like("_")]).toEqual([1, 1, 0, 0])
+			expect(storage.sql.exec<{ m: number }>("SELECT 'abc' GLOB 'a*' AS g, 'abc' GLOB 'A*' AS m").one()).toEqual({ g: 1, m: 0 })
+			expect(storage.sql.exec("SELECT NULL LIKE 'a' AS m").one()).toEqual({ m: null })
 		})
 	)
 
