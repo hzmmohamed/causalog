@@ -16,15 +16,15 @@ import { describe, expect, it } from "@effect/vitest"
 import { Cause, DateTime, Effect, Exit, Layer, Logger, References, Schema as S, Stream } from "effect"
 
 import { differential } from "@causalog/testing/store"
-import { Deployment, EventStore, EventStoreReader, EventStoreWriter, Model, Registry } from "causalog"
-import { AliasTable, DraftEventChain, Prunable, Sequenced, sequencePosition } from "causalog/store"
+import { Deployment, EventStore, Model, Registry } from "causalog"
+import { DraftEventChain, EventStoreReader, EventStoreWriter, Prunable, Sequenced, sequencePosition } from "causalog/store"
 import { hashEvent } from "causalog/store/authoring"
 import { DeviceLedger, QuarantineStore, SyncInbox, SyncStatus } from "causalog/sync-ports"
 import * as Do from "../index.js"
 import { DurableObjectStorage } from "../testing.js"
 
 import type { Context } from "effect"
-import type { Store } from "causalog/store"
+import type { Store, Wake } from "causalog/store"
 import type { FetchEventResponse } from "causalog/sync-ports"
 import type { DurableObjectStorage as ObjectStorage } from "../index.js"
 
@@ -45,11 +45,14 @@ const kit = Model.kit(notes)
 const everything = kit.Filter.tag("ProjectOpened", "NoteWritten", "Attachment", "Pair")
 const model = Model.make("Notes", { events: notes, commands: [], queries: [], rules: [] })
 
+/** Every event occurs at one fixed time, so a chain appended again has the same ids. */
+const occurredAt = DateTime.makeUnsafe(Date.UTC(2027, 0, 1))
+
 /** A project of `name` with a note per text in `texts`: `1 + texts.length` events. */
 const projectWith = (name: string, texts: ReadonlyArray<string>) => {
-	let chain = DraftEventChain.make(notes).add("project", { tag: "ProjectOpened", payload: { name }, backlinks: {} })
+	let chain = DraftEventChain.make(notes).add("project", { tag: "ProjectOpened", payload: { name }, backlinks: {}, occurredAt })
 	texts.forEach((text) => {
-		chain = chain.add((ctx) => ({ tag: "NoteWritten" as const, payload: { text }, backlinks: { project: ctx.refs.project } }))
+		chain = chain.add((ctx) => ({ tag: "NoteWritten" as const, payload: { text }, backlinks: { project: ctx.refs.project }, occurredAt }))
 	})
 	return chain
 }
@@ -58,11 +61,11 @@ const projectWith = (name: string, texts: ReadonlyArray<string>) => {
 const projects = (prefix: string, n: number) =>
 	DraftEventChain.concat(
 		Array.from({ length: n }, (_, i) =>
-			DraftEventChain.make(notes).add({ tag: "ProjectOpened", payload: { name: `${prefix}-${i}` }, backlinks: {} })
+			DraftEventChain.make(notes).add({ tag: "ProjectOpened", payload: { name: `${prefix}-${i}` }, backlinks: {}, occurredAt })
 		)
 	)
 
-const append = <C extends Parameters<EventStore["Service"]["append"]>[0]>(chain: C) =>
+const append = (chain: ReturnType<typeof projectWith> | ReturnType<typeof projects>) =>
 	Effect.flatMap(EventStore, (store) => store.append(chain))
 
 /** Every event the store holds, as stored, in its order. */
@@ -215,6 +218,27 @@ const rollingBack = (inner: ObjectStorage) => {
 	return { storage, arm: () => void (armed = true) }
 }
 
+/**
+ * What these tests call of `UnitStore`, in the block's names. Each test takes `Do.UnitStore` as this: once it is
+ * built, the assignment checks that its layer takes these options and needs nothing but them.
+ */
+interface UnitStoreCalls {
+	readonly layer: (
+		registry: Registry.Any,
+		options: {
+			readonly storage: ObjectStorage
+			readonly epoch?: number
+			readonly onAppended?: (signal: Wake.Signal) => Effect.Effect<void>
+		}
+	) => Layer.Layer<Store.Hub, unknown, never>
+	readonly describe: () => {
+		readonly table: string
+		readonly layout: number
+		readonly ddlHash: string
+		readonly syncTable: boolean
+	}
+}
+
 // ---------------------------------------------------------------------------
 // The criteria
 // ---------------------------------------------------------------------------
@@ -225,9 +249,10 @@ describe("#217: the unit store", () => {
 		() =>
 			Effect.gen(function* () {
 				// @ts-expect-error #217: not built yet
-				const UnitStore = Do.UnitStore
+				const UnitStore: UnitStoreCalls = Do.UnitStore
 
-				// The layer needs nothing but the storage, and provides every service of a hub's store.
+				// The layer needs nothing but the storage, and provides every service of a hub's store: its type says so, and
+				// each public one is there (the alias table has no public tag).
 				const storage = yield* freshStorage
 				const layer: Layer.Layer<Store.Hub, unknown, never> = UnitStore.layer(notes, { storage })
 				const services: Context.Context<Store.Hub> = yield* Layer.build(layer)
@@ -237,7 +262,6 @@ describe("#217: the unit store", () => {
 					writer: EventStoreWriter,
 					sequenced: Sequenced,
 					prunable: Prunable,
-					aliases: AliasTable,
 					inbox: SyncInbox,
 					status: SyncStatus,
 					ledger: DeviceLedger,
@@ -258,25 +282,24 @@ describe("#217: the unit store", () => {
 				expect(opened.length).toBeGreaterThanOrEqual(40)
 
 				// Built again on the same storage: every event, the same head, and a position issued before still holds.
+				const kept = yield* freshStorage
 				const first = yield* Effect.gen(function* () {
 					yield* append(projectWith("alpha", ["one", "two"]))
 					const issued = yield* append(projectWith("beta", ["three"]))
 					return { events: (yield* held).map((event) => String(event.id)), head: yield* headNow, position: issued.position }
-				}).pipe(Effect.provide(Layer.fresh(UnitStore.layer(notes, { storage }))))
+				}).pipe(Effect.provide(Layer.fresh(UnitStore.layer(notes, { storage: kept }))))
 				expect(first.events).toHaveLength(5)
 
 				const again = yield* Effect.gen(function* () {
 					const store = yield* EventStore
+					const events = (yield* held).map((event) => String(event.id))
+					const head = yield* headNow
 					yield* append(projectWith("gamma", ["four"]))
 					const after = yield* Stream.runCollect(store.queryEncoded(everything, { from: first.position }))
-					return {
-						events: (yield* held).map((event) => String(event.id)),
-						head: yield* headNow,
-						after: Array.from(after, (event) => event.tag).sort(),
-					}
-				}).pipe(Effect.provide(Layer.fresh(UnitStore.layer(notes, { storage }))))
-				expect(again.events.slice(0, 5)).toEqual(first.events)
-				expect(again.head).toBe(first.head + 2)
+					return { events, head, after: Array.from(after, (event) => event.tag).sort() }
+				}).pipe(Effect.provide(Layer.fresh(UnitStore.layer(notes, { storage: kept }))))
+				expect(again.events).toEqual(first.events)
+				expect(again.head).toBe(first.head)
 				expect(again.after).toEqual(["NoteWritten", "ProjectOpened"])
 			}).pipe(Effect.scoped),
 		60_000
@@ -285,7 +308,7 @@ describe("#217: the unit store", () => {
 	it.live.fails("#217: a unit written by a newer version is refused and left as it was", () =>
 		Effect.gen(function* () {
 			// @ts-expect-error #217: not built yet
-			const UnitStore = Do.UnitStore
+			const UnitStore: UnitStoreCalls = Do.UnitStore
 
 			// What the store's code says of its layout, without a storage, and what a manifest records of it.
 			const described: { readonly table: string; readonly layout: number; readonly ddlHash: string; readonly syncTable: boolean } =
@@ -341,7 +364,7 @@ describe("#217: the unit store", () => {
 	it.live.fails("#217: after a restore under a new epoch, positions from before are refused", () =>
 		Effect.gen(function* () {
 			// @ts-expect-error #217: not built yet
-			const UnitStore = Do.UnitStore
+			const UnitStore: UnitStoreCalls = Do.UnitStore
 
 			const dir = yield* scratchDir
 			const storage = yield* fileStorage(join(dir, "unit.sqlite"))
@@ -394,14 +417,14 @@ describe("#217: the unit store", () => {
 	it.live.fails("#217: onAppended runs once after each commit that stored something", () =>
 		Effect.gen(function* () {
 			// @ts-expect-error #217: not built yet
-			const UnitStore = Do.UnitStore
+			const UnitStore: UnitStoreCalls = Do.UnitStore
 
 			const { storage, arm } = rollingBack(yield* freshStorage)
-			const signals: Array<Store.Wake.Signal> = []
+			const signals: Array<Wake.Signal> = []
 			/** What the store held when each signal came. */
 			const seenAtSignal: Array<number> = []
 			let services: Context.Context<Store.Hub> | undefined
-			const onAppended = (signal: Store.Wake.Signal) =>
+			const onAppended = (signal: Wake.Signal) =>
 				Effect.gen(function* () {
 					signals.push(signal)
 					if (services !== undefined) seenAtSignal.push(yield* Effect.orDie(heldCount).pipe(Effect.provideContext(services)))
@@ -463,7 +486,7 @@ describe("#217: the unit store", () => {
 	it.live.fails("#217: an event too large for a Durable Object is refused by name before anything is written", () =>
 		Effect.gen(function* () {
 			// @ts-expect-error #217: not built yet
-			const UnitStore = Do.UnitStore
+			const UnitStore: UnitStoreCalls = Do.UnitStore
 
 			const storage = yield* freshStorage
 			const services: Context.Context<Store.Hub> = yield* Layer.build(Layer.fresh(UnitStore.layer(notes, { storage })))
@@ -517,7 +540,7 @@ describe("#217: the unit store", () => {
 	it.live.fails("#217: a unit says when it is nearly full", () =>
 		Effect.gen(function* () {
 			// @ts-expect-error #217: not built yet
-			const UnitStore = Do.UnitStore
+			const UnitStore: UnitStoreCalls = Do.UnitStore
 
 			/** The warnings of building a unit reporting `size` bytes and appending to it 21 times, after the first and in all. */
 			const appendsAt = (size: number) =>
