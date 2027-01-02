@@ -39,7 +39,7 @@ import { Effect } from "effect"
 import * as Story from "../Story.js"
 import * as Explore from "./Explore.js"
 
-import type { EventStore, Reaction } from "causalog"
+import type { Actor, EventStore, Reaction } from "causalog"
 import type * as Rules from "./Rules.js"
 
 /**
@@ -47,8 +47,8 @@ import type * as Rules from "./Rules.js"
  * @experimental
  */
 export interface ShrinkOptions {
-	/** The setup the counterexample was found from (run at logical time 0). */
-	readonly setup?: Effect.Effect<unknown, unknown, EventStore>
+	/** The setup the counterexample was found from (run at logical time 0, as the caller's actor, else the system actor `"causalog/testing"`). */
+	readonly setup?: Effect.Effect<unknown, unknown, EventStore | Actor.Actor>
 	/** Per command name: how its inputs are formed (`Explore.CommandInputs`), for payload shrinking. */
 	readonly inputs?: Readonly<Record<string, Explore.CommandInputs>>
 	/** The most candidates replayed (default 1 000). */

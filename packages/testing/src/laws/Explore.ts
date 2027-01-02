@@ -56,6 +56,8 @@
  * @experimental
  */
 import { Actor, EventStore, Model } from "causalog"
+
+import { asSetupActor } from "../internal/setupActor.js"
 import type { Reaction, Requirement } from "causalog"
 import { makeLineageEventFilter, Sequenced, sequencePosition } from "causalog/store"
 import { filterMatcher } from "causalog/store/authoring"
@@ -251,8 +253,8 @@ export interface ExploreOptions {
 	readonly commands?: ReadonlyArray<string>
 	/** Per command name: how its inputs are formed. */
 	readonly inputs?: Readonly<Record<string, CommandInputs>>
-	/** Runs on the empty store before every sequence (seed events, say). */
-	readonly setup?: Effect.Effect<unknown, unknown, EventStore>
+	/** Runs on the empty store before every sequence (seed events, say), as the caller's actor, else the system actor `"causalog/testing"`. */
+	readonly setup?: Effect.Effect<unknown, unknown, EventStore | Actor.Actor>
 	/**
 	 * The reactions that run in the model: each event a sequence appends that one's filter matches is a step of
 	 * its own (see the module comment). The setup's events set a reaction off only with `from: "beginning"`.
@@ -872,7 +874,7 @@ const searchSpace = (model: ModelCommands, options: ExploreOptions) =>
 				const sequenced = yield* Sequenced
 				const position = Effect.orDie(sequenced.head.current)
 				if (options.setup !== undefined)
-					yield* Effect.orDie(options.setup).pipe(Effect.provideService(Clock.Clock, fixedClock(0)))
+					yield* Effect.orDie(asSetupActor(options.setup)).pipe(Effect.provideService(Clock.Clock, fixedClock(0)))
 				const positions = [yield* position]
 				for (const taken of sequence) {
 					yield* runTaken(taken.decision, taken.time)
@@ -1101,7 +1103,7 @@ export const replay = <A, E>(
 ): Effect.Effect<A, E> =>
 	Effect.gen(function* () {
 		if (options.setup !== undefined)
-			yield* Effect.orDie(options.setup).pipe(Effect.provideService(Clock.Clock, fixedClock(0)))
+			yield* Effect.orDie(asSetupActor(options.setup)).pipe(Effect.provideService(Clock.Clock, fixedClock(0)))
 		for (const step of steps) {
 			const trigger = step.plan.reaction
 			if (trigger !== undefined) {

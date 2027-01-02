@@ -55,6 +55,9 @@
  * @experimental
  */
 import { EventStore } from "causalog"
+import type { Actor } from "causalog"
+
+import { asSetupActor } from "../internal/setupActor.js"
 import { makeLineageEventFilter } from "causalog/store"
 import { sequenceOf } from "causalog/internal"
 import { eventIdFields, Footprint, leavesOf, paramsFor } from "../internal/coreSource.js"
@@ -114,9 +117,9 @@ export interface CheckOptions extends Explore.ExploreOptions {
 	 * default `setup`. A command whose event-id input names a tag the setup
 	 * holds no event of cannot be probed over it; give a richer store here
 	 * (a loan for a command that takes one) without changing where the
-	 * exploration starts.
+	 * exploration starts. It runs as the caller's actor, else the system actor `"causalog/testing"`.
 	 */
-	readonly footprintSetup?: Effect.Effect<unknown, unknown, EventStore>
+	readonly footprintSetup?: Effect.Effect<unknown, unknown, EventStore | Actor.Actor>
 }
 
 /**
@@ -293,7 +296,8 @@ interface Footprints {
 const footprintsOf = (model: RuleModel, options: CheckOptions) =>
 	Effect.gen(function* () {
 		const names = options.commands ?? Object.keys(model.commands)
-		const setup = options.footprintSetup ?? options.setup
+		const given = options.footprintSetup ?? options.setup
+		const setup = given === undefined ? undefined : asSetupActor(given)
 		const commands = yield* Effect.forEach(names, (name) => {
 			const command = model.commands[name]
 			return command === undefined

@@ -52,6 +52,9 @@
  * @experimental
  */
 import { EventStore, Model } from "causalog"
+import type { Actor } from "causalog"
+
+import { asSetupActor } from "../internal/setupActor.js"
 import { Sequenced } from "causalog/store"
 import { sequenceOf } from "causalog/internal"
 import { Memory } from "causalog/memory"
@@ -159,8 +162,8 @@ const transportOf = (transport: ReplicasOptions["transport"]): Transport =>
 export interface ReplicasOptions {
 	/** How many replicas, `k` (default 3). */
 	readonly replicas?: number
-	/** Runs on every replica at logical time 0 (seed events, say): the replicas start equal. */
-	readonly setup?: Effect.Effect<unknown, unknown, EventStore>
+	/** Runs on every replica at logical time 0 (seed events, say), as the caller's actor, else the system actor `"causalog/testing"`: the replicas start equal. */
+	readonly setup?: Effect.Effect<unknown, unknown, EventStore | Actor.Actor>
 	/** The commands placed on replicas, by name (default: every command of the registry). */
 	readonly commands?: ReadonlyArray<string>
 	/** Per command name: how its inputs are formed (as {@link Explore.ExploreOptions.inputs}). */
@@ -472,7 +475,7 @@ export const make = (
 			})
 
 		if (options.setup !== undefined) {
-			const setup = options.setup
+			const setup = asSetupActor(options.setup)
 			yield* Effect.forEach(stores, (_, r) =>
 				on(r, Effect.orDie(setup).pipe(Effect.provideService(Clock.Clock, Explore.fixedClock(0)))),
 			{ discard: true })
