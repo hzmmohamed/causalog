@@ -54,8 +54,8 @@ const appendCounting = (
 		return { appended: result.all.length, bound, rows: rows[0]!.n }
 	}).pipe(Effect.provide(Layer.provideMerge(layer, SqliteClient.layer({ filename: ":memory:" }))))
 
-describe("#501: the SQLite store with maxBoundParameters 100", () => {
-	it.effect("#501: the SQLite store with maxBoundParameters 100 binds at most 100 parameters a statement", () =>
+describe("#501: the Durable Object's SQLite store", () => {
+	it.effect("#501: a Durable Object's SQLite store binds at most 100 parameters a statement", () =>
 		Effect.gen(function* () {
 			const sixty = yield* appendCounting(Sqlite.layer(registry, { maxBoundParameters: 100 }), 60)
 			expect(sixty.appended).toBe(60)
