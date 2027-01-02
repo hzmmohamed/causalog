@@ -341,6 +341,19 @@ const eventually = (what: string, condition: () => boolean, ms = 10_000) =>
 		}
 	})
 
+/** Waits until no socket of `pairs` has been sent anything for 50 ms; at most 5 seconds. */
+const quiet = (pairs: ReadonlyArray<Pair>) =>
+	Effect.gen(function* () {
+		const until = Date.now() + 5_000
+		let last = -1
+		while (Date.now() < until) {
+			const now = pairs.reduce((sum, pair) => sum + pair.sent.length + pair.received.length, 0)
+			if (now === last) return
+			last = now
+			yield* Effect.promise(() => new Promise((resolve) => setTimeout(resolve, 50)))
+		}
+	})
+
 /** Runs a test's program on the live clock, its scope closed at the end. */
 const run = <A, E>(program: Effect.Effect<A, E, Scope.Scope>) => Effect.runPromise(Effect.scoped(program))
 
@@ -563,7 +576,13 @@ describe("#218: the unit's events over WebSockets", () => {
 					const unit = yield* unitOn(storage)
 					const within = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provide(effect, unit)
 					const link: Link = { bridge: undefined }
-					const { port, pairs } = socketsPort(link)
+					// Whatever the client's own messages say: from the first, each asks for every event.
+					const { port, pairs } = socketsPort(link, (pair) => {
+						pair.rewrite = (message) => {
+							const parsed = JSON.parse(message) as Record<string, unknown>
+							return JSON.stringify({ ...parsed, filter: "everything", tags: ["MemberJoined", "FineCharged"], tag: "MemberJoined" })
+						}
+					})
 					const asked: Array<Request> = []
 					// @ts-expect-error #218: not built yet
 					const making: Making = Do.Subscriptions.make(library, { sockets: port, filter: byDesk(asked) })
@@ -578,11 +597,6 @@ describe("#218: the unit's events over WebSockets", () => {
 					yield* eventually("the books socket is open", () => pairs.length === 1)
 					expect(sent).toHaveLength(1)
 					expect(asked).toContain(sent[0])
-					// Whatever the client's own messages say.
-					pairs[0]!.rewrite = (message) => {
-						const parsed = JSON.parse(message) as Record<string, unknown>
-						return JSON.stringify({ ...parsed, filter: "everything", tags: ["MemberJoined", "FineCharged"], tag: "MemberJoined" })
-					}
 					yield* within(appendOne("BookAdded", 1))
 					yield* within(appendOne("MemberJoined", 2))
 					yield* within(appendOne("FineCharged", 3))
@@ -595,6 +609,9 @@ describe("#218: the unit's events over WebSockets", () => {
 						["BookAdded", 5],
 						["BookAdded", 7],
 					])
+					// The object had the rewritten messages, the first among them.
+					expect(pairs[0]!.received.length).toBeGreaterThan(0)
+					for (const message of pairs[0]!.received) expect(message).toContain('"filter":"everything"')
 
 					// A filter that refuses answers the upgrade with its status, and no socket is accepted.
 					for (const [desk, status] of [
@@ -646,15 +663,19 @@ describe("#218: the unit's events over WebSockets", () => {
 					yield* eventually("50 sockets open", () => pairs.length === 50)
 					const booksPairs = pairs.filter((_, i) => clients[i]!.desk === "books")
 					const membersPairs = pairs.filter((_, i) => clients[i]!.desk === "members")
-					const messagesTo = (group: ReadonlyArray<Pair>) => group.map((pair) => pair.eventMessages.length)
+					// Every message each socket is sent, counted from once the connections are quiet.
+					yield* quiet(pairs)
+					const before = new Map(pairs.map((pair) => [pair, pair.sent.length]))
+					const messagesTo = (group: ReadonlyArray<Pair>) => group.map((pair) => pair.sent.length - before.get(pair)!)
 
-					// One append: one message to each of the 25 books sockets; the members sockets' first is their own.
+					// One append: one message to each of the 25 books sockets and none to the members sockets; then theirs.
 					yield* within(appendOne("BookAdded", 1))
 					yield* eventually("each books socket has one message", () => messagesTo(booksPairs).every((m) => m === 1))
+					expect(messagesTo(membersPairs)).toEqual(Array.from({ length: 25 }, () => 0))
 					yield* within(appendOne("MemberJoined", 2))
 					yield* eventually("each members socket has one message", () => messagesTo(membersPairs).every((m) => m === 1))
 					expect(messagesTo(booksPairs)).toEqual(Array.from({ length: 25 }, () => 1))
-					for (const pair of membersPairs) expect(pair.eventMessages[0]).not.toContain('"BookAdded"')
+					for (const pair of membersPairs) expect(pair.sent.slice(before.get(pair)!).join("\n")).not.toContain('"BookAdded"')
 					yield* eventually("every client has its event", () => clients.every((c) => c.got.length === 1))
 					for (const client of clients) {
 						expect(client.got.map(tagOf)).toEqual([client.desk === "books" ? "BookAdded" : "MemberJoined"])
@@ -676,7 +697,7 @@ describe("#218: the unit's events over WebSockets", () => {
 					broken.sendThrows = true
 					const stored = yield* Effect.exit(within(appendOne("BookAdded", 4)))
 					expect(Exit.isSuccess(stored)).toBe(true)
-					yield* eventually("the other 24 have it", () => booksPairs.slice(1).every((pair) => pair.eventMessages.length === 3))
+					yield* eventually("the other 24 have it", () => messagesTo(booksPairs.slice(1)).every((m) => m === 3))
 					yield* eventually("the broken socket is closed", () => broken.closedByObject !== undefined)
 					expect(broken.open).toBe(false)
 					expect(messagesTo(membersPairs)).toEqual(Array.from({ length: 25 }, () => 1))
