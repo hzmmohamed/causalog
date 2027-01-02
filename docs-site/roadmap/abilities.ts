@@ -66,7 +66,7 @@ export const areas: ReadonlyArray<Area> = [
 			{ text: "Devices sync through a hub, offline first", issues: [], done: true },
 			{ text: "A device set up in one call", polish: true, issues: [368, 432, 433, 494, 533, 535] },
 			{ text: "A device follows the hub's rewrites", issues: [482] },
-			{ text: "The hub on a Durable Object", issues: [222] },
+			{ text: "The hub on a Durable Object", issues: [222], done: true },
 			{ text: "Pair a device with its own key", issues: [252, 253] },
 		],
 	},

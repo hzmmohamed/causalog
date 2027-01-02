@@ -15,7 +15,8 @@
  *    and its hub, on the memory store, refuses a fetch of an unknown event with the core's own
  *    `EventNotFound` (the sync ports use the core's errors, not copies).
  * 4a. The built @causalog/do (C02), loaded the same two ways from its own directory: its root gives the limits
- *    and no Node built-in's code, and its `./testing` shim stores a row and refuses a `BEGIN` and 101 bound parameters.
+ *    and no Node built-in's code, its `./testing` shim stores a row and refuses a `BEGIN` and 101 bound parameters,
+ *    and its `./sync` entry (C11) makes a hub over `@causalog/sync`.
  * 5. The built projection packages (T45b), each loaded from its own directory: every entry of `@causalog/projection`
  *    (both ways), `-postgres`, `-postgraphile` and `-hosting` (as ESM: they ship no CommonJS, since effect-qb ships
  *    none) loads and exports namespaces only, and the modules they share exist once (`@causalog/projection-postgres`'s `Parse.DdlUnparsable` is the pure package's
@@ -172,7 +173,17 @@ const refuses = (f) => { try { f() } catch { return true } return false }
 if (!refuses(() => storage.sql.exec("BEGIN"))) throw new Error("the shim ran BEGIN")
 if (!refuses(() => storage.sql.exec("SELECT 1", ...Array.from({ length: 101 }, () => 1)))) throw new Error("the shim bound 101 parameters")
 storage.close()
-console.log("  @causalog/do: its root gives the limits; its shim stores a row and refuses BEGIN and 101 parameters")
+const { SyncHub } = ${load}("@causalog/do/sync")
+const { BackupSafe: DoBackupSafe, Receive: DoReceive, Admission: DoAdmission } = ${load}("@causalog/sync/hub")
+const { Registry: DoRegistry } = ${load}("causalog")
+const doRegistry = DoRegistry.define({})
+const doHub = SyncHub.make(doRegistry, {
+	admit: DoAdmission.make(doRegistry, { standing: () => undefined }),
+	receive: DoReceive.everything,
+	backupSafe: DoBackupSafe.atHead,
+})
+if (typeof doHub.fetch !== "function") throw new Error("@causalog/do/sync's hub has no fetch")
+console.log("  @causalog/do: its root gives the limits; its shim stores a row and refuses BEGIN and 101 parameters; ./sync makes a hub")
 `;
 
 /** A projection package's entries, as specifiers, from its own `package.json`. */

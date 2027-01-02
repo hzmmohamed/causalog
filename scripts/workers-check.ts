@@ -109,6 +109,7 @@ const ENTRIES: EntryTable = {
 	kv: { ".": { kind: "clean" } },
 	do: {
 		".": { kind: "clean" },
+		"./sync": { kind: "clean" },
 		"./testing": { kind: "node-only", why: "the Durable Object shim, over node:sqlite" },
 	},
 	atom: { ".": { kind: "clean" } },

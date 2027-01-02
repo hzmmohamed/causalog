@@ -63,18 +63,20 @@ const serves = (hub: Registry.Any, unit: Registry.Any): boolean => {
  *
  * The hub's instance, which a device's handshake reads, is the unit's: a point-in-time restore of the object, after
  * which the deploy raises the unit's `epoch`, makes it a new instance, and each device offers again the events
- * above the backup-safe watermark. Cloudflare keeps 30 days of restore points, so a `backupSafe` of
- * `BackupSafe.atHead` lets a device delete what a restore may take away; `BackupSafe.behind({ events })` with a
- * window of more than 30 days of writes keeps it.
+ * above the backup-safe watermark. Cloudflare keeps 30 days of restore points, so `backupSafe` is
+ * `BackupSafe.behind({ events })` with more than 30 days of the unit's writes: `BackupSafe.atHead` would let a device
+ * delete what a restore takes away.
  *
  * **Example** (The hub of a Durable Object, in its class)
  *
- * ```ts example
+ * ```ts
  * import { Effect, Layer, ManagedRuntime, Schema as S } from "effect"
  * import { Authentication, Registry } from "causalog"
  * import { UnitStore, type DurableObjectStorage } from "@causalog/do"
  * import { SyncHub } from "@causalog/do/sync"
  * import { Admission, BackupSafe, Quarantine, Receive } from "@causalog/sync/hub"
+ *
+ * import type { Store } from "causalog/store"
  *
  * const parcels = Registry.define({
  *   Shipping: { ParcelScanned: { payload: { ref: S.String }, oneFactPer: ["ref"], authoring: "device" } },
@@ -89,17 +91,19 @@ const serves = (hub: Registry.Any, unit: Registry.Any): boolean => {
  * })
  *
  * export class ShippingHub {
- *   readonly runtime
+ *   // Built once per wake of the object. The deploy raises UNIT_EPOCH after a point-in-time restore.
+ *   readonly runtime: ManagedRuntime.ManagedRuntime<Store.Hub | Authentication.Service, UnitStore.LayerError>
  *
  *   constructor(ctx: { readonly storage: DurableObjectStorage }, env: { readonly UNIT_EPOCH?: string }) {
  *     this.runtime = ManagedRuntime.make(
- *       UnitStore.layer(parcels, { storage: ctx.storage, epoch: Number(env.UNIT_EPOCH ?? "1") }).pipe(
- *         Layer.merge(Authentication.layer(Authentication.test({ "scanner-token": { subject: "scanner-1" } })))
+ *       Layer.merge(
+ *         UnitStore.layer(parcels, { storage: ctx.storage, epoch: Number(env.UNIT_EPOCH ?? "1") }),
+ *         Authentication.layer(Authentication.test({ "scanner-token": { subject: "scanner-1" } }))
  *       )
  *     )
  *   }
  *
- *   // Every request the Worker routes here is a sync RPC.
+ *   // Every request the Worker routes here is a sync RPC, as a device's Sync.http sends it.
  *   fetch(request: Request): Promise<Response> {
  *     return this.runtime.runPromise(hub.fetch(request))
  *   }
