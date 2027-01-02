@@ -39,7 +39,7 @@ const resultLine = (outcome: Outcome, surface: "HTTP" | "MCP"): Line => {
 		return surface === "HTTP"
 			? [{ text: `→ 200  causalog-commit-token: <position ${outcome.position}>`, kind: "muted" }]
 			: [{ text: `→ result: { ids, all, appended, position: <position ${outcome.position}> }`, kind: "muted" }]
-	const failure = `{"_tag":"${outcome.errorTypeName}","requirement":"${outcome.requirementName}"}`
+	const failure = `{"_tag":"${outcome.refusal._tag}","requirement":"${outcome.refusal.requirement}"}`
 	return surface === "HTTP"
 		? [{ text: `→ ${ErrorCatalogue.CommandRefused.http}  ${failure}`, kind: "muted" }]
 		: [{ text: `→ result: isError, ${failure}`, kind: "muted" }]

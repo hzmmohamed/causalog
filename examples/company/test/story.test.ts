@@ -118,8 +118,7 @@ describe("the story, step by step", () => {
 		expect(s.outcomes).toHaveLength(1)
 		expect(s.outcomes[0]).toMatchObject({
 			_tag: "Refused",
-			errorTypeName: "PackageAlreadyAssigned",
-			requirementName: "PackageIsUnassigned",
+			refusal: { _tag: "PackageAlreadyAssigned", requirement: "PackageIsUnassigned" },
 		})
 		expect(s.appended).toEqual([])
 		expect(s.changed).toEqual([])

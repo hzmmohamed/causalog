@@ -56,9 +56,8 @@ export type Outcome =
 			readonly _tag: "Refused"
 			readonly call: Call
 			readonly input: Record<string, unknown>
-			readonly requirementName: string
-			readonly errorTypeName: string
-			readonly message: string
+			/** The core's refusal: the name it refused with (`_tag`), which requirement, and why. */
+			readonly refusal: { readonly _tag: string; readonly requirement: string; readonly message: string }
 	  }
 
 /** One line of PKG-0041's timeline. */
@@ -271,9 +270,11 @@ export const snapshots: Effect.Effect<ReadonlyArray<Snapshot>> = Effect.gen(func
 					_tag: "Refused",
 					call,
 					input,
-					requirementName: failure.requirement ?? failure._tag ?? "unknown",
-					errorTypeName: failure._tag ?? "unknown",
-					message: failure.message ?? "",
+					refusal: {
+						_tag: failure._tag ?? "unknown",
+						requirement: failure.requirement ?? failure._tag ?? "unknown",
+						message: failure.message ?? "",
+					},
 				})
 			}
 		}
