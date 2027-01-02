@@ -280,7 +280,7 @@ describe("the reference pages", () => {
 		() => {
 			const dirs = packageDirs()
 			const entries = reportEntries()
-			expect(entries.length).toBe(35)
+			expect(entries.length).toBe(36)
 			const copied: Array<string> = []
 			const unsourced: Array<string> = []
 			for (const { pkg, source, page: file } of entries) {
@@ -333,10 +333,10 @@ describe("the reference pages", () => {
 
 			// One page per entry section of each report, internal entries included.
 			const entries = reportEntries()
-			expect(entries.length).toBe(35)
+			expect(entries.length).toBe(36)
 			expect(entries.map((e) => e.page).filter((file) => !pages.includes(file))).toEqual([])
 			const specs = readdirSync(join(root, "docs", "spec")).filter((file) => file.endsWith(".md"))
-			// 35 entry pages, the errors page and the specs.
+			// 36 entry pages, the errors page and the specs.
 			expect(pages.length).toBe(entries.length + 1 + specs.length)
 		},
 		180_000
