@@ -34,7 +34,7 @@ Source: `src/sync.ts` · 1 exports, 4 members
 | Name | Kind | Source |
 |---|---|---|
 | `SyncHub` | namespace | `src/SyncHub.ts` |
-| `SyncHub.Options` | type | `src/SyncHub.ts` |
+| `SyncHub.Options` | interface | `src/SyncHub.ts` |
 | `SyncHub.SyncHub` | interface | `src/SyncHub.ts` |
 | `SyncHub.make` | const | `src/SyncHub.ts` |
 

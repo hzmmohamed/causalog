@@ -261,13 +261,15 @@ On Cloudflare, the hub is a Durable Object: `SyncHub.make(registry, options)` of
 `Sync.layerHub(options)` on the object's unit store (`UnitStore.layer`), served over HTTP. Its
 `fetch(request)` answers a request from `Sync.http` on the unit in context, its caller authenticated by the
 `Authentication` in context, and it answers whatever path the object's class routes to it. The options are
-`Sync.layerHub`'s and judge the same way. The unit store is built once each time the object wakes. The hub is built for
+`Sync.layerHub`'s and judge the same way, with `SyncRpcMiddleware.layerAuthentication`'s two: `credential` (a cookie or
+a service-key header to read besides a bearer token) and `actor` (the caller's `Actor`, with its device or service
+principal and the application's `app`, which `admit` and `receive` are given). The unit store is built once each time the object wakes. The hub is built for
 each request and keeps nothing between requests, so a device goes on syncing after the object was evicted: the
 device ledger and the quarantine are in the unit's storage. An application without sync does not install
 `@causalog/sync`, because the hub is an entry of its own (`@causalog/do` takes `@causalog/sync` as an optional peer).
 
 ```text
-SyncHub.make(registry, { admit, receive, backupSafe, clockAhead? }): { fetch }
+SyncHub.make(registry, { admit, receive, backupSafe, clockAhead?, credential?, actor? }): { fetch }
   fetch(request: Request): Effect<Response, never, Store.Hub | Authentication.Service>
 
 in the object's class, once per wake:   ManagedRuntime.make(UnitStore.layer(registry, { storage: ctx.storage, epoch }) + the Authentication layer)
