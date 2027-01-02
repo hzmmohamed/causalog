@@ -251,15 +251,15 @@ export const deployCommands = (
 		(flags) =>
 			Effect.gen(function* () {
 				const env = options.env ?? process.env
-				const path = Option.isSome(flags.manifest)
-					? flags.manifest.value
-					: Option.getOrUndefined(Option.filter(Option.fromNullishOr(env["DEPLOYED_MANIFEST"]), (path) => path !== ""))
+				// An empty path (`--manifest "$UNSET"`, or an empty variable) is a missing one: never a first deploy.
+				const given = (path: string | undefined) => (path === undefined || path.trim() === "" ? undefined : path)
+				const path = Option.isSome(flags.manifest) ? given(flags.manifest.value) : given(env["DEPLOYED_MANIFEST"])
 				const url = Option.getOrUndefined(databaseUrl(env))
 				const missing = [
 					...(url === undefined ? ["set DATABASE_URL to the Postgres connection string"] : []),
 					...(path === undefined
 						? [
-								"pass --manifest <file> or set DEPLOYED_MANIFEST to the path where the deploys keep their manifest (deploy/manifest.json, say; with no file there, this is a first deploy)",
+								`${Option.isSome(flags.manifest) ? "--manifest is empty: " : ""}pass --manifest <file> or set DEPLOYED_MANIFEST to the path where the deploys keep their manifest (deploy/manifest.json, say; with no file there, this is a first deploy)`,
 							]
 						: []),
 				]

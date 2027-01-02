@@ -407,6 +407,9 @@ describe("#212: the deploy commands", () => {
 // The tests beyond the criteria read these too.
 import { chmodSync, readdirSync } from "node:fs"
 
+/** Under root, `chmod` does not stop a write, so the tests that make a write fail with it are skipped. */
+const asRoot = process.getuid?.() === 0
+
 /** A module in a scratch directory that re-exports the fixture's model with `deploy` as `source` writes it. */
 const moduleWith = (deploySource: string) => {
 	const file = join(scratch(), "module.ts")
@@ -449,6 +452,25 @@ describe("#212: the deploy commands, beyond the criteria", () => {
 			})
 		)
 
+		it.live("an empty --manifest is refused as a missing one, before the layout", () =>
+			Effect.gen(function* () {
+				const db = yield* freshDatabase
+				// What `--manifest "$MANIFEST"` becomes with the variable unset: no path, so no gate either.
+				for (const given of ["", "  "]) {
+					const run = yield* cli(["migrate", deployModule, "--manifest", given], { env: { DATABASE_URL: db.url } })
+					expect(run.code).toBe(1)
+					expect(run.err).toContain("--manifest is empty")
+				}
+				// The flag wins over the variable, so an empty one is refused even with DEPLOYED_MANIFEST set.
+				const withVariable = yield* cli(["migrate", deployModule, "--manifest", ""], {
+					env: { DATABASE_URL: db.url, DEPLOYED_MANIFEST: join(scratch(), "manifest.json") },
+				})
+				expect(withVariable.code).toBe(1)
+				expect(withVariable.err).toContain("--manifest is empty")
+				expect(yield* exists(db.url, `public.${Tally.tableName}`)).toBe(false)
+			})
+		)
+
 		it.live("migrate prints none of the store's INFO lines", () =>
 			Effect.gen(function* () {
 				const db = yield* freshDatabase
@@ -460,7 +482,7 @@ describe("#212: the deploy commands, beyond the criteria", () => {
 			})
 		)
 
-		it.live("a manifest that cannot be written says the layout is applied, and leaves no file", () =>
+		it.live.skipIf(asRoot)("a manifest that cannot be written says the layout is applied, and leaves no file", () =>
 			Effect.gen(function* () {
 				const db = yield* freshDatabase
 				const dir = scratch()
@@ -476,7 +498,7 @@ describe("#212: the deploy commands, beyond the criteria", () => {
 			})
 		)
 
-		it.live("the kept manifest is replaced by a rename, never written in place", () =>
+		it.live.skipIf(asRoot)("the kept manifest is replaced by a rename, never written in place", () =>
 			Effect.gen(function* () {
 				const db = yield* freshDatabase
 				const path = join(scratch(), "manifest.json")
