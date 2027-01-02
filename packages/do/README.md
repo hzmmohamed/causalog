@@ -70,6 +70,43 @@ export const weight = storage.sql.exec<{ weight: number }>("SELECT weight FROM p
 storage.close()
 ```
 
+A unit's events over WebSockets: the object's side, whose filter is the application's permission check, and a
+Worker's client of it:
+
+```ts example
+import { Effect, Schema as S, Stream } from "effect"
+import { Subscriptions, UnitStore, type DurableObjectStorage } from "@causalog/do"
+import { Model, Registry } from "causalog"
+
+const parcels = Registry.define({
+  Shipping: {
+    ParcelRegistered: { payload: { ref: S.String }, oneFactPer: ["ref"] },
+    ParcelDelivered: { payload: { ref: S.String }, oneFactPer: ["ref"] },
+  },
+})
+const kit = Model.kit(parcels)
+
+// The object's side, made each time the object wakes, before it serves a request. `sockets` is the object's
+// (Alchemy's `ObjectState.sockets`); its fetch, webSocketMessage and webSocketClose go to the bridge.
+export const bridgeOf = (storage: DurableObjectStorage, sockets: Subscriptions.Sockets) =>
+  Subscriptions.make(parcels, {
+    sockets,
+    // The Worker checked the caller and named their desk in a header; the client cannot change it.
+    filter: (request) =>
+      Effect.succeed(
+        request.headers.get("x-desk") === "delivery"
+          ? kit.Filter.tag("ParcelDelivered")
+          : new Response("sign in at the depot first", { status: 401 })
+      ),
+  }).pipe(Effect.provide(UnitStore.layer(parcels, { storage })))
+
+// The client's side, in a Worker: the upgrade goes through the object's stub. In a browser, leave out `fetch`.
+export const deliveries = (stub: { readonly fetch: (request: Request) => Promise<Response> }) =>
+  Subscriptions.connect(parcels, { url: "https://depot/live", fetch: (request) => stub.fetch(request) }).pipe(
+    Stream.runForEach(({ event }) => Effect.log(`delivered ${event.payload.ref}`))
+  )
+```
+
 The unit store of a Durable Object, in its class (in a Worker, `extends DurableObject` of `cloudflare:workers`,
 whose constructor takes `ctx` and `env`):
 

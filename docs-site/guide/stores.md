@@ -88,39 +88,11 @@ connection may see, or a `Response` that refuses it (401, 403). A client's messa
 its backlog: nothing a client sends widens or changes its filter. The filter is asked again only when the client
 connects again, so a user who loses access keeps the socket they have until it closes.
 
-```ts example
-import { Effect, Schema as S, Stream } from "effect"
-import { Subscriptions, UnitStore, type DurableObjectStorage } from "@causalog/do"
-import { Model, Registry } from "causalog"
-
-const parcels = Registry.define({
-	Shipping: {
-		ParcelRegistered: { payload: { ref: S.String }, oneFactPer: ["ref"] },
-		ParcelDelivered: { payload: { ref: S.String }, oneFactPer: ["ref"] },
-	},
-})
-const kit = Model.kit(parcels)
-
-// The object's side, made each time the object wakes, before it serves a request. `sockets` is the object's
-// (Alchemy's `ObjectState.sockets`); its fetch, webSocketMessage and webSocketClose go to the bridge.
-export const bridgeOf = (storage: DurableObjectStorage, sockets: Subscriptions.Sockets) =>
-	Subscriptions.make(parcels, {
-		sockets,
-		// The Worker checked the caller and named their desk in a header; the client cannot change it.
-		filter: (request) =>
-			Effect.succeed(
-				request.headers.get("x-desk") === "delivery"
-					? kit.Filter.tag("ParcelDelivered")
-					: new Response("sign in at the depot first", { status: 401 })
-			),
-	}).pipe(Effect.provide(UnitStore.layer(parcels, { storage })))
-
-// The client's side, in a Worker: the upgrade goes through the object's stub. In a browser, leave out `fetch`.
-export const deliveries = (stub: { readonly fetch: (request: Request) => Promise<Response> }) =>
-	Subscriptions.connect(parcels, { url: "https://depot/live", fetch: (request) => stub.fetch(request) }).pipe(
-		Stream.runForEach(({ event }) => Effect.log(`delivered ${event.payload.ref}`))
-	)
-```
+The object's side is `Subscriptions.make(registry, { sockets, filter })`, made on the unit's store each time the
+object wakes, before it serves a request; its `fetch`, `webSocketMessage` and `webSocketClose` go to the bridge. The
+client's side is `Subscriptions.connect(registry, { url, from?, fetch? })`, a stream: from a Worker, its `fetch` is
+the object's stub; from a browser, leave it out. The [package's README](https://github.com/hzmmohamed/causalog/tree/main/packages/do#readme)
+has both in full.
 
 - **Pages, then each commit.** A client with events behind it asks for them in pages of at most 200 events or 1 MiB
   (an event larger than that goes alone), so a long backlog never waits in the object's memory. Once it has caught
