@@ -392,7 +392,7 @@ As built (#674): the port is `Reaction.schedule(tag, { events, every, missed? })
 `Reaction.layerSchedules([...])` on every replica (it is not named `Schedule`, which every Effect program imports from
 `effect`). The key alone is not enough, since `occurredAt` is part of the id: each event is stamped with its bucket's
 start, so two replicas that record one period at different moments draft one id. `every` is a duration counted from
-the epoch, or a `Cron`. The tag declares `payload: { bucket: S.String }` alone, no required backlink and
+the epoch, or a `Cron` with a time zone (one with none is refused: each host would read it in its own). The tag declares `payload: { bucket: S.String }` alone, no required backlink and
 `oneFactPer: ["bucket"]`, or `Reaction.schedule` throws. After a stop, a schedule records each period since the
 latest bucket its tag has in the store, oldest first, or only the current one with `missed: "latest"`; a failed
 append is retried with a growing delay. Long-running sagas with

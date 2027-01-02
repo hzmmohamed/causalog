@@ -253,11 +253,16 @@ describe("schedules: the paths beside the criteria", () => {
 	})
 	const extraFilter = Model.kit(extra).Filter
 
-	it("refuses a bucket that is not a string, a field beside the bucket, and an unknown missed; allows an optional backlink", () => {
+	it("refuses a bucket that is not a string, a field beside the bucket, an unknown missed and a cron with no zone; allows an optional backlink", () => {
 		expect(() => Reaction.schedule("TickCounted", { events: extra, every: "1 hour" })).toThrow(/TickCounted.*not a string/)
 		expect(() => Reaction.schedule("RotaStarted", { events: extra, every: "1 hour" })).toThrow(/RotaStarted.*beside its bucket \(note\)/)
 		expect(() => Reaction.schedule("ShiftStarted", { events: extra, every: "1 hour", missed: "some" as never })).toThrow(/missed/)
 		expect(() => Reaction.schedule("ShiftStarted", { events: extra, every: "-1 hour" })).toThrow(/at least 1 millisecond/)
+		// A cron with no zone is read in each host's own, so replicas in two zones would record two periods.
+		expect(() => Reaction.schedule("ShiftStarted", { events: extra, every: Cron.parseUnsafe("0 9 * * 1") })).toThrow(
+			/ShiftStarted.*no time zone.*UTC/
+		)
+		expect(() => Reaction.schedule("ShiftStarted", { events: extra, every: Cron.parseUnsafe("0 9 * * 1", "UTC") })).not.toThrow()
 		expect(Reaction.schedule("ShiftStarted", { events: extra, every: "1 hour", missed: "all" }).missed).toBe("all")
 	})
 

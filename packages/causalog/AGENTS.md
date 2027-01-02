@@ -176,7 +176,7 @@ Each rule is a trap the library's own API review found, with the right call.
     delivered; an email or an HTTP call in the run is at least once. A run that starts a second command stops: write
     a second reaction, or one command that emits both events. Never rename a reaction: its name is its cursor's.
 14. **Work on a schedule is a reaction to a time bucket.** `Reaction.schedule("DayStarted", { events, every: "1 day" })`
-    (or a `Cron`), run by `Reaction.layerSchedules([...])` on every replica, appends one event per period: its tag
+    (or a `Cron` with a time zone), run by `Reaction.layerSchedules([...])` on every replica, appends one event per period: its tag
     declares `payload: { bucket: S.String }`, no required backlink, and `oneFactPer: ["bucket"]`, or the call throws.
     Missed periods are recorded oldest first after a stop (`missed: "latest"` records only the current one). React to
     the tag with `Reaction.make`; never write a timer loop that appends events.

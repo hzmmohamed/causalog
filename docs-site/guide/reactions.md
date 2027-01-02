@@ -171,7 +171,9 @@ export const Live = Layer.mergeAll(
 ```
 
 - **`every`** is a duration, whose periods are counted from 1970-01-01T00:00:00Z (`"1 day"` starts at midnight
-  UTC, `"1 hour"` on the hour), or an Effect `Cron` in its own time zone. A duration under a millisecond throws.
+  UTC, `"1 hour"` on the hour), or an Effect `Cron` with a time zone (`Cron.parseUnsafe("0 9 * * 1", "UTC")`). A
+  duration under a millisecond throws, and so does a Cron with no time zone: each host would read it in its own,
+  and replicas in two zones would record two periods.
 - **The tag is one event per period.** It declares the payload `{ bucket: S.String }` alone, no required backlink,
   and `oneFactPer: ["bucket"]`. `Reaction.schedule` throws for another tag, naming it and what to declare: an
   `"occurrence"` tag or one keyed by another field would make two events of one period, and a required backlink has

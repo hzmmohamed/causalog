@@ -63,11 +63,12 @@ const refusalOf = (registry: AnyRegistry, tag: string): string | undefined => {
 /**
  * Makes the schedule of `tag`: one event per period, its payload `{ bucket }`, the period's start as an ISO instant in
  * UTC, and its `occurredAt` that start. `every` is a duration, whose periods are counted from
- * 1970-01-01T00:00:00Z (so `"1 day"` starts at midnight UTC), or a `Cron` (in its own time zone). Run it with
+ * 1970-01-01T00:00:00Z (so `"1 day"` starts at midnight UTC), or a `Cron` with a time zone. Run it with
  * {@link layerSchedules}, on every replica: they record each period once between them.
  *
  * The tag declares the payload `{ bucket: S.String }`, no required backlink and `oneFactPer: ["bucket"]`; another
- * tag, a tag the registry does not have, or an `every` that is not a positive duration or a cron throws here.
+ * tag, a tag the registry does not have, an `every` that is not a positive duration or a cron, or a cron with no time zone (each host would read it in
+ * its own) throws here.
  *
  * After a stop, the periods since the latest bucket the store holds are recorded, oldest first; with
  * `missed: "latest"`, only the current one (for a frequent schedule, where a day's stop is 1,440 minutes). A store
@@ -109,8 +110,14 @@ export const schedule = <Reg extends AnyRegistry, const Tag extends keyof Reg["e
 	if (refusal !== undefined) throw new Error(`Reaction.schedule: ${refusal}; ${DECLARE}`)
 	const every = options.every
 	let period: Duration.Duration | Cron.Cron
-	if (Cron.isCron(every)) period = every
-	else {
+	if (Cron.isCron(every)) {
+		// A cron with no zone is read in each host's own: replicas in two zones would record two periods.
+		if (Option.isNone(every.tz))
+			throw new Error(
+				`Reaction.schedule: the schedule of "${tag}" has a Cron with no time zone, which each host would read in its own; give the Cron a time zone, UTC for instance (Cron.parseUnsafe("0 9 * * 1", "UTC"))`
+			)
+		period = every
+	} else {
 		const duration = Duration.fromInput(every as Duration.Input)
 		if (Option.isNone(duration) || !Duration.isFinite(duration.value) || Duration.toMillis(duration.value) < 1)
 			throw new Error(
