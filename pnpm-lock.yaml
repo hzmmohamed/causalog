@@ -483,6 +483,9 @@ importers:
       '@causalog/projection-hosting':
         specifier: workspace:^
         version: link:../projection-hosting
+      '@causalog/projection-postgres':
+        specifier: workspace:^
+        version: link:../projection-postgres
     devDependencies:
       '@alchemy.run/aws':
         specifier: 2.0.0-beta.88
@@ -499,9 +502,6 @@ importers:
       '@causalog/projection':
         specifier: workspace:*
         version: link:../projection
-      '@causalog/projection-postgres':
-        specifier: workspace:*
-        version: link:../projection-postgres
       '@causalog/testing':
         specifier: workspace:*
         version: link:../testing

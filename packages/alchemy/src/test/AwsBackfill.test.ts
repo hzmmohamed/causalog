@@ -176,7 +176,7 @@ const sqsEvent = {
 }
 
 describePg("#210 CausalogAws.backfill", () => {
-	it.live.fails(
+	it.live(
 		"#210: a Lambda function answers a backfill slice",
 		() =>
 			withStore((store) =>
@@ -201,7 +201,6 @@ describePg("#210 CausalogAws.backfill", () => {
 					const head = yield* run(Effect.flatMap(Sequenced, (s) => s.head.current))
 					expect(head).toBe(2_000)
 
-					// @ts-expect-error #210: not built yet
 					const handler: BackfillHandler = CausalogAws.backfill(Lending, { schema: WARM, projectors: [] })
 					/** The handler's answer to `event`, with 10 seconds left; `undefined` when it leaves the event. */
 					const answer = (event: unknown) => {
@@ -254,6 +253,38 @@ describePg("#210 CausalogAws.backfill", () => {
 
 					// An SQS batch is left to the function's other listeners.
 					expect(yield* answer(sqsEvent)).toBeUndefined()
+				})
+			),
+		30_000
+	)
+})
+
+describePg("CausalogAws.serveBackfill, beyond the criteria", () => {
+	it.live(
+		"registers a listener that answers a slice over its services and leaves other events",
+		() =>
+			withStore((store) =>
+				Effect.gen(function* () {
+					const listeners: Array<(event: unknown) => unknown> = []
+					// A stand-in for the function being constructed (Alchemy's `Self` of a Lambda function): it keeps what is
+					// registered.
+					const host = { listen: (listener: (event: unknown) => unknown) => Effect.sync(() => void listeners.push(listener)) }
+					const construction = Context.makeUnsafe<never>(new Map([["Alchemy::Self<AWS.Lambda.Function>", host]]))
+					yield* (
+						CausalogAws.serveBackfill(Lending, { schema: WARM, services: Layer.succeedContext(store) }) as Effect.Effect<void>
+					).pipe(Effect.provideContext(construction))
+					expect(listeners).toHaveLength(1)
+					const listener = listeners[0]!
+					expect(listener(sqsEvent)).toBeUndefined()
+					const answered = listener({
+						_tag: "BackfillSlice",
+						query: "LoanTotals",
+						fingerprint: Deployment.queryFingerprint(LoanTotals),
+						slice: 10_000,
+					}) as Effect.Effect<SliceAnswer, never, Lambda.HandlerContext>
+					const answer = yield* Effect.provideService(answered, Lambda.HandlerContext, handlerContextOf(10_000))
+					// An empty store: the unit is at the head at once.
+					expect(answer).toMatchObject({ _tag: "BackfillProgress", checkpoint: 0, head: 0 })
 				})
 			),
 		30_000

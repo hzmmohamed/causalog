@@ -466,7 +466,7 @@ const UNREACHABLE = "postgres://causalog@127.0.0.1:1/unreachable"
 // ============================================================================
 
 describePg("#210 Causalog.Materialisation", () => {
-	it.live.fails(
+	it.live(
 		"#210: a new warm query is filled before the deploy returns",
 		() =>
 			withDatabase("c1", (url) =>
@@ -479,7 +479,6 @@ describePg("#210 Causalog.Materialisation", () => {
 						// A warm query: filled by the apply, before it returns.
 						const model = lending(LoanCount)
 						const stack = testStack()
-						// @ts-expect-error #210: not built yet
 						const resource = Causalog.Materialisation("LoanTotals", { model, query: LoanCount, schema: WARM, url })
 						const deployed = yield* stack.deploy(
 							Effect.map(resource, (r: Attributes) => ({ query: r.query, fingerprint: r.fingerprint, head: r.head }))
@@ -504,7 +503,6 @@ describePg("#210 Causalog.Materialisation", () => {
 						const LoanRows = loanRowsQuery(rows)
 						const declaredModel = lending(LoanRows)
 						const declaredStack = testStack()
-						// @ts-expect-error #210: not built yet
 						const declared = Causalog.Materialisation("LoanRows", { projector: rows, url })
 						const filled = yield* declaredStack.deploy(
 							Effect.map(declared, (r: Attributes) => ({ query: r.query, fingerprint: r.fingerprint, head: r.head }))
@@ -522,7 +520,7 @@ describePg("#210 Causalog.Materialisation", () => {
 		120_000
 	)
 
-	it.live.fails(
+	it.live(
 		"#210: an unchanged query plans nothing, and a changed one is filled again",
 		() =>
 			withDatabase("c2", (url) =>
@@ -531,7 +529,6 @@ describePg("#210 Causalog.Materialisation", () => {
 						yield* world.append(1, 2_000)
 						const head = yield* world.head
 						const stack = testStack()
-						// @ts-expect-error #210: not built yet
 						const materialise = (query: AnyQuery) => Causalog.Materialisation("LoanTotals", { model: lending(query), query, schema: WARM, url })
 
 						yield* stack.deploy(materialise(LoanCount))
@@ -559,7 +556,6 @@ describePg("#210 Causalog.Materialisation", () => {
 							Effect.flatMap(SqlClient.SqlClient, (sql) => sql.unsafe(`CREATE SCHEMA ${quoteIdent(declaredSchema)}`))
 						)
 						const declaredStack = testStack()
-						// @ts-expect-error #210: not built yet
 						const declare = (version: number) => Causalog.Materialisation("LoanRows", { projector: loanRows(declaredSchema, { version }), url })
 						yield* declaredStack.deploy(declare(1))
 						const table = `${quoteIdent(declaredSchema)}.loan_rows`
@@ -584,7 +580,7 @@ describePg("#210 Causalog.Materialisation", () => {
 		120_000
 	)
 
-	it.live.fails(
+	it.live(
 		"#210: a deploy that runs out of time fails, and the next one goes on from there",
 		() =>
 			withDatabase("c3", (url) =>
@@ -601,7 +597,6 @@ describePg("#210 Causalog.Materialisation", () => {
 
 						// A timeout shorter than the fill: the apply fails, naming the query, its checkpoint and the head.
 						const stack = testStack()
-						// @ts-expect-error #210: not built yet
 						const short = Causalog.Materialisation("LoanTotals", { model, query: LoanSum, schema: WARM, url, timeout: "1 millis" })
 						const error = (yield* Effect.flip(stack.deploy(short))) as {
 							readonly _tag?: unknown
@@ -616,7 +611,6 @@ describePg("#210 Causalog.Materialisation", () => {
 
 						// Again with the default timeout: it succeeds, going on from that checkpoint, and no event is applied twice.
 						const notesBefore = stack.notes.length
-						// @ts-expect-error #210: not built yet
 						const again = Causalog.Materialisation("LoanTotals", { model, query: LoanSum, schema: WARM, url })
 						yield* stack.deploy(again)
 						const noted = notedCheckpoints(stack.notes.slice(notesBefore), "LoanTotals", "LoanTotals", head)
@@ -630,7 +624,7 @@ describePg("#210 Causalog.Materialisation", () => {
 		120_000
 	)
 
-	it.live.fails(
+	it.live(
 		"#210: a deploy keeps the previous version's tables and drops the one before",
 		() =>
 			withDatabase("c4", (url) =>
@@ -639,7 +633,6 @@ describePg("#210 Causalog.Materialisation", () => {
 						yield* world.append(1, 2_000)
 						const head = yield* world.head
 						const stack = testStack()
-						// @ts-expect-error #210: not built yet
 						const materialise = (query: AnyQuery) => Causalog.Materialisation("LoanTotals", { model: lending(query), query, schema: WARM, url })
 						const [first, second, third] = [LoanCount, LoanSum, LoanBoth].map(generationOf)
 						const present = (g: { readonly table: string }) => world.run(exists(WARM, g.table))
@@ -676,7 +669,7 @@ describePg("#210 Causalog.Materialisation", () => {
 		120_000
 	)
 
-	it.live.fails(
+	it.live(
 		"#210: with runOn the fill runs in slices on a function",
 		() =>
 			withDatabase("c5", (url) =>
@@ -692,12 +685,10 @@ describePg("#210 Causalog.Materialisation", () => {
 						const table = (part: string) => `${quoteIdent(schemaOf(part))}.loan_rows`
 						const checkpointOf = (part: string) => Effect.map(world.run(checkpoints(schemaOf(part))), (all) => all["loan_rows"])
 						const handlerOf = (part: string): BackfillHandler => {
-							// @ts-expect-error #210: not built yet
 							return CausalogAws.backfill(lending(), { schema: WARM, projectors: [projectorOf(part)] })
 						}
 						type Invoke = (request: SliceRequest) => Effect.Effect<SliceAnswer, unknown>
 						const program = (part: string, invoke: Invoke) => {
-							// @ts-expect-error #210: not built yet
 							return Causalog.Materialisation("LoanRows", { projector: projectorOf(part), url: UNREACHABLE, runOn: { invoke, slice: "2 seconds" } })
 						}
 
@@ -779,5 +770,197 @@ describePg("#210 Causalog.Materialisation", () => {
 				)
 			),
 		180_000
+	)
+})
+
+// ============================================================================
+// Beyond the criteria: the paths they do not reach
+// ============================================================================
+
+describePg("Causalog.Materialisation, beyond the criteria", () => {
+	it.live(
+		"a warm query's slices reach the function with its name and fingerprint",
+		() =>
+			withDatabase("warm_runon", (url) =>
+				withWorld(url, (world) =>
+					Effect.gen(function* () {
+						yield* world.append(1, 2_000)
+						const head = yield* world.head
+						const model = lending(LoanCount)
+						const requests: Array<SliceRequest> = []
+						const record = recordingRunner(world, CausalogAws.backfill(model, { schema: WARM }), [])
+						const invoke = (request: SliceRequest) => Effect.suspend(() => (requests.push(request), record(request)))
+						const deployed = yield* testStack().deploy(
+							Effect.map(
+								Causalog.Materialisation("LoanTotals", {
+									model,
+									query: LoanCount,
+									schema: WARM,
+									url: UNREACHABLE,
+									runOn: { invoke, slice: "10 seconds" },
+								}),
+								(r: Attributes) => ({ query: r.query, fingerprint: r.fingerprint, head: r.head })
+							)
+						)
+						const fingerprint = Deployment.queryFingerprint(LoanCount)
+						expect(requests.length).toBeGreaterThan(0)
+						for (const request of requests)
+							expect(request).toMatchObject({ _tag: "BackfillSlice", query: "LoanTotals", fingerprint })
+						expect(deployed.output).toEqual({ query: "LoanTotals", fingerprint, head })
+						expect((yield* world.run(checkpoints(WARM)))[generationOf(LoanCount).unit]).toBe(head)
+
+						// Removed from the stack: the deploying machine cannot reach the database, so the tables stay.
+						const stack = testStack()
+						yield* stack.deploy(
+							Causalog.Materialisation("LoanTotals", {
+								model,
+								query: LoanCount,
+								schema: WARM,
+								url: UNREACHABLE,
+								runOn: { invoke, slice: "10 seconds" },
+							})
+						)
+						yield* stack.deploy(Effect.void)
+						expect(yield* world.run(exists(WARM, generationOf(LoanCount).table))).toBe(true)
+					})
+				)
+			),
+		60_000
+	)
+
+	it.live(
+		"a slice the function refuses fails the apply at once, with its message",
+		() =>
+			withDatabase("refused", (url) =>
+				withWorld(url, (world) =>
+					Effect.gen(function* () {
+						yield* world.append(1, 500)
+						const model = lending(LoanCount)
+						let calls = 0
+						// The function runs a model without the query.
+						const record = recordingRunner(world, CausalogAws.backfill(lending(), { schema: WARM }), [])
+						const invoke = (request: SliceRequest) => Effect.suspend(() => (calls++, record(request)))
+						const error = yield* Effect.flip(
+							testStack().deploy(
+								Causalog.Materialisation("LoanTotals", {
+									model,
+									query: LoanCount,
+									schema: WARM,
+									url: UNREACHABLE,
+									runOn: { invoke, slice: "5 seconds" },
+								})
+							)
+						)
+						expect(calls).toBe(1)
+						// No slice answered: the deploying machine does not know the checkpoint or the head, and says so.
+						expect(error).toMatchObject({ _tag: "MaterialisationIncomplete", query: "LoanTotals" })
+						expect((error as { readonly checkpoint?: unknown }).checkpoint).toBeUndefined()
+						expect((error as { readonly head?: unknown }).head).toBeUndefined()
+						const message = String((error as { readonly message?: unknown }).message)
+						expect(message).toContain("refused")
+						expect(message).toContain("unknown")
+						expect(message).not.toContain(" of 0")
+					})
+				)
+			),
+		60_000
+	)
+
+	it.live(
+		"slices that make no progress fail the apply after three",
+		() =>
+			Effect.gen(function* () {
+				let calls = 0
+				const stuck = () =>
+					Effect.sync(() => (calls++, { _tag: "BackfillProgress", unit: "loan_rows", checkpoint: 10, head: 2_000 }))
+				const error = yield* Effect.flip(
+					testStack().deploy(
+						Causalog.Materialisation("LoanRows", {
+							projector: loanRows("l08b_stuck"),
+							url: UNREACHABLE,
+							runOn: { invoke: stuck, slice: "1 second" },
+						})
+					)
+				)
+				// The first answer advances from 0 to 10; the next three do not.
+				expect(calls).toBe(4)
+				expect(error).toMatchObject({ _tag: "MaterialisationIncomplete", query: "loan_rows", checkpoint: 10, head: 2_000 })
+				expect(String((error as { readonly cause?: unknown }).cause)).toContain("no progress")
+			}),
+		30_000
+	)
+
+	it.live(
+		"three failed slices before any answer fail the apply with the checkpoint and the head unknown",
+		() =>
+			Effect.gen(function* () {
+				const boom = new Error("the function cannot be invoked")
+				let calls = 0
+				const error = yield* Effect.flip(
+					testStack().deploy(
+						Causalog.Materialisation("LoanRows", {
+							projector: loanRows("l08b_never"),
+							runOn: { invoke: () => Effect.suspend(() => (calls++, Effect.fail(boom))), slice: "1 second" },
+						})
+					)
+				)
+				expect(calls).toBe(3)
+				expect(error).toMatchObject({ _tag: "MaterialisationIncomplete", query: "loan_rows", cause: boom })
+				expect((error as { readonly checkpoint?: unknown }).checkpoint).toBeUndefined()
+				expect((error as { readonly head?: unknown }).head).toBeUndefined()
+				const message = String((error as { readonly message?: unknown }).message)
+				expect(message).toContain("unknown")
+				expect(message).toContain("before any slice answered")
+				expect(message).not.toContain(" of 0")
+			}),
+		30_000
+	)
+
+	it.live(
+		"a timeout that passes before any slice answered leaves the checkpoint and the head unknown",
+		() =>
+			Effect.gen(function* () {
+				let calls = 0
+				// The one slice fails only after the whole timeout has passed.
+				const slow = () =>
+					Effect.suspend(() => (calls++, Effect.delay(Effect.fail(new Error("the function timed out")), "200 millis")))
+				const error = yield* Effect.flip(
+					testStack().deploy(
+						Causalog.Materialisation("LoanRows", {
+							projector: loanRows("l08b_late"),
+							timeout: "50 millis",
+							runOn: { invoke: slow, slice: "1 second" },
+						})
+					)
+				)
+				expect(calls).toBe(1)
+				expect(error).toMatchObject({ _tag: "MaterialisationIncomplete", query: "loan_rows" })
+				expect((error as { readonly checkpoint?: unknown }).checkpoint).toBeUndefined()
+				expect((error as { readonly head?: unknown }).head).toBeUndefined()
+				const message = String((error as { readonly message?: unknown }).message)
+				expect(message).toContain("ran out of")
+				expect(message).toContain("unknown")
+			}),
+		30_000
+	)
+
+	it.live(
+		"a query that is not kept warm is refused when the stack is built",
+		() =>
+			Effect.gen(function* () {
+				const exit = yield* Effect.exit(
+					testStack().plan(
+						Causalog.Materialisation("LoanRowsReference", {
+							model: lending(LoanRowsReference),
+							query: LoanRowsReference,
+							schema: WARM,
+							url: UNREACHABLE,
+						})
+					)
+				)
+				expect(exit._tag).toBe("Failure")
+				expect(String(exit._tag === "Failure" ? exit.cause : "")).toContain("is not an alwaysWarm query")
+			}),
+		30_000
 	)
 })

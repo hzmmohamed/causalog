@@ -26,6 +26,11 @@ import type { SqlClient } from "effect/sql"
 import { CloudWatch, Lambda, RDS, SQS, Stack } from "./internal/alchemy.js"
 import type { Input, RuntimeContext } from "./internal/alchemy.js"
 import * as SharedDrain from "./internal/drain.js"
+import { Deployment } from "causalog"
+import { Warm } from "@causalog/projection-postgres"
+import { Backfill } from "@causalog/projection-hosting"
+import { projectorFingerprint } from "./Materialisation.js"
+import type { BackfillAnswer, BackfillSlice, MaterialisedProjector } from "./Materialisation.js"
 
 // --- layerPostgres ---
 
@@ -912,4 +917,199 @@ export const alarms = (model: Model.Model, options: AwsAlarmsOptions = {}): Effe
 			ANALYTIC: analytic.age,
 			deadLetters: { INTERACTIVE: interactive.deadLetters, NEAR: near.deadLetters, ANALYTIC: analytic.deadLetters },
 		}
+	})
+
+// --- backfill ---
+
+/**
+ * The options of {@link backfill}.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
+export interface AwsBackfillOptions {
+	/** The schema of the warm tables, as the deploy's `Causalog.Materialisation` names it. */
+	readonly schema: string
+	/** The declared projectors a deploy may ask to fill; none by default. */
+	readonly projectors?: ReadonlyArray<MaterialisedProjector>
+	/**
+	 * The time kept back from each slice, for the step in flight to roll back and the answer to be sent: a quarter of
+	 * the slice, and at most 3 seconds, unless given.
+	 */
+	readonly margin?: Duration.Input
+}
+
+/** Whether `event` is a slice request of the deploy's `Causalog.Materialisation`. */
+const isSlice = (event: unknown): event is BackfillSlice =>
+	typeof event === "object" &&
+	event !== null &&
+	(event as { readonly _tag?: unknown })._tag === "BackfillSlice" &&
+	typeof (event as { readonly query?: unknown }).query === "string" &&
+	typeof (event as { readonly fingerprint?: unknown }).fingerprint === "string" &&
+	typeof (event as { readonly slice?: unknown }).slice === "number"
+
+/**
+ * A Lambda function's listener for the slices of `Causalog.Materialisation`'s `runOn`: given a slice request
+ * (`{ _tag: "BackfillSlice", query, fingerprint, slice }`), it fills the query's warm tables in `schema`, or the
+ * declared projector's, for at most `slice` milliseconds (and never past the invocation's remaining time), less a
+ * margin, and answers where the unit is: `{ _tag: "BackfillProgress", unit, checkpoint, head }`. Any other event
+ * (an SQS batch, an HTTP request) it leaves to the function's other listeners, by returning nothing.
+ *
+ * It refuses a slice, changing nothing, when the function's model holds no `alwaysWarm` query of that name and
+ * none of `projectors` has that id, or when the query's fingerprint differs from the deploy's (the function runs
+ * other code than the deploy): `{ _tag: "BackfillRefused", query, message }`, naming both fingerprints. A handler
+ * that fails fails the invocation, which the deploy retries.
+ *
+ * Provide each answer the store (`Postgres.layerServerless`, or {@link layerPostgres}'s Layer) and a `SqlClient`
+ * on the database, built per invocation, and the handler context the Lambda dispatcher provides;
+ * {@link serveBackfill} registers the listener with them.
+ *
+ * **Example** (The listener, given its services)
+ *
+ * ```ts
+ * import { Effect, Layer } from "effect"
+ * import type { SqlClient } from "effect/sql"
+ * import * as CausalogAws from "@causalog/alchemy/Aws"
+ * import { Library } from "./library.js"
+ *
+ * // `services` builds the store (`CausalogAws.layerPostgres`'s Layer) and a client on the same database.
+ * export const listenerOf = (services: Layer.Layer<CausalogAws.AwsPostgresServices | SqlClient.SqlClient>) => {
+ *   const answer = CausalogAws.backfill(Library, { schema: "warm" })
+ *   // What `host.listen` takes: a slice request is answered, any other event left to the next listener.
+ *   return (event: unknown) => {
+ *     const answered = answer(event)
+ *     return answered === undefined ? undefined : answered.pipe(Effect.provide(services))
+ *   }
+ * }
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
+ */
+export const backfill = (
+	model: Model.Model,
+	options: AwsBackfillOptions
+): ((
+	event: unknown
+) =>
+	| Effect.Effect<BackfillAnswer, never, SqlClient.SqlClient | EventStoreReader | Sequenced | Lambda.HandlerContext>
+	| undefined) => {
+	const warm = Warm.projectors(model, { schema: options.schema })
+	const margin =
+		options.margin === undefined ? undefined : Duration.toMillis(Duration.fromInputUnsafe(options.margin))
+	/** The unit a request names, and the fingerprint the function has for it; none when it holds neither. */
+	const unitOf = (name: string) => {
+		const declared = (options.projectors ?? []).find((p) => p.id === name)
+		if (declared !== undefined) return { unit: declared, fingerprint: projectorFingerprint(declared) }
+		const query = model.queries.find((q) => q.name === name)
+		const found = warm.find((p) => p.query === name)
+		return query === undefined || found === undefined
+			? undefined
+			: { unit: found, fingerprint: Deployment.queryFingerprint(query) }
+	}
+	return (event) => {
+		if (!isSlice(event)) return undefined
+		return Effect.gen(function* () {
+			const found = unitOf(event.query)
+			if (found === undefined)
+				return {
+					_tag: "BackfillRefused",
+					query: event.query,
+					message: `${model.name} keeps no warm query and no projector named ${event.query} (the deploy's fingerprint ${event.fingerprint}): deploy the function with the deploy's model`,
+				} satisfies BackfillAnswer
+			if (found.fingerprint !== event.fingerprint)
+				return {
+					_tag: "BackfillRefused",
+					query: event.query,
+					message: `${event.query}'s fingerprint is ${found.fingerprint} on the function, ${event.fingerprint} in the deploy: deploy the function with the deploy's model first`,
+				} satisfies BackfillAnswer
+			const context = yield* Lambda.HandlerContext
+			const time = Math.max(0, Math.min(event.slice, context.getRemainingTimeInMillis()))
+			const budget = Math.max(0, time - (margin ?? Math.min(3_000, time / 4)))
+			const unit = found.unit.catchUp
+			return yield* Backfill.run([found.unit], { budget: Duration.millis(budget), concurrency: 1 }).pipe(
+				Effect.map(
+					(report): BackfillAnswer => ({
+						_tag: "BackfillProgress",
+						unit: unit.id,
+						checkpoint: report.head,
+						head: report.head,
+					})
+				),
+				Effect.catchTag("UnitIncomplete", (incomplete) =>
+					incomplete.outcome._tag === "OutOfTime" && incomplete.checkpoint !== undefined && incomplete.head !== undefined
+						? Effect.succeed<BackfillAnswer>({
+								_tag: "BackfillProgress",
+								unit: unit.id,
+								checkpoint: incomplete.checkpoint,
+								head: incomplete.head,
+							})
+						: Effect.die(incomplete)
+				)
+			)
+		}).pipe(Effect.annotateLogs({ model: model.name, query: event.query }))
+	}
+}
+
+// --- serveBackfill ---
+
+/**
+ * The options of {@link serveBackfill}.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
+export interface ServeBackfillOptions<E = never, R = never> extends AwsBackfillOptions {
+	/**
+	 * What a slice needs, built per invocation: the store ({@link layerPostgres}'s Layer, with its `Wake`) and a
+	 * `SqlClient` on the same database. It may need what the Lambda dispatcher provides a handler
+	 * (`RuntimeContext`, `Lambda.HandlerContext`, `Scope`) and nothing else. If it fails to build, the invocation
+	 * fails and the deploy retries it.
+	 */
+	readonly services: Layer.Layer<SharedDrain.Services, E, R>
+}
+
+/**
+ * Registers {@link backfill}'s listener on the function being constructed: the function that answers the slices of
+ * `Causalog.Materialisation`'s `runOn`, inside the database's network. Each slice builds `services`, then fills for
+ * the slice's time. Other events go to the function's other listeners, so one function can drain the wake's queues
+ * ({@link consumeWakes}) and answer slices.
+ *
+ * Call it in the function's construction phase. Give the function a timeout a few seconds above the deploy's
+ * `runOn.slice`, and at most Lambda's 15 minutes.
+ *
+ * **Example** (The backfill function's construction phase)
+ *
+ * ```ts
+ * import { Effect, Layer } from "effect"
+ * import type { SqlClient } from "effect/sql"
+ * import * as CausalogAws from "@causalog/alchemy/Aws"
+ * import { Library } from "./library.js"
+ *
+ * // `services` builds the store (`CausalogAws.layerPostgres`'s Layer) and a client on the same cluster, per
+ * // invocation; the deploy's `Causalog.Materialisation` keeps the warm tables in "warm".
+ * export const construct = (services: Layer.Layer<CausalogAws.AwsPostgresServices | SqlClient.SqlClient>) =>
+ *   Effect.gen(function* () {
+ *     yield* CausalogAws.serveBackfill(Library, { schema: "warm", services })
+ *     return {}
+ *   })
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
+ */
+export const serveBackfill = <E = never, R = never>(
+	model: Model.Model,
+	options: ServeBackfillOptions<E, R>
+): Effect.Effect<void, never, Lambda.Function> =>
+	Effect.gen(function* () {
+		const host = yield* Lambda.Function
+		const answer = backfill(model, options)
+		// The dispatcher provides each invocation its handler context, scope and runtime context.
+		yield* host.listen((event: unknown) => {
+			const answered = answer(event)
+			return answered === undefined
+				? undefined
+				: (answered.pipe(Effect.provide(options.services), Effect.orDie) as Effect.Effect<BackfillAnswer>)
+		})
 	})

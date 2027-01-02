@@ -1,7 +1,8 @@
 /**
  * The shipping company on AWS (`docs/architecture/alchemy-integration.md` §3.3): the model's gate, the network and
  * the Aurora cluster, the wake's queues (one per class, each with a dead-letter queue) and their alarms, the writer
- * function over the Postgres store, and the drain function on the queues.
+ * function over the Postgres store, the drain function on the queues, and the backfill function a deploy's
+ * `Causalog.Materialisation` fills through (`runOn`).
  *
  *   pnpm deploy    alchemy deploy, with the AWS credentials of the account
  *
@@ -16,6 +17,7 @@ import * as Causalog from "@causalog/alchemy"
 import * as CausalogAws from "@causalog/alchemy/Aws"
 import { Database } from "./src/Database.ts"
 import { Shipping } from "./src/Shipping.ts"
+import Backfill from "./src/Backfill.ts"
 import Drain from "./src/Drain.ts"
 import Writer from "./src/Writer.ts"
 
@@ -29,6 +31,7 @@ export default Alchemy.Stack(
 		const alarms = yield* CausalogAws.alarms(Shipping)
 		const writer = yield* Writer
 		yield* Drain
+		const backfill = yield* Backfill
 		return {
 			url: writer.functionUrl,
 			cluster: events.cluster.endpoint,
@@ -37,6 +40,7 @@ export default Alchemy.Stack(
 			near: queues.NEAR.queueUrl,
 			analytic: queues.ANALYTIC.queueUrl,
 			nearAlarm: alarms.NEAR.alarmName,
+			backfill: backfill.functionName,
 		}
 	})
 )
