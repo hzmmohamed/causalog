@@ -10,6 +10,9 @@
  * | `Action`         | `alchemy`                       |
  * | `Binding`        | `alchemy/Binding` (namespace)   |
  * | `Hyperdrive`     | `@alchemy.run/cloudflare/Hyperdrive` (namespace: `Connect`, `ConnectBinding`, `Connection`) |
+ * | `declareHostClass` | `@alchemy.run/cloudflare/Workers/ObjectHost` (a Durable Object class, SQLite storage, declared on the Worker) |
+ * | `placeObjects`   | `@alchemy.run/cloudflare/Workers/ObjectHost` (a namespace's jurisdiction and location hint) |
+ * | `DurableObjectState` | `@alchemy.run/cloudflare/Workers/DurableObjectState` (the object's state: `raw.storage`, its sockets) |
  * | `Lambda`         | `@alchemy.run/aws/Lambda` (namespace: `HandlerContext`) |
  * | `Callbacks`      | `alchemy`                       |
  * | `CloudWatch`     | `@alchemy.run/aws/CloudWatch` (namespace: `Alarm`) |
@@ -49,6 +52,8 @@ export * as RDS from "@alchemy.run/aws/RDS"
 export * as SQS from "@alchemy.run/aws/SQS"
 export * as ProviderLayer from "alchemy/Local/ProviderLayer"
 export { ObjectHost } from "alchemy/Workers/ObjectHost"
+export { declareHostClass, placeObjects } from "@alchemy.run/cloudflare/Workers/ObjectHost"
+export { DurableObjectState } from "@alchemy.run/cloudflare/Workers/DurableObjectState"
 export { AlchemyContext } from "alchemy/AlchemyContext"
 export * as Apply from "alchemy/Apply"
 export * as InMemoryState from "alchemy/State/InMemoryState"
@@ -64,11 +69,14 @@ export const PINNED = [
 	"Binding",
 	"Callbacks",
 	"CloudWatch",
+	"declareHostClass",
+	"DurableObjectState",
 	"Hyperdrive",
 	"InMemoryState",
 	"Lambda",
 	"ObjectHost",
 	"Output",
+	"placeObjects",
 	"Plan",
 	"Provider",
 	"ProviderLayer",

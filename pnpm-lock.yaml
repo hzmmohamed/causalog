@@ -496,12 +496,21 @@ importers:
       '@causalog/api':
         specifier: workspace:*
         version: link:../api
+      '@causalog/do':
+        specifier: workspace:*
+        version: link:../do
       '@causalog/postgres':
         specifier: workspace:*
         version: link:../postgres
       '@causalog/projection':
         specifier: workspace:*
         version: link:../projection
+      '@causalog/sqlite':
+        specifier: workspace:*
+        version: link:../sqlite
+      '@causalog/sync':
+        specifier: workspace:*
+        version: link:../sync
       '@causalog/testing':
         specifier: workspace:*
         version: link:../testing

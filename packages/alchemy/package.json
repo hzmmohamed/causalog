@@ -77,13 +77,19 @@
 		"causalog": "workspace:^",
 		"@causalog/api": "workspace:^",
 		"@causalog/postgres": "workspace:^",
-		"pg": "^8.16.3"
+		"pg": "^8.16.3",
+		"@causalog/do": "workspace:^",
+		"@causalog/sqlite": "workspace:^",
+		"@causalog/sync": "workspace:^"
 	},
 	"peerDependenciesMeta": {
 		"@alchemy.run/aws": {
 			"optional": true
 		},
 		"@alchemy.run/cloudflare": {
+			"optional": true
+		},
+		"@causalog/sync": {
 			"optional": true
 		}
 	},
@@ -104,8 +110,11 @@
 		"effect": "4.2.1",
 		"causalog": "workspace:*",
 		"@causalog/api": "workspace:*",
+		"@causalog/do": "workspace:*",
 		"@causalog/postgres": "workspace:*",
 		"@causalog/projection": "workspace:*",
+		"@causalog/sqlite": "workspace:*",
+		"@causalog/sync": "workspace:*",
 		"@causalog/testing": "workspace:*",
 		"pg": "^8.16.3",
 		"tsup": "^8.5.0",

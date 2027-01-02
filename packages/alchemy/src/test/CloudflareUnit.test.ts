@@ -718,9 +718,8 @@ const isBuild = (statement: string) => /SELECT value FROM "[a-z_]*schema_meta" W
 // ---------------------------------------------------------------------------
 
 describe("#233: one unit on a Durable Object", () => {
-	it.effect.fails("#233: commands and queries sent to the Worker run in the one unit", () =>
+	it.effect("#233: commands and queries sent to the Worker run in the one unit", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #233: not built yet
 			const unit: Unit = CausalogCloudflare.unit
 			const host = yield* standInHost
 			const fetch = webFetchOf(yield* construct(unit, AuthenticatedApi), host)
@@ -766,9 +765,8 @@ describe("#233: one unit on a Durable Object", () => {
 		}).pipe(Effect.scoped)
 	)
 
-	it.effect.fails("#233: the unit is declared as one SQLite class, where the application asked for it", () =>
+	it.effect("#233: the unit is declared as one SQLite class, where the application asked for it", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #233: not built yet
 			const unit: Unit = CausalogCloudflare.unit
 
 			const placements = [
@@ -826,10 +824,9 @@ describe("#233: one unit on a Durable Object", () => {
 		}).pipe(Effect.scoped)
 	)
 
-	it.fails(
+	it(
 		"#233: devices and live clients use the same unit as the Api",
 		async () => {
-			// @ts-expect-error #233: not built yet
 			const unit: Unit = CausalogCloudflare.unit
 			await Effect.runPromise(devicesAndSockets(unit))
 
@@ -845,7 +842,6 @@ describe("#233: one unit on a Durable Object", () => {
 			vi.resetModules()
 			try {
 				const fresh = await import("../Cloudflare.js")
-				// @ts-expect-error #233: not built yet
 				const freshUnit: Unit = fresh.unit
 				await Effect.runPromise(
 					Effect.gen(function* () {
@@ -870,9 +866,8 @@ describe("#233: one unit on a Durable Object", () => {
 		60_000
 	)
 
-	it.effect.fails("#233: a unit that cannot answer gives the errors a Worker over Postgres gives", () =>
+	it.effect("#233: a unit that cannot answer gives the errors a Worker over Postgres gives", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #233: not built yet
 			const unit: Unit = CausalogCloudflare.unit
 			const host = yield* standInHost
 			const fetch = webFetchOf(yield* construct(unit, AuthenticatedApi), host)
@@ -954,9 +949,8 @@ describe("#233: one unit on a Durable Object", () => {
 		}).pipe(Effect.scoped)
 	)
 
-	it.effect.fails("#233: a unit opens its store once and keeps it between requests", () =>
+	it.effect("#233: a unit opens its store once and keeps it between requests", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #233: not built yet
 			const unit: Unit = CausalogCloudflare.unit
 
 			// 50 requests to one live object build its store once; the 50th runs no layout statement.
