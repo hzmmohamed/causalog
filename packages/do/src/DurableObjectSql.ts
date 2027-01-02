@@ -6,8 +6,9 @@
  * @experimental
  */
 import { SqliteClient } from "@effect/sql-sqlite-do"
-import { Layer } from "effect"
-import type { SqlClient } from "effect/sql"
+import { Context, Effect, Layer } from "effect"
+import * as Reactivity from "effect/reactivity/Reactivity"
+import { SqlClient, SqlError } from "effect/sql"
 
 import type { DurableObjectStorage } from "./Storage.js"
 
@@ -31,14 +32,18 @@ export interface Options {
  * fails, the failure coming out as it went in. A statement the object refuses (over 100 bound parameters, a value
  * over 8 MiB, transaction SQL) fails with a `SqlError`, and the client answers the next one.
  *
+ * A transaction inside another is not supported yet: `sql.withTransaction` called while one of this client's
+ * transactions is open fails at once with a `SqlError` saying so, without running its effect. The SQLite store's
+ * append runs a transaction of its own, so two appends inside one `sql.withTransaction` fail this way. Nesting comes
+ * with the store's synchronous commit.
+ *
  * **Example** (The SQLite store of a Durable Object)
  *
  * ```ts
- * import { Layer } from "effect"
+ * import { Layer, Schema as S } from "effect"
  * import { DurableObjectSql, type DurableObjectStorage } from "@causalog/do"
  * import { Sqlite } from "@causalog/sqlite"
  * import { Registry } from "causalog"
- * import { Schema as S } from "effect"
  *
  * const parcels = Registry.define({
  *   Shipping: { ParcelRegistered: { payload: { ref: S.String }, oneFactPer: ["ref"] } },
@@ -53,6 +58,43 @@ export interface Options {
  * @experimental
  */
 export const layer = (options: Options): Layer.Layer<SqlClient.SqlClient> =>
-	// The adopted client types its options with `@cloudflare/workers-types`; the port has the platform's shape, so the
-	// object's storage (or the shim) is what it takes.
-	SqliteClient.layer({ storage: options.storage as never }) as Layer.Layer<SqlClient.SqlClient>
+	Layer.effect(
+		SqlClient.SqlClient,
+		Effect.map(
+			// The adopted client types its options with `@cloudflare/workers-types`; the port has the platform's shape,
+			// so the object's storage (or the shim) is what it takes.
+			SqliteClient.make({ storage: options.storage as never }),
+			(client) => {
+				const withTransaction = client.withTransaction
+				// The adopted client's nested transaction never resumes over the shim (the inner storage transaction
+				// waits on the outer one): refuse it instead, before it opens.
+				return Object.assign(client, {
+					withTransaction: <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+						Effect.withFiber((fiber) => {
+							const open = Context.get(fiber.context, OpenTransaction)
+							return open.has(client)
+								? Effect.fail(nested)
+								: withTransaction(
+										Effect.provideService(effect, OpenTransaction, new Set([...open, client]))
+									)
+						}),
+				}) as SqlClient.SqlClient
+			}
+		)
+	).pipe(Layer.provide(Reactivity.layer))
+
+/** The clients whose transaction the current fibre runs in. */
+const OpenTransaction = Context.Reference<ReadonlySet<object>>("causalog/DurableObjectSqlOpenTransaction", {
+	defaultValue: () => new Set(),
+})
+
+/** The failure of a transaction inside another. */
+const nested = new SqlError.SqlError({
+	reason: new SqlError.UnknownError({
+		cause: new Error("nested transaction"),
+		message:
+			"A transaction inside another is not supported on a Durable Object yet: it comes with the SQLite store's " +
+			"synchronous commit (causalog#215). Run the inner effect without its own sql.withTransaction.",
+		operation: "transaction",
+	}),
+})
