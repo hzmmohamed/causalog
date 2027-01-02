@@ -103,6 +103,6 @@ export const registered = Effect.flatMap(EventStore, (events) =>
 ).pipe(Effect.provide(UnitStore.layer(parcels, { storage })))
 ```
 
-The entries' API is in `api/causalog-do.api.md`. Peer dependencies: `effect` and `causalog`. The unit store is the SQLite store of `@causalog/sqlite`, a dependency.
+The entries' API is in `api/causalog-do.api.md`. Peer dependencies: `effect`, `causalog` and `@causalog/sqlite`, whose SQLite store the unit store runs.
 
 MIT — see [LICENSE](./LICENSE).

@@ -21,7 +21,7 @@ The unit store: one whole causalog store on one Cloudflare Durable Object (C06).
 - `UnitStore.describe()` gives the unit's table, layout and hash without a storage, for
   `Deployment.manifest(model, { store: UnitStore.describe() })`. A unit a newer build wrote refuses to open with
   `StoreLayoutTooNew` and is left as it was.
-- `@causalog/sqlite` becomes a dependency of `@causalog/do`, and `causalog` a peer dependency.
+- `@causalog/sqlite` and `causalog` become peer dependencies of `@causalog/do`.
 
 `@causalog/sqlite`:
 

@@ -66,14 +66,15 @@
 		"typecheck": "tsgo --noEmit --checkers 2 --declaration false --declarationMap false"
 	},
 	"dependencies": {
-		"@causalog/sqlite": "workspace:^",
 		"@effect/sql-sqlite-do": "4.2.1"
 	},
 	"peerDependencies": {
+		"@causalog/sqlite": "workspace:^",
 		"effect": "^4.2.1",
 		"causalog": "workspace:^"
 	},
 	"devDependencies": {
+		"@causalog/sqlite": "workspace:*",
 		"@causalog/testing": "workspace:*",
 		"@effect/sql-sqlite-node": "4.2.1",
 		"@effect/vitest": "4.2.1",
