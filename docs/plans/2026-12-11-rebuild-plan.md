@@ -1627,6 +1627,7 @@ Decisions: DR-30 to DR-34 (DR-34 gates C12).
 - **Milestone** 0.3 · **size** L · **depends on** T24, T28, C03, C04 · **detail** [`plans/2026-12-10-rebuild-todos.md`](2026-12-10-rebuild-todos.md)
 - **Review round 1:** Reworded from "the scope store" (A-01): one unit holds everything in 0.3; C05 is optional, not a dependency. Capabilities `Sequenced`, `Prunable`, `SyncInbox` (no `Frontier`).
 - **Also (Alchemy amendment):** The unit store takes its layout version from the manifest and refuses to open a newer one
+- **Done in #714 (closes #217):** `UnitStore.layer(registry, { storage, epoch?, onAppended? })` and `UnitStore.describe()` in `packages/do/src/UnitStore.ts`: the hub's store (`Store.Hub`, no `SyncQueue`) of one Durable Object over `DurableObjectSql.layer`, with an event's row refused by name over 8 MB, one warning past 8 GB, a full object's 10 GB named, an epoch in every position (raised after a point-in-time restore), a post-commit hook and a 1,000-event cache. The layout comes from the store's code (`Sqlite.describe`, `SQLITE_LAYOUT_VERSION`), which the manifest records, rather than from the manifest. `Sqlite.layerDurableObject` is removed (Q-3); `Sqlite.layer` gains `maxRowBytes`, `maxDatabaseBytes`, `epoch`, `onAppended` and `cacheCapacity`. Conformance runs on the unit store with no known gap. Guide: `docs-site/guide/stores.md`, "A Cloudflare Durable Object". Criteria tests: #713.
 
 #### C08. WebSocket subscription bridge
 
