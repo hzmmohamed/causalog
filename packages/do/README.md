@@ -32,6 +32,12 @@ mistakes it prevents).
   peer: install it (`npm install @causalog/sync`) only for this entry. Cloudflare restores an object to any point of
   the last 30 days, so `backupSafe` is `BackupSafe.behind({ events })` with more than 30 days of the unit's writes
   ([Sync](https://github.com/hzmmohamed/causalog/blob/main/docs-site/guide/sync.md#the-hub-on-a-durable-object)).
+- `Subscriptions.make(registry, { sockets, filter })` sends a unit's events to clients over hibernatable
+  WebSockets, and `Subscriptions.connect(registry, { url, from?, fetch? })` is the client's stream of them. `filter`
+  is the application's permission check, asked with the upgrade request: the events that connection may see, or a
+  `Response` that refuses it; nothing a client sends changes it. What a socket needs is kept with it, so the object
+  can be evicted while its sockets stay open. A backlog comes in pages the client asks for (200 events or 1 MiB),
+  then each commit as it is stored; after a drop, the client connects again from the last position it has.
 - `@causalog/do` loads no Node built-in, so a Worker bundles it. It exports the port's types
   (`DurableObjectStorage`, `SqlStorage`, `SqlStorageCursor`, `SqlStorageValue`, `DurableObjectTransaction`), which
   an object's `ctx.storage` already is, and `Limits`: 100 bound parameters and 100,000 bytes a statement, 8 MB a

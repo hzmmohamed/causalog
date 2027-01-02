@@ -75,6 +75,66 @@ has the class in full.
   (`Deployment.manifest(model, { store: UnitStore.describe() })`). A unit a newer build wrote refuses to open with
   `StoreLayoutTooNew` and is left as it was; an older one is brought to this build's layout with its events.
 
+### Its events over WebSockets
+
+A unit sends its events to clients over hibernatable WebSockets: `Subscriptions.make` is the object's side,
+`Subscriptions.connect` the client's. Cloudflare can evict the object while its sockets stay open, so a listener
+costs nothing while nothing happens. What each socket needs (its filter and how far it has been sent) is kept with
+the socket, and the bridge made when the object wakes goes on serving it.
+
+**The filter is the application's permission check.** `filter` is asked once, with the upgrade request: read who
+the caller is from it (a header the Worker set once it checked them, a cookie) and answer the events that
+connection may see, or a `Response` that refuses it (401, 403). A client's messages only ask for the next page of
+its backlog: nothing a client sends widens or changes its filter. The filter is asked again only when the client
+connects again, so a user who loses access keeps the socket they have until it closes.
+
+```ts example
+import { Effect, Schema as S, Stream } from "effect"
+import { Subscriptions, UnitStore, type DurableObjectStorage } from "@causalog/do"
+import { Model, Registry } from "causalog"
+
+const parcels = Registry.define({
+	Shipping: {
+		ParcelRegistered: { payload: { ref: S.String }, oneFactPer: ["ref"] },
+		ParcelDelivered: { payload: { ref: S.String }, oneFactPer: ["ref"] },
+	},
+})
+const kit = Model.kit(parcels)
+
+// The object's side, made each time the object wakes, before it serves a request. `sockets` is the object's
+// (Alchemy's `ObjectState.sockets`); its fetch, webSocketMessage and webSocketClose go to the bridge.
+export const bridgeOf = (storage: DurableObjectStorage, sockets: Subscriptions.Sockets) =>
+	Subscriptions.make(parcels, {
+		sockets,
+		// The Worker checked the caller and named their desk in a header; the client cannot change it.
+		filter: (request) =>
+			Effect.succeed(
+				request.headers.get("x-desk") === "delivery"
+					? kit.Filter.tag("ParcelDelivered")
+					: new Response("sign in at the depot first", { status: 401 })
+			),
+	}).pipe(Effect.provide(UnitStore.layer(parcels, { storage })))
+
+// The client's side, in a Worker: the upgrade goes through the object's stub. In a browser, leave out `fetch`.
+export const deliveries = (stub: { readonly fetch: (request: Request) => Promise<Response> }) =>
+	Subscriptions.connect(parcels, { url: "https://depot/live", fetch: (request) => stub.fetch(request) }).pipe(
+		Stream.runForEach(({ event }) => Effect.log(`delivered ${event.payload.ref}`))
+	)
+```
+
+- **Pages, then each commit.** A client with events behind it asks for them in pages of at most 200 events or 1 MiB
+  (an event larger than that goes alone), so a long backlog never waits in the object's memory. Once it has caught
+  up, each commit is sent to every socket whose filter it matches, one message a commit; a socket whose send fails
+  is closed and the others get theirs. The append never waits for the sockets, and with none open it runs no
+  statement more.
+- **Going on after a drop.** A message on its way when a connection drops is lost, so only the client knows what it
+  has. The stream ends with `SocketClosed`; connect again with `from` the position of the last event delivered, and
+  each event arrives once. A position another unit issued is refused with `PositionFromAnotherInstance`.
+- **The limits.** The filter is kept with its socket, which holds 16,384 bytes: a larger one is refused at the
+  upgrade (413, `SocketRefused` naming its size).
+- **Shared query answers** over a socket are not here: a socket carries events, and the client folds them into what
+  it shows.
+
 ## Key-value
 
 The key-value store runs over any synchronous storage that can list keys by prefix and tell its listeners which

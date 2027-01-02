@@ -401,7 +401,7 @@ const bookFromDevice = (n: number): FetchEventResponse => {
 }
 
 describe("#218: the unit's events over WebSockets", () => {
-	it.fails(
+	it(
 		"#218: a client that lost its connection goes on from the last event it has",
 		() =>
 			run(
@@ -413,11 +413,9 @@ describe("#218: the unit's events over WebSockets", () => {
 					// Set by the second set: what a socket is given as the port accepts it.
 					let onAccept: ((pair: Pair) => void) | undefined
 					const { port, pairs } = socketsPort(link, (pair) => onAccept?.(pair))
-					// @ts-expect-error #218: not built yet
 					const making: Making = Do.Subscriptions.make(library, { sockets: port, filter: byDesk() })
 					const bridge = yield* within(making)
 					link.bridge = bridge
-					// @ts-expect-error #218: not built yet
 					const connect = (options: { readonly from?: Position }): Stream.Stream<Delivered<unknown>, unknown> => Do.Subscriptions.connect(library, { url, fetch: viaWorker(bridge, "front"), ...options })
 
 					// First set: cut while 10 events are being sent, after the client received 4.
@@ -482,7 +480,7 @@ describe("#218: the unit's events over WebSockets", () => {
 		30_000
 	)
 
-	it.fails(
+	it(
 		"#218: a long backlog arrives in pages the client asks for",
 		() =>
 			run(
@@ -524,14 +522,12 @@ describe("#218: the unit's events over WebSockets", () => {
 					}
 					const link: Link = { bridge: undefined }
 					const { port, pairs } = socketsPort(link, watch)
-					// @ts-expect-error #218: not built yet
 					const making: Making = Do.Subscriptions.make(library, { sockets: port, filter: byDesk() })
 					const bridge = yield* within(making)
 					link.bridge = bridge
 
 					// A client that reads slowly: it stops a moment after every 50 events.
 					const got: Array<Delivered<unknown>> = []
-					// @ts-expect-error #218: not built yet
 					const source: Stream.Stream<Delivered<unknown>, unknown> = Do.Subscriptions.connect(library, { url, fetch: viaWorker(bridge, "front") })
 					const stream = Stream.tap(
 						source,
@@ -574,7 +570,7 @@ describe("#218: the unit's events over WebSockets", () => {
 		60_000
 	)
 
-	it.fails(
+	it(
 		"#218: the application decides what each socket may see",
 		() =>
 			run(
@@ -591,11 +587,9 @@ describe("#218: the unit's events over WebSockets", () => {
 						}
 					})
 					const asked: Array<Request> = []
-					// @ts-expect-error #218: not built yet
 					const making: Making = Do.Subscriptions.make(library, { sockets: port, filter: byDesk(asked) })
 					const bridge = yield* within(making)
 					link.bridge = bridge
-					// @ts-expect-error #218: not built yet
 					const connect = (desk: string | undefined, sent: Array<Request>): Stream.Stream<Delivered<unknown>, unknown> => Do.Subscriptions.connect(library, { url, fetch: viaWorker(bridge, desk, sent) })
 
 					// The filter is asked with the upgrade request, and answers the books desk the books alone.
@@ -644,7 +638,7 @@ describe("#218: the unit's events over WebSockets", () => {
 		30_000
 	)
 
-	it.fails(
+	it(
 		"#218: one commit reaches every matching socket, and a broken one harms no other",
 		() =>
 			run(
@@ -654,11 +648,9 @@ describe("#218: the unit's events over WebSockets", () => {
 					const within = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provide(effect, unit)
 					const link: Link = { bridge: undefined }
 					const { port, pairs } = socketsPort(link)
-					// @ts-expect-error #218: not built yet
 					const making: Making = Do.Subscriptions.make(library, { sockets: port, filter: byDesk() })
 					const bridge = yield* within(making)
 					link.bridge = bridge
-					// @ts-expect-error #218: not built yet
 					const connect = (desk: string): Stream.Stream<Delivered<unknown>, unknown> => Do.Subscriptions.connect(library, { url, fetch: viaWorker(bridge, desk) })
 
 					// 50 sockets: 25 at the books desk, 25 at the members desk.
@@ -722,7 +714,6 @@ describe("#218: the unit's events over WebSockets", () => {
 							const quiet = yield* unitOn(counted)
 							if (withBridge) {
 								const none = socketsPort({ bridge: undefined })
-								// @ts-expect-error #218: not built yet
 								const making: Making = Do.Subscriptions.make(library, { sockets: none.port, filter: byDesk() })
 								yield* Effect.provide(making, quiet)
 							}
@@ -740,7 +731,7 @@ describe("#218: the unit's events over WebSockets", () => {
 		30_000
 	)
 
-	it.fails(
+	it(
 		"#218: events received over a socket equal the events subscribe gives",
 		() =>
 			run(
@@ -788,12 +779,10 @@ describe("#218: the unit's events over WebSockets", () => {
 
 						const link: Link = { bridge: undefined }
 						const { port } = socketsPort(link)
-						// @ts-expect-error #218: not built yet
 						const making: Making = Do.Subscriptions.make(library, { sockets: port, filter: () => Effect.succeed(filter) })
 						const bridge = yield* within(making)
 						link.bridge = bridge
 						const from = start === undefined ? {} : { from: start }
-						// @ts-expect-error #218: not built yet
 						const source: Stream.Stream<Delivered<unknown>, unknown> = Do.Subscriptions.connect(library, { url, fetch: viaWorker(bridge), ...from })
 						const received = yield* Stream.runCollect(Stream.take(source, expected.length)).pipe(Effect.timeout("10 seconds"))
 						expect(Array.from(received).map(shape), `history ${history}`).toEqual(expected)
@@ -805,11 +794,9 @@ describe("#218: the unit's events over WebSockets", () => {
 					yield* Effect.provide(appendOne("BookAdded", 1), unit)
 					const link: Link = { bridge: undefined }
 					const { port, pairs } = socketsPort(link)
-					// @ts-expect-error #218: not built yet
 					const making: Making = Do.Subscriptions.make(library, { sockets: port, filter: () => Effect.succeed(everything) })
 					const bridge = yield* Effect.provide(making, unit)
 					link.bridge = bridge
-					// @ts-expect-error #218: not built yet
 					const versioned: Stream.Stream<Delivered<unknown>, unknown> = Do.Subscriptions.connect(library, { url, fetch: viaWorker(bridge) })
 					const client = yield* listen(versioned)
 					yield* eventually("the first event", () => client.got.length === 1)
