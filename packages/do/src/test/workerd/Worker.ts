@@ -96,15 +96,19 @@ const caseObject = (storage: ObjectState["storage"]) => {
 
 type Subject = "sqlite" | "unit" | "planted"
 
+/** A store's layer, as the suite takes it. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- each subject provides its own services
+type StoreLayer = Layer.Layer<any, unknown>
+
 /** A fresh store each build, on the case's object. */
 const freshOn =
-	<L extends Layer.Any>(storeOn: (storage: Do.DurableObjectStorage, registry: Registry.Any, options?: RetentionOptions) => L) =>
+	(storeOn: (storage: Do.DurableObjectStorage, registry: Registry.Any, options?: RetentionOptions) => StoreLayer) =>
 	(registry: Registry.Any, options?: RetentionOptions) =>
 		Layer.unwrap(Effect.map(Effect.flatMap(CaseObject, (object) => object.fresh), (storage) => storeOn(storage, registry, options))) as never
 
 /** One backing, opened under each registry in turn, on the case's object. */
 const reopenOn =
-	<L extends Layer.Any>(storeOn: (storage: Do.DurableObjectStorage, registry: Registry.Any) => L) =>
+	(storeOn: (storage: Do.DurableObjectStorage, registry: Registry.Any) => StoreLayer) =>
 	() => {
 		let held: Do.DurableObjectStorage | undefined
 		return (registry: Registry.Any) =>
@@ -247,9 +251,14 @@ export class Objects {
 			Effect.gen(function* () {
 				const s = yield* store
 				const chain = DraftEventChain.make(counted).add({ tag: "Counted", payload: { n }, backlinks: {} })
-				const validatedAgainst =
-					at === undefined ? undefined : { ...(yield* s.captureContext({ all: everything })), at: at as never }
-				const result = yield* s.append(chain, validatedAgainst === undefined ? undefined : { validatedAgainst })
+				let options: Parameters<typeof s.append>[1]
+				if (at !== undefined) {
+					// A context that reads every event of the unit, as captured at `at`.
+					const context = yield* s.captureContext({ all: everything })
+					const validatedAgainst: typeof context = { ...context, at: at as typeof context.at }
+					options = { validatedAgainst }
+				}
+				const result = yield* s.append(chain, options)
 				return yield* s.count(everything, { upTo: result.position })
 			})
 		)

@@ -54,7 +54,7 @@ export const areas: ReadonlyArray<Area> = [
 			{ text: "Postgres, SQLite, key-value and in-memory", issues: [], done: true },
 			{ text: "Export any store and restore it", issues: [229] },
 			{ text: "Store options given as layers", polish: true, issues: [435, 504, 537] },
-			{ text: "A store on a Cloudflare Durable Object", issues: [213, 214, 215, 217] },
+			{ text: "A store on a Cloudflare Durable Object", issues: [213, 214, 215, 217, 223] },
 			{ text: "Archives and backfill to object storage", issues: [235] },
 		],
 	},

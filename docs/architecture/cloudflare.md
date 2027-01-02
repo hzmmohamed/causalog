@@ -66,8 +66,9 @@ Line references are into `packages/causalog/src/`; SQ and PG are the SQLite and 
 ### 1.2 Drivers
 
 Installed: `@effect/sql-pg` and `@effect/sql-sqlite-node`, and, since C03 (#214), `@effect/sql-sqlite-do` 4.2.1 as a
-dependency of `@causalog/do`. No D1, WASM or libsql driver, and no Miniflare, workerd, wrangler or
-`vitest-pool-workers`.
+dependency of `@causalog/do`. No D1, WASM or libsql driver, and no Miniflare, wrangler or `vitest-pool-workers`.
+`workerd` 1.20261117.1 is a dev dependency of `@causalog/do`, pinned exactly, for its tests only (DR-34 as amended by
+Q-4; C12, #223, below).
 
 `@effect/sql-sqlite-do` is the Durable Object client. The store of an object is `UnitStore.layer(registry, { storage })`
 of `@causalog/do` (C06, #217): the SQLite store over `DurableObjectSql.layer`, with 100 bound parameters, an event's
@@ -90,6 +91,18 @@ finalizers may never run. `sql.afterCommit` callbacks and `Reactivity` invalidat
 returned, and the span from the commit to them is uninterruptible, so an interrupt of the caller cannot report a kept
 commit as failed. A statement the object refuses is a `SqlError`.
 The SQLite store passes the whole conformance suite on it over the shim.
+
+**Under workerd (C12, #223).** `packages/do/src/test/Workerd.test.ts` runs the suite inside the pinned `workerd` too,
+one SQLite-backed object per case, the objects on disk: the SQLite store over `DurableObjectSql` (162 cases pass) and
+the unit store (128 pass, the sync-queue cases skipped as on the shim). The 7 export-and-import cases that keep two
+fresh stores open at once are reported as skipped there, "needs two objects' storage at once": an object has one
+database, and workerd refuses one object's code the storage of another ("Cannot perform I/O on behalf of a different
+Durable Object"). They run on the shim. The same test gives one table of 29 probes to the shim and to workerd, and
+they agree on each, the limits on both sides included; a unit evicted while idle, and one whose process restarted,
+opens with every event, its head and its positions; and of 20 appends sent at once against one position exactly one
+is stored. What workerd showed, and the shim now does too: the values of a query of several statements bind to the
+last statement, and one before it that has a placeholder is refused; a number binds as a real; a boolean or an object
+binds as its text (`"true"`), `undefined` as null, and a bigint is refused.
 
 ### 1.3 Is the SQLite store tied to its driver?
 
