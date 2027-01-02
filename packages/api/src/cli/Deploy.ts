@@ -11,7 +11,7 @@
  *
  * @internal
  */
-import { Cause, Console, Duration, Effect, FileSystem, HashMap, Layer, Option, Redacted, References, Schema as S } from "effect"
+import { Cause, Console, Duration, Effect, FileSystem, HashMap, Layer, Logger, Option, Redacted, References, Schema as S } from "effect"
 import { Argument, Command, Flag } from "effect/cli"
 import { Deployment, type Model } from "causalog"
 
@@ -76,6 +76,11 @@ const settingsOf = (file: string, deploy: unknown): Effect.Effect<Settings, Fail
 		}
 		if (warm !== undefined && !(isRecord(warm) && typeof warm["schema"] === "string" && warm["schema"] !== ""))
 			return yield* fail(`${where}: \`warm\` is not { schema }, the schema of the warm queries' tables.`)
+		const unknownWarm = warm === undefined ? [] : Object.keys(warm).filter((key) => key !== "schema")
+		if (unknownWarm.length > 0)
+			return yield* fail(
+				`${where}: \`warm\` has ${unknownWarm.length === 1 ? "a key" : "keys"} the deploy commands do not read: ${unknownWarm.map((key) => `warm.${key}`).join(", ")}.`
+			)
 		return {
 			store: store as Postgres.PostgresStoreOptions | undefined,
 			projectors: (projectors ?? []) as ReadonlyArray<Unit>,
@@ -123,12 +128,13 @@ const databaseUrl = (env: Readonly<Record<string, string | undefined>>) =>
 
 /**
  * Runs a deploy command's `effect`: every failure it ends with, a defect included, becomes one message on standard
- * error with exit 1, and neither it nor anything printed holds the connection string's password. The store's and
- * the projectors' logs below a warning are not printed: the command prints its own lines.
+ * error with exit 1. The store's and the projectors' logs go to standard error too, from a warning up (below it the
+ * command prints its own lines). Neither the message nor a log line holds the connection string or its password.
  */
 const guarded = <A, E, R>(effect: Effect.Effect<A, E, R>, url: string | undefined): Effect.Effect<A, Failure, R> =>
 	effect.pipe(
 		Effect.provideService(References.MinimumLogLevel, "Warn"),
+		Effect.provide(Logger.layer([Logger.withConsoleError(Logger.map(Logger.formatSimple, (line) => scrub(line, url)))])),
 		Effect.catchCause((cause) => {
 			const error = Cause.squash(cause)
 			const message =
@@ -180,18 +186,32 @@ const keptManifest = (path: string) =>
 		)
 	})
 
-/** Writes `manifest` at `path`, its directory made if missing. */
+/**
+ * Writes `manifest` at `path` once the layout is applied, its directory made if missing: to a file beside it, then
+ * renamed into place, so the kept file is the last deploy's or this one's, never a cut-off one.
+ */
 const keepManifest = (path: string, manifest: Deployment.Manifest) =>
 	Effect.gen(function* () {
 		const text = `${yield* S.encodeEffect(ManifestJson)(manifest)}\n`
 		const fs = yield* Effect.promise(() => import("node:fs/promises"))
 		const { dirname } = yield* Effect.promise(() => import("node:path"))
+		const temporary = `${path}.${process.pid}.${Date.now()}.tmp`
 		yield* Effect.tryPromise({
 			try: async () => {
 				await fs.mkdir(dirname(path), { recursive: true })
-				await fs.writeFile(path, text)
+				try {
+					await fs.writeFile(temporary, text)
+					await fs.rename(temporary, path)
+				} catch (cause) {
+					await fs.rm(temporary, { force: true }).catch(() => undefined)
+					throw cause
+				}
 			},
-			catch: (cause) => new Failure({ message: `migrate: cannot write the manifest at ${path}: ${messageOf(cause)}`, exitCode: 1 }),
+			catch: (cause) =>
+				new Failure({
+					message: `migrate: the layout is applied, but the new manifest could not be written at ${path} (${messageOf(cause)}). The kept manifest is still the last deploy's: run migrate again with this build, which applies no step and then keeps its manifest, before you deploy another build.`,
+					exitCode: 1,
+				}),
 		})
 	})
 

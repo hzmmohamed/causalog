@@ -216,7 +216,11 @@ The Postgres packages are your project's: `@causalog/api` declares them optional
 these commands. `migrate` and `manifest` need `@causalog/postgres` and `@effect/sql-pg`, and `backfill`
 `@causalog/projection-postgres` and `@causalog/projection-hosting` too, for a module with projectors or warm
 queries. Without one, the command exits 1 and names the package to install. `DATABASE_URL` is read from the
-environment only, and no message of these commands prints it or its password.
+environment only, and no message of these commands prints it or its password. The store's and the projectors'
+warnings and errors go to standard error, the connection string taken out of them too; their info lines are not
+printed. `migrate` keeps the manifest by writing a file beside it and renaming it into place, so the kept file is
+never a cut-off one; if that write fails, the layout is already applied, and the message says to run `migrate`
+again with the same build.
 
 ## Exit codes
 

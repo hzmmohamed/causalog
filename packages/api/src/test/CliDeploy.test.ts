@@ -404,6 +404,9 @@ describe("#212: the deploy commands", () => {
 	)
 })
 
+// The tests beyond the criteria read these too.
+import { chmodSync, readdirSync } from "node:fs"
+
 /** A module in a scratch directory that re-exports the fixture's model with `deploy` as `source` writes it. */
 const moduleWith = (deploySource: string) => {
 	const file = join(scratch(), "module.ts")
@@ -446,6 +449,49 @@ describe("#212: the deploy commands, beyond the criteria", () => {
 			})
 		)
 
+		it.live("migrate prints none of the store's INFO lines", () =>
+			Effect.gen(function* () {
+				const db = yield* freshDatabase
+				const run = yield* cli(["migrate", deployModule, "--manifest", join(scratch(), "manifest.json")], {
+					env: { DATABASE_URL: db.url },
+				})
+				expect(run.code).toBe(0)
+				expect(`${run.out}\n${run.err}`).not.toContain("eventstore")
+			})
+		)
+
+		it.live("a manifest that cannot be written says the layout is applied, and leaves no file", () =>
+			Effect.gen(function* () {
+				const db = yield* freshDatabase
+				const dir = scratch()
+				chmodSync(dir, 0o555)
+				const path = join(dir, "manifest.json")
+				const run = yield* cli(["migrate", deployModule, "--manifest", path], { env: { DATABASE_URL: db.url } })
+				chmodSync(dir, 0o755)
+				expect(run.code).toBe(1)
+				expect(run.err).toContain("the layout is applied")
+				expect(run.err).toContain("still the last deploy's")
+				expect(yield* exists(db.url, `public.${Tally.tableName}`)).toBe(true)
+				expect(readdirSync(dir)).toEqual([])
+			})
+		)
+
+		it.live("the kept manifest is replaced by a rename, never written in place", () =>
+			Effect.gen(function* () {
+				const db = yield* freshDatabase
+				const path = join(scratch(), "manifest.json")
+				const env = { DATABASE_URL: db.url }
+				expect((yield* cli(["migrate", deployModule, "--manifest", path], { env })).code).toBe(0)
+				// A file that cannot be written in place: a new one renamed over it still replaces it.
+				chmodSync(path, 0o444)
+				const again = yield* cli(["migrate", deployModule, "--manifest", path], { env })
+				expect(again.err).toBe("")
+				expect(again.code).toBe(0)
+				expect(yield* S.decodeUnknownEffect(ManifestJson)(readFileSync(path, "utf8"))).toEqual(tallyManifest())
+				expect(readdirSync(join(path, ".."))).toEqual(["manifest.json"])
+			})
+		)
+
 		it.live("migrate makes the manifest's directory", () =>
 			Effect.gen(function* () {
 				const db = yield* freshDatabase
@@ -482,6 +528,56 @@ describe("#212: the deploy commands, beyond the criteria", () => {
 			expect(noDatabase.err).toContain("DATABASE_URL")
 		})
 	)
+
+	it.effect("warm's unknown keys are refused by name", () =>
+		Effect.gen(function* () {
+			const run = yield* cli(["manifest", moduleWith(`{ warm: { schema: "w", shcema: "x" } }`)])
+			expect(run.code).toBe(1)
+			expect(run.err).toContain("warm.shcema")
+		})
+	)
+
+	/** A URL whose password needs percent-encoding, and the password itself. */
+	const secretUrl = "postgres://causalog:s3cret%40word@127.0.0.1:1/none"
+	const secrets = ["s3cret", "s3cret%40word", "s3cret@word", secretUrl]
+
+	/** `@effect/sql-pg` whose client logs at `info` and `warning` and then fails (or dies) holding the URL and password. */
+	const leakyDriver = (how: "fail" | "die") => ({
+		PgClient: {
+			layer: (options: { readonly url: Redacted.Redacted<string> }) => {
+				const url = Redacted.value(options.url)
+				const error = new Error(`cannot connect to ${url} as causalog with password s3cret@word`)
+				return Layer.effectDiscard(
+					Effect.gen(function* () {
+						yield* Effect.logInfo(`eventstore init: connecting to ${url}`)
+						yield* Effect.logWarning(`retrying ${url}`)
+						return yield* how === "fail" ? Effect.fail(error) : Effect.die(error)
+					})
+				)
+			},
+		},
+	})
+
+	for (const how of ["fail", "die"] as const)
+		it.effect(`no stream holds the URL or its password when the driver ${how === "fail" ? "fails" : "dies"} with them`, () =>
+			Effect.gen(function* () {
+				const importPackage = (name: string): Promise<unknown> =>
+					name === "@effect/sql-pg" ? Promise.resolve(leakyDriver(how)) : import(/* @vite-ignore */ name)
+				const env = { DATABASE_URL: secretUrl, DEPLOYED_MANIFEST: join(scratch(), "manifest.json") }
+				for (const command of ["migrate", "backfill"]) {
+					const run = yield* cli([command, deployModule], { env, importPackage })
+					expect(run.code, command).toBe(1)
+					expect(run.err, command).toContain("cannot connect to")
+					// The warning is printed, scrubbed; the info line is not.
+					expect(run.err, command).toContain("retrying ***")
+					expect(`${run.out}\n${run.err}`, command).not.toContain("eventstore init")
+					for (const secret of secrets) {
+						expect(run.out, `${command}: ${secret}`).not.toContain(secret)
+						expect(run.err, `${command}: ${secret}`).not.toContain(secret)
+					}
+				}
+			})
+		)
 
 	it.effect("a missing projection package is named by backfill", () =>
 		Effect.gen(function* () {
