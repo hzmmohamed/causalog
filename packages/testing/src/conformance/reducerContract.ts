@@ -150,7 +150,7 @@ const T0 = 1_700_000_000_000
 const at = (ms: number) => DateTime.makeUnsafe(T0 + ms)
 
 /** Two stores and an empty one; four items; four sales; one refund dated before the sale it refunds. */
-const seed = Effect.gen(function* () {
+export const seed = Effect.gen(function* () {
 	const store = yield* EventStore
 	const { ids } = yield* store.append(
 		DraftEventChain.make(shop)
@@ -226,7 +226,7 @@ const seed = Effect.gen(function* () {
 })
 
 /** Option as `{ some }` or `null`, DateTime as ISO text: answers compare as JSON. */
-const plain = (value: unknown): unknown => {
+export const plain = (value: unknown): unknown => {
 	if (Option.isOption(value)) return Option.isSome(value) ? { some: plain(value.value) } : null
 	if (DateTime.isDateTime(value)) return DateTime.formatIso(value)
 	if (Array.isArray(value)) return value.map(plain)
