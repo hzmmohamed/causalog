@@ -12,7 +12,7 @@ The unit store: one whole causalog store on one Cloudflare Durable Object (C06).
   the conformance suite with no known gap.
 - It fits the object's limits: 100 bound parameters a statement; an event whose row would be over 8 MB fails with
   `StorageRejected` naming its tag, its size and the limit, before anything is written; past 8 GB the unit logs one
-  warning; a write the full object refuses fails with `StorageRejected` naming its 10 GB, and reads still answer. Its
+  warning, once each time the object wakes; a write the full object refuses fails with `StorageRejected` naming its 10 GB, and reads still answer. Its
   event cache holds 1,000 events.
 - `epoch` (default 1) is part of every position the unit issues. Raise it after a point-in-time restore: positions
   issued before are then refused with `PositionFromAnotherInstance`.

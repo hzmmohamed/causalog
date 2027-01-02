@@ -5,7 +5,7 @@
  * ({@link Limits}): at most 100 bound parameters a statement, 8 MB a row and 10 GB an object.
  *
  * One object is one single-threaded writer, so one unit serves about 1,000 requests a second. A unit that grows
- * past 8 GB logs a warning, once; at 10 GB the object refuses every write, and reads still answer.
+ * past 8 GB logs a warning, once each time the object wakes; at 10 GB the object refuses every write, and reads still answer.
  *
  * @since 0.1.0
  * @experimental
@@ -105,7 +105,7 @@ export const layer = (registry: Registry.Any, options: Options): Layer.Layer<Sto
 	Layer.unwrap(
 		Effect.sync(() => {
 			const { storage, epoch, onAppended, ...retention } = options
-			// Once per build: the unit warns the first time a commit leaves it nearly full.
+			// Once per build, that is each time the object wakes: the unit warns the first time a commit leaves it nearly full.
 			let warned = false
 			const sizeCheck = Effect.suspend(() => {
 				if (warned) return Effect.void

@@ -6,7 +6,7 @@ object's `ctx.storage` that causalog calls, with the object's limits, a `SqlClie
 stand-in for the storage that tests run on.
 
 ```sh
-npm install @causalog/do
+npm install causalog @causalog/do @causalog/sqlite effect
 ```
 
 Coding agents: read `node_modules/causalog/AGENTS.md` first (the rules of the API, a complete model, the
@@ -16,7 +16,7 @@ mistakes it prevents).
   `ctx.storage` and nothing else: the hub's services (`Store.Hub`: `EventStore`, `Sequenced`, `Prunable`, the alias
   table, `SyncInbox`, `SyncStatus`, the device ledger and the quarantine), over `DurableObjectSql.layer`. It fits the
   object's limits: an event whose row would be over 8 MB is refused by name (`StorageRejected`, with its tag and
-  size) before anything is written; past 8 GB the unit logs a warning, once; at 10 GB, the most one object stores,
+  size) before anything is written; past 8 GB the unit logs a warning, once each time the object wakes; at 10 GB, the most one object stores,
   every write is refused with `StorageRejected` naming it, and reads still answer. One object is one writer, so a
   unit serves about 1,000 requests a second. `epoch` (default 1) is part of every position the unit issues: after a
   point-in-time restore of the object, the deploy raises it, so positions issued after the restore point, naming

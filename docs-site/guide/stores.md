@@ -65,7 +65,7 @@ has the class in full.
   reader starts again from the beginning. Opened under the same epoch, the restored unit would accept them.
 - **The limits.** A row holds at most 8 MB: an event whose row would be larger is refused with `StorageRejected`,
   naming its tag and size, before anything of the write is stored. Keep a large payload elsewhere and its reference
-  in the event. One object stores at most 10 GB: past 8 GB the unit logs a warning, once each time it is built; at
+  in the event. One object stores at most 10 GB: past 8 GB the unit logs a warning, once each time the object wakes; at
   10 GB the object refuses every write, with `StorageRejected` naming the limit, and reads still answer. A statement
   binds at most 100 parameters, which the store fits.
 - **About 1,000 requests a second.** One object runs one request at a time, so one unit serves about a thousand
