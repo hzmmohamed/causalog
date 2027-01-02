@@ -122,11 +122,10 @@ const parcels = Registry.define({
 class Boom extends Data.TaggedError("Boom")<{ readonly step: string }> {}
 
 describe("#214: a SqlClient over a Durable Object's storage", () => {
-	it.live.fails(
+	it.live(
 		"#214: the SQLite store reads the same on a Durable Object's storage as in memory",
 		() =>
 			Effect.gen(function* () {
-				// @ts-expect-error #214: not built yet
 				const sqlLayer: SqlLayer = Do.DurableObjectSql.layer
 				const opened: Array<DurableObjectStorage.Shim> = []
 				const fresh = () => {
@@ -169,9 +168,8 @@ describe("#214: a SqlClient over a Durable Object's storage", () => {
 		60_000
 	)
 
-	it.effect.fails("#214: a transaction never sends transaction SQL, and rolls back whole", () =>
+	it.effect("#214: a transaction never sends transaction SQL, and rolls back whole", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #214: not built yet
 			const sqlLayer: SqlLayer = Do.DurableObjectSql.layer
 
 			// The client's transactions.
@@ -218,9 +216,8 @@ describe("#214: a SqlClient over a Durable Object's storage", () => {
 		})
 	)
 
-	it.effect.fails("#214: a statement the object refuses is a storage failure that says why", () =>
+	it.effect("#214: a statement the object refuses is a storage failure that says why", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #214: not built yet
 			const sqlLayer: SqlLayer = Do.DurableObjectSql.layer
 
 			// 101 parameters: a SqlError, not a defect, and the client answers the next statement.

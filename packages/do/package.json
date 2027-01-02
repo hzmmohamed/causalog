@@ -2,7 +2,7 @@
 	"name": "@causalog/do",
 	"version": "0.1.0",
 	"type": "module",
-	"description": "causalog on a Cloudflare Durable Object: the part of the object's SQL storage causalog calls, its limits, and a Node stand-in for tests.",
+	"description": "causalog on a Cloudflare Durable Object: the part of the object's SQL storage causalog calls, its limits, a SqlClient over it, and a Node stand-in for tests.",
 	"license": "MIT",
 	"author": "Hazem Fahmi",
 	"repository": {
@@ -64,6 +64,12 @@
 		"test": "vitest run",
 		"test:watch": "vitest",
 		"typecheck": "tsgo --noEmit --checkers 2 --declaration false --declarationMap false"
+	},
+	"dependencies": {
+		"@effect/sql-sqlite-do": "4.2.1"
+	},
+	"peerDependencies": {
+		"effect": "^4.2.1"
 	},
 	"devDependencies": {
 		"@causalog/sqlite": "workspace:*",
