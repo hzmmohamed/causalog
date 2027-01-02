@@ -7,14 +7,14 @@
  * A recording storage wraps the Node shim (`@causalog/do/testing`): it counts the storage's transactions, top-level
  * `transactionSync` calls apart, and logs when each top-level commit starts and ends.
  */
-import { mkdtempSync } from "node:fs"
+import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { DatabaseSync } from "node:sqlite"
 
 import { describe, expect, it } from "@effect/vitest"
 import { SqliteClient } from "@effect/sql-sqlite-node"
-import { Cause, DateTime, Deferred, Effect, Exit, Layer, Schema as S, Stream } from "effect"
+import { Cause, Data, DateTime, Deferred, Effect, Exit, Layer, Schema as S, Stream } from "effect"
 import { SqlClient } from "effect/sql"
 
 import { Sqlite } from "@causalog/sqlite"
@@ -205,6 +205,8 @@ const watched = <A, E, R>(state: () => string, write: Effect.Effect<A, E, R>) =>
 		return { result, before, after: state(), seen }
 	})
 
+class Boom extends Data.TaggedError("Boom")<{ readonly step: string }> {}
+
 /** The defect's message of a failed exit, or undefined when it did not die. */
 const defectMessage = (exit: Exit.Exit<unknown, unknown>): string | undefined => {
 	if (Exit.isSuccess(exit) || !Cause.hasDies(exit.cause)) return undefined
@@ -375,6 +377,18 @@ describe("#215: one synchronous commit on a Durable Object", () => {
 				expect(yield* marks).toEqual([])
 				yield* appendAfter("a wait in a nested transaction")
 
+				// A nested transaction that fails and is caught loses only its own rows; the outer one commits the rest.
+				const inner = new Boom({ step: "inside" })
+				yield* sql.withTransaction(
+					Effect.gen(function* () {
+						yield* insert("d1")
+						const caught = yield* Effect.flip(sql.withTransaction(insert("d2").pipe(Effect.andThen(Effect.fail(inner)))))
+						expect(caught).toBe(inner)
+						yield* insert("d3")
+					})
+				).pipe(Effect.timeout("2 seconds"))
+				expect(yield* marks).toEqual(["d1", "d3"])
+
 				expect(rec.asyncTransactions()).toBe(0)
 			}).pipe(Effect.provide(storeOver(sqlLayer({ storage: rec.storage }))))
 			shim.close()
@@ -387,7 +401,8 @@ describe("#215: one synchronous commit on a Durable Object", () => {
 			const sqlLayer: SqlLayer = Do.DurableObjectSql.layer
 
 			// The object's database is a file, so a second connection can add the trigger the shim would not take.
-			const filename = join(mkdtempSync(join(tmpdir(), "causalog-sync-commit-")), "object.db")
+			const directory = mkdtempSync(join(tmpdir(), "causalog-sync-commit-"))
+			const filename = join(directory, "object.db")
 			const shim = DurableObjectStorage.make({ filename })
 			const rec = recording(shim)
 			const trigger = `
@@ -436,7 +451,11 @@ describe("#215: one synchronous commit on a Durable Object", () => {
 					yield* failing("a replicated chain refused at its third event", inbox.insertReplicatedEvents(refused))
 
 					// An append whose last insert the database refuses.
-					if (onObject) new DatabaseSync(filename).exec(trigger)
+					if (onObject) {
+						const second = new DatabaseSync(filename)
+						second.exec(trigger)
+						second.close()
+					}
 					else yield* Effect.flatMap(SqlClient.SqlClient, (sql) => sql.unsafe(trigger))
 					yield* failing(
 						"an append whose insert the database refuses",
@@ -445,9 +464,17 @@ describe("#215: one synchronous commit on a Durable Object", () => {
 					return steps
 				})
 
-			const onObject = yield* run(true).pipe(Effect.provide(storeOver(sqlLayer({ storage: rec.storage }))))
-			const onNode = yield* run(false).pipe(Effect.provide(storeOver(SqliteClient.layer({ filename: ":memory:" }))))
-			shim.close()
+			const [onObject, onNode] = yield* Effect.all([
+				run(true).pipe(Effect.provide(storeOver(sqlLayer({ storage: rec.storage })))),
+				run(false).pipe(Effect.provide(storeOver(SqliteClient.layer({ filename: ":memory:" })))),
+			]).pipe(
+				Effect.ensuring(
+					Effect.sync(() => {
+						shim.close()
+						rmSync(directory, { recursive: true, force: true })
+					})
+				)
+			)
 
 			expect(onObject).toHaveLength(4)
 			expect(onObject).toEqual(onNode)
