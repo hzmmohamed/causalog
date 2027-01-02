@@ -14,6 +14,7 @@
  *                                          DurableObjectSql, as in Conformance.test.ts; "unit": on UnitStore.layer,
  *                                          as in UnitStoreConformance.test.ts; "planted": the cases of Planted.ts.
  *                                          Each case on a fresh object, a case that runs 10 s reported as failed.
+ *                                          The test asks for one subject at a time, never two at once.
  *   -> { cases: [{ title: [describe..., name], state: "passed" | "failed" | "skipped", message?, ms }] }
  * POST /probes                             each probe of Probes.ts, in order, on a fresh object, by verdictOf
  *   -> { verdicts: [{ name, verdict }] }
@@ -237,11 +238,10 @@ describe("#223: conformance under workerd", () => {
 				shimCases("src/test/UnitStoreConformance.test.ts"),
 			])
 			await withWorkerd(async (workerd) => {
-				const [sqlite, unitStore, planted] = await Promise.all([
-					conformance(workerd, "sqlite"),
-					conformance(workerd, "unit"),
-					conformance(workerd, "planted"),
-				])
+				// One subject after another: the Worker need not serve two runs at once.
+				const sqlite = await conformance(workerd, "sqlite")
+				const unitStore = await conformance(workerd, "unit")
+				const planted = await conformance(workerd, "planted")
 
 				// Sqlite.layer over DurableObjectSql: the cases of Conformance.test.ts, none skipped, at least 150 passed.
 				expectSameRun(sqlite, shimSqlite, 150, "none")
