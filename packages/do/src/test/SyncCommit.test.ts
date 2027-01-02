@@ -14,7 +14,7 @@ import { DatabaseSync } from "node:sqlite"
 
 import { describe, expect, it } from "@effect/vitest"
 import { SqliteClient } from "@effect/sql-sqlite-node"
-import { Cause, Data, DateTime, Deferred, Effect, Exit, Layer, Schema as S, Stream } from "effect"
+import { Cause, Data, DateTime, Deferred, Effect, Exit, Fiber, Layer, Schema as S, Stream } from "effect"
 import { SqlClient, SqlError } from "effect/sql"
 
 import { Sqlite } from "@causalog/sqlite"
@@ -594,6 +594,88 @@ describe("DurableObjectSql: what else the synchronous commit does", () => {
 			}).pipe(Effect.provide(storeOver(Do.DurableObjectSql.layer({ storage: rec.storage }))))
 			shim.close()
 		})
+	)
+
+	it.live("an interrupt that reaches the caller during a kept commit reports it kept, and runs afterCommit once", () =>
+		withMarks((sql, _rec, marks) =>
+			Effect.gen(function* () {
+				// The body interrupts its own caller, as a fibre it wakes would.
+				let afterCommits = 0
+				let direct: Exit.Exit<unknown, unknown> | undefined
+				yield* Effect.withFiber((caller) =>
+					sql
+						.withTransaction(
+							sql`INSERT INTO marks (ref) VALUES ('a')`.pipe(
+								Effect.andThen(sql.afterCommit(Effect.sync(() => (afterCommits += 1)))),
+								Effect.andThen(Effect.sync(() => caller.interruptUnsafe()))
+							)
+						)
+						.pipe(Effect.onExit((exit) => Effect.sync(() => (direct = exit))))
+				).pipe(Effect.forkChild, Effect.flatMap(Fiber.await))
+				expect(yield* marks).toEqual(["a"])
+				// The commit ran to its end, afterCommit included; the caller's interrupt is delivered only once
+				// withTransaction has returned, as it is after any uninterruptible effect.
+				expect(afterCommits).toBe(1)
+				expect(direct !== undefined && (Exit.isSuccess(direct) || Cause.hasInterruptsOnly(direct.cause)), String(direct)).toBe(true)
+			})
+		)
+	)
+
+	it.live("a race whose other side the commit wakes keeps the commit, reports it, and runs afterCommit once", () =>
+		withMarks((sql, _rec, marks) =>
+			Effect.gen(function* () {
+				let afterCommits = 0
+				const woken = yield* Deferred.make<void>()
+				const raced = yield* Effect.exit(
+					Effect.race(
+						sql.withTransaction(
+							sql`INSERT INTO marks (ref) VALUES ('b')`.pipe(
+								Effect.andThen(sql.afterCommit(Effect.sync(() => (afterCommits += 1)))),
+								Effect.andThen(Deferred.succeed(woken, undefined))
+							)
+						),
+						Deferred.await(woken)
+					)
+				)
+				expect(Exit.isSuccess(raced), String(raced)).toBe(true)
+				expect(yield* marks).toEqual(["b"])
+				expect(afterCommits).toBe(1)
+			})
+		)
+	)
+
+	it.live("a wait inside an uninterruptible region still ends the commit, and no statement after it lands", () =>
+		withMarks((sql, _rec, marks) =>
+			Effect.gen(function* () {
+				const gate = new Promise<void>((resolve) => setTimeout(resolve, 20))
+				const exit = yield* Effect.exit(
+					sql.withTransaction(
+						sql`INSERT INTO marks (ref) VALUES ('a1')`.pipe(
+							Effect.andThen(Effect.uninterruptible(Effect.promise(() => gate))),
+							Effect.andThen(sql`INSERT INTO marks (ref) VALUES ('a2')`)
+						)
+					)
+				)
+				expect(saysCommitCannotWait(defectMessage(exit)), String(defectMessage(exit))).toBe(true)
+				yield* Effect.promise(() => gate)
+				yield* Effect.sleep("20 millis")
+				expect(yield* marks).toEqual([])
+			})
+		)
+	)
+
+	it.live("a detached fibre that waits is not part of the commit: its later steps never run", () =>
+		withMarks((sql, _rec, marks) =>
+			Effect.gen(function* () {
+				yield* sql.withTransaction(
+					sql`INSERT INTO marks (ref) VALUES ('x')`.pipe(
+						Effect.andThen(Effect.forkDetach(Effect.sleep("1 millis").pipe(Effect.andThen(sql`INSERT INTO marks (ref) VALUES ('y')`))))
+					)
+				)
+				yield* Effect.sleep("30 millis")
+				expect(yield* marks).toEqual(["x"])
+			})
+		)
 	)
 
 	it.live("a commit the storage refuses fails with a SqlError", () =>

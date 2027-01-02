@@ -78,8 +78,14 @@ the inner call resumes outside the outer one's async context. `DurableObjectSql.
 every fibre it forks, to its end inside one `storage.transactionSync()`, on a dispatcher only that call drains. A
 nested `withTransaction` is a nested `transactionSync`, which discards only its own writes when it fails. A step that
 waits (a promise, a sleep) cannot be kept in the commit: the effect is interrupted, the commit discarded, and the
-call dies with a defect saying that a Durable Object's commit cannot wait. `sql.afterCommit` callbacks and
-`Reactivity` invalidations run once `transactionSync` has returned. A statement the object refuses is a `SqlError`.
+call dies with a defect saying that a Durable Object's commit cannot wait. Two waits are only left behind, not
+stopped: one inside an uninterruptible region (`Effect.uninterruptible`, the acquire of `acquireRelease`), whose fibre
+resumes after the commit has ended, and one in a fibre started with `Effect.forkDetach`, which stays suspended and
+never runs its later steps. Either way the commit ends without them, a statement of the client after the wait fails
+because its transaction has ended (a direct `storage.sql.exec` there would run outside the commit), and the fibre's
+finalizers may never run. `sql.afterCommit` callbacks and `Reactivity` invalidations run once `transactionSync` has
+returned, and the span from the commit to them is uninterruptible, so an interrupt of the caller cannot report a kept
+commit as failed. A statement the object refuses is a `SqlError`.
 The SQLite store passes the whole conformance suite on it over the shim.
 
 ### 1.3 Is the SQLite store tied to its driver?
@@ -148,9 +154,10 @@ A Durable Object runs one event at a time, and its SQL API is synchronous‡. Ea
   already synchronous between its statements, so `DurableObjectSql.layer` runs today's append, unchanged, inside one
   `transactionSync` (see §1.2), and every other write of the store with it (a replicated chain, a delete, a sync
   outcome, a rewrite's swap). Nothing can interleave with a synchronous block in a single-threaded object, so check
-  and write are atomic by construction; a step that would wait aborts the commit instead of splitting it. Measured
-  in `workerd` on disk: 0.33 ms of object time per append, against 12.9 to 19.4 ms for the adopted client's
-  `storage.transaction()`.
+  and write are atomic by construction; a step that would wait aborts the commit instead of splitting it. A spike
+  measured 0.33 ms of object time per append on disk, against 12.9 to 19.4 ms for the adopted client's
+  `storage.transaction()`, on one laptop in local `workerd`, with the spike's own prototype of the synchronous
+  `withTransaction`, not this code ([batch 13, "#215"](../factory/batches/2027-01-01-batch-13.md)).
 - **What becomes trivial.** The append lock (PG takes an advisory lock at PG:1736). The safe frontier
   (`PostgresLiveDelivery.ts`'s gap tracker exists only because writers are concurrent): frontier = head, so the
   store can declare the `Frontier` capability for free. Sequence allocation: race-free, though `MAX + 1` still

@@ -22,7 +22,9 @@ mistakes it prevents).
   failure discards all its writes. Every write of the store (an append, a replicated chain, a delete, a rewrite's
   swap) commits this way, and subscribers hear it once the commit has returned. A transaction inside another is a
   nested `transactionSync`: when it fails it discards only its own writes. A commit cannot wait: a step inside it
-  that is not synchronous (a promise, a sleep) stops it with a defect saying so, and nothing it wrote is kept. A
+  that is not synchronous (a promise, a sleep) stops it with a defect saying so, and nothing it wrote is kept. A wait
+  inside an uninterruptible region, or in a fibre started with `Effect.forkDetach`, is not stopped but left behind:
+  the commit ends without it, and a statement of the client after it fails because its transaction has ended. A
   statement the object refuses fails with a `SqlError`.
 - `@causalog/do/testing` is Node only. `DurableObjectStorage.make()` gives that storage over `node:sqlite`, in
   memory or in a file (`make({ filename })`), and refuses what the object refuses: `BEGIN`, `COMMIT`, `ROLLBACK` and

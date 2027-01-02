@@ -34,9 +34,14 @@ export interface Options {
  * returned. A transaction inside another is a nested `transactionSync`: when it fails it discards only its own
  * writes, and the outer one goes on if the failure is caught.
  *
- * A commit cannot wait: a step inside it that is not synchronous (a promise, a sleep, a statement that has to wait
- * for the connection) ends it at once with a defect saying so, and nothing it wrote is kept. Wait before the
- * transaction or after it. A statement the object refuses (over 100 bound parameters, a value over 8 MiB,
+ * A commit cannot wait: a step inside it that is not synchronous (a promise, a sleep) ends it at once with a defect
+ * saying so, and nothing it wrote is kept. Wait before the transaction or after it. Two waits are not stopped, only
+ * left behind: one inside an uninterruptible region (`Effect.uninterruptible`, the acquire of `acquireRelease`) and
+ * one in a fibre started with `Effect.forkDetach`. The commit still ends as it would without them (with the defect,
+ * or kept without the detached fibre's work), and what they do afterwards is outside it: a statement of this client
+ * there fails, since its transaction has ended, and the fibre's finalizers may never run. An interrupt that reaches
+ * the caller while the commit runs does not undo it: once `transactionSync` has returned, the commit is kept, its
+ * `afterCommit` callbacks run, and the interrupt comes after. A statement the object refuses (over 100 bound parameters, a value over 8 MiB,
  * transaction SQL) fails with a `SqlError`, and the client answers the next one.
  *
  * **Example** (The SQLite store of a Durable Object)
@@ -89,8 +94,8 @@ export const layer = (options: Options): Layer.Layer<SqlClient.SqlClient> =>
 			const transaction = SqlClient.makeWithTransaction({
 				transactionService: client.transactionService,
 				spanAttributes: [["db.system.name", "sqlite"]],
-				// Waits for the connection before the commit starts, so no statement outside waits inside it.
-				acquireConnection: (restore) => restore(client.reserve),
+				// `withTransaction` has taken the connection already (see below).
+				acquireConnection: () => Effect.succeed(connection),
 				// The commit is `storage.transactionSync` around the body (`commitNow`): nothing to send here.
 				begin: () => Effect.void,
 				savepoint: () => Effect.void,
@@ -103,9 +108,15 @@ export const layer = (options: Options): Layer.Layer<SqlClient.SqlClient> =>
 				withTransaction: <A, E, R>(effect: Effect.Effect<A, E, R>) =>
 					Effect.withFiber<A, E | SqlError.SqlError, R>((fiber) => {
 						const open = Context.getOrUndefined(fiber.context, client.transactionService)
-						return open !== undefined && open[0] !== connection
-							? Effect.fail(otherClient)
-							: transaction(commitNow(effect))
+						if (open !== undefined && open[0] !== connection) return Effect.fail(otherClient)
+						// Once `transactionSync` has returned, the commit is kept: nothing after it may be interrupted,
+						// so the caller is told it succeeded and its `afterCommit` callbacks run. The body runs on
+						// fibres of its own, and the wait for the connection (outside a transaction) stays
+						// interruptible.
+						const commit = transaction(commitNow(effect))
+						return Effect.uninterruptibleMask((restore) =>
+							open !== undefined ? commit : Effect.scoped(Effect.andThen(restore(client.reserve), commit))
+						)
 					}),
 			}) as SqlClient.SqlClient
 		})
@@ -141,9 +152,10 @@ const synchronousCommit =
 		})
 
 /**
- * Runs `effect`, and every fibre it forks, to its end before returning, on a dispatcher that only this call drains.
- * When it is still waiting once nothing is left to run, it is interrupted and the result is {@link cannotWait}; what
- * it waited on never resumes it.
+ * Runs `effect`, and the fibres it forks as its children, to its end before returning, on a dispatcher that only this
+ * call drains. When it is still waiting once nothing is left to run, it is interrupted and the result is
+ * {@link cannotWait}. A wait in an uninterruptible region defers that interrupt, and its fibre resumes when the wait
+ * settles, after the commit has ended; a detached fibre that waits is left on the dispatcher and never resumes.
  */
 const runNow = <A, E, R>(context: Context.Context<R>, effect: Effect.Effect<A, E, R>): Exit.Exit<A, E> => {
 	const dispatcher = new Scheduler.MixedScheduler("sync", () => () => {}).makeDispatcher()
