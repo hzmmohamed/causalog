@@ -346,6 +346,24 @@ function joinFragments(fragments: ReadonlyArray<Stmt.Fragment>, separator: strin
 	)
 }
 
+/**
+ * The most clauses joined at one level of parentheses. SQLite nests `a OR b OR c …` one level deeper per clause,
+ * and a Cloudflare Durable Object refuses an expression over 100 levels deep, so a longer `and` or `or` is split
+ * into parenthesized groups of at most this many. The answer is the same, and SQLite's planner flattens the groups.
+ */
+const MAX_JOINED = 32
+
+/** `clauses` joined by `separator` in parentheses, split into groups of at most {@link MAX_JOINED}. */
+function joinGrouped(clauses: ReadonlyArray<Stmt.Fragment>, separator: string): Stmt.Fragment {
+	if (clauses.length > MAX_JOINED) {
+		const size = Math.ceil(clauses.length / Math.ceil(clauses.length / MAX_JOINED))
+		const groups: Array<Stmt.Fragment> = []
+		for (let i = 0; i < clauses.length; i += size) groups.push(joinGrouped(clauses.slice(i, i + size), separator))
+		return joinGrouped(groups, separator)
+	}
+	return concatFragments([lit("("), joinFragments(clauses, separator), lit(")")])
+}
+
 const TRUE_FRAGMENT = lit("TRUE")
 const FALSE_FRAGMENT = lit("FALSE")
 
@@ -633,11 +651,7 @@ function convert(
 			return neutralName === "TRUE" ? TRUE_FRAGMENT : FALSE_FRAGMENT
 		}
 
-		return concatFragments([
-			lit("("),
-			joinFragments(subClauses, ` ${operator.toUpperCase()} `),
-			lit(")"),
-		])
+		return joinGrouped(subClauses, operator === "and" ? " AND " : " OR ")
 	}
 
 	if (operator === "!") {

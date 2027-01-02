@@ -278,6 +278,28 @@ describe("SQLite JSONLogic to SQL Conversion", () => {
 		)
 		expect(params).toEqual(["$.id", 100, "$.status", "old"])
 	})
+
+	test("an or of 200 conditions is split into groups of at most 32, and answers the same", () => {
+		const logic = { or: Array.from({ length: 200 }, (_, j) => ({ "==": [{ var: "id" }, j * 2] })) } as JsonLogicValue
+		const { sql, params } = toSqlite(JsonLogic.toSqlite(logic, { fields: typeMap, column: COLUMN_NAME }))
+		// The most ORs at one level of parentheses: a Durable Object refuses an expression over 100 deep.
+		const levels: Array<number> = [0]
+		let most = 0
+		for (const token of sql.match(/\(|\)|\bOR\b/g) ?? []) {
+			if (token === "(") levels.push(0)
+			else if (token === ")") most = Math.max(most, levels.pop()!)
+			else levels[levels.length - 1]! += 1
+		}
+		expect(most + 1).toBeLessThanOrEqual(32)
+		expect(params).toHaveLength(400)
+		const db = new DatabaseSync(":memory:")
+		const matches = (id: number) =>
+			(db.prepare(`SELECT ${sql} AS hit FROM (SELECT ? AS ${COLUMN_NAME})`).get(...params, JSON.stringify({ id })) as {
+				hit: number
+			}).hit
+		expect([matches(0), matches(398), matches(1), matches(400)]).toEqual([1, 1, 0, 0])
+		db.close()
+	})
 })
 
 // ====================================================================

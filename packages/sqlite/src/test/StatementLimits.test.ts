@@ -179,16 +179,19 @@ const unheldIds = Effect.flatMap(EventStore, (store) =>
 	Effect.provide(Memory.layer(wide))
 )
 
-/** The four wide filters: all 120 tags, 60 payload conditions, 250 ids, and an `and` of two of them. */
+/** The five wide filters: all 120 tags, 60 and 200 payload conditions, 250 ids, and an `and` of two of them. */
 const wideFilters = (heldIds: ReadonlyArray<string>, unheld: ReadonlyArray<string>) => {
 	const allTags = Filter.tag(wide, ...wideTags)
 	const payload60 = Filter.tag(wide, wideTags[0]!).wherePredicate({
 		or: Array.from({ length: 60 }, (_, j) => ({ "==": [{ var: "n" }, 120 + 2 * j] })),
 	} as never)
+	const payload200 = Filter.tag(wide, wideTags[0]!).wherePredicate({
+		or: Array.from({ length: 200 }, (_, j) => ({ "==": [{ var: "n" }, 120 + 2 * j] })),
+	} as never)
 	const ids250 = Filter.tag(wide, wideTags[0]!).only(...([...heldIds, ...unheld] as Array<never>))
 	expect([...heldIds, ...unheld]).toHaveLength(250)
 	const both = Filter.and(allTags, ids250)
-	return { allTags, payload60, ids250, both } as Record<string, FilterExpr<Registry.Any, string>>
+	return { allTags, payload60, payload200, ids250, both } as Record<string, FilterExpr<Registry.Any, string>>
 }
 
 const idsOf = (events: Iterable<{ readonly id: string }>) => Array.from(events, (e) => e.id)
