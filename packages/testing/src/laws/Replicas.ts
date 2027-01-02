@@ -56,7 +56,8 @@ import { Sequenced } from "causalog/store"
 import { sequenceOf } from "causalog/internal"
 import { Memory } from "causalog/memory"
 import { SyncInbox } from "../internal/coreSource.js"
-import type { Registry } from "causalog"
+import { asSetupActor } from "../internal/setupActor.js"
+import type { Actor, Registry } from "causalog"
 import type { AnyRule, FetchEventResponse, Kind, UnderMerge } from "../internal/coreSource.js"
 import { Clock, Data, DateTime, Effect, Layer, Stream } from "effect"
 
@@ -159,8 +160,8 @@ const transportOf = (transport: ReplicasOptions["transport"]): Transport =>
 export interface ReplicasOptions {
 	/** How many replicas, `k` (default 3). */
 	readonly replicas?: number
-	/** Runs on every replica at logical time 0 (seed events, say): the replicas start equal. */
-	readonly setup?: Effect.Effect<unknown, unknown, EventStore>
+	/** Runs on every replica at logical time 0 (seed events, say), as the caller's actor, else the system actor `"causalog/testing"`: the replicas start equal. */
+	readonly setup?: Effect.Effect<unknown, unknown, EventStore | Actor.Actor>
 	/** The commands placed on replicas, by name (default: every command of the registry). */
 	readonly commands?: ReadonlyArray<string>
 	/** Per command name: how its inputs are formed (as {@link Explore.ExploreOptions.inputs}). */
@@ -422,15 +423,12 @@ const insert = (wire: FetchEventResponse) =>
  * **Example** (A book added at one desk reaches the other)
  *
  * ```ts
- * import { Actor } from "causalog"
  * import { Effect } from "effect"
  * import { Replicas } from "@causalog/testing/internal"
  * import { Library, setup } from "./library.js"
  *
- * const seeded = setup.pipe(Actor.provide(Actor.system("library/test")))
- *
  * const program = Effect.gen(function* () {
- *   const desks = yield* Replicas.make(Library, { replicas: 2, setup: seeded })
+ *   const desks = yield* Replicas.make(Library, { replicas: 2, setup })
  *   // `run` names the command as the model does: `BookAdded`, not its event's id.
  *   yield* desks.run(0, "BookAdded", { title: "Emma", isbn: "978-0141439587" })
  *   yield* desks.sync(0, 1)
@@ -472,7 +470,7 @@ export const make = (
 			})
 
 		if (options.setup !== undefined) {
-			const setup = options.setup
+			const setup = asSetupActor(options.setup)
 			yield* Effect.forEach(stores, (_, r) =>
 				on(r, Effect.orDie(setup).pipe(Effect.provideService(Clock.Clock, Explore.fixedClock(0)))),
 			{ discard: true })
@@ -759,15 +757,12 @@ export class Diverged extends Data.TaggedError("Diverged")<{
  * **Example** (Printing what happened to a cluster)
  *
  * ```ts
- * import { Actor } from "causalog"
  * import { Effect } from "effect"
  * import { Replicas } from "@causalog/testing/internal"
  * import { Library, setup } from "./library.js"
  *
- * const seeded = setup.pipe(Actor.provide(Actor.system("library/test")))
- *
  * const program = Effect.gen(function* () {
- *   const cluster = yield* Replicas.make(Library, { setup: seeded })
+ *   const cluster = yield* Replicas.make(Library, { setup })
  *   yield* cluster.partition([[0, 1], [2]])
  *   yield* cluster.sync(0, 2)
  *   yield* cluster.heal
@@ -833,16 +828,13 @@ const drawRun = (
  * **Example** (Replicas agree after sampled schedules)
  *
  * ```ts
- * import { Actor } from "causalog"
  * import { Effect } from "effect"
  * import { Replicas } from "@causalog/testing/internal"
  * import { Library, setup } from "./library.js"
  *
- * const seeded = setup.pipe(Actor.provide(Actor.system("library/test")))
- *
  * const program = Effect.gen(function* () {
  *   const report = yield* Replicas.converge(Library, {
- *     setup: seeded,
+ *     setup,
  *     schedules: 10,
  *     seed: 1,
  *   })
@@ -1232,15 +1224,12 @@ const search = (
  * **Example** (Which rules survive a merge)
  *
  * ```ts
- * import { Actor } from "causalog"
  * import { Effect } from "effect"
  * import { Replicas } from "@causalog/testing/internal"
  * import { Library, setup } from "./library.js"
  *
- * const seeded = setup.pipe(Actor.provide(Actor.system("library/test")))
- *
  * const program = Effect.gen(function* () {
- *   const report = yield* Replicas.classify(Library, { setup: seeded, seed: 1 })
+ *   const report = yield* Replicas.classify(Library, { setup, seed: 1 })
  *   for (const result of report.results) {
  *     console.log(result.rule, result.classification)
  *   }
@@ -1305,14 +1294,11 @@ const commandsOf = (counterexample: MergeCounterexample): ReadonlyArray<string> 
  * **Example** (Failing a test on a wrong declaration)
  *
  * ```ts
- * import { Actor } from "causalog"
  * import { Effect } from "effect"
  * import { Replicas } from "@causalog/testing/internal"
  * import { Library, setup } from "./library.js"
  *
- * const seeded = setup.pipe(Actor.provide(Actor.system("library/test")))
- *
- * const program = Replicas.checkUnderMerge(Library, { setup: seeded, seed: 1 }).pipe(
+ * const program = Replicas.checkUnderMerge(Library, { setup, seed: 1 }).pipe(
  *   Effect.tap((report) => Effect.sync(() => console.log(report.text))),
  *   Effect.catchTag("UnderMergeContradicted", (error) =>
  *     Effect.die(new Error(`${error.rule}\n${error.message}`))
@@ -1493,17 +1479,14 @@ const mergeAnswer = (report: MergeReport): string => JSON.stringify(report.resul
  * **Example** (Comparing in-process merge with sync)
  *
  * ```ts
- * import { Actor } from "causalog"
  * import { Effect } from "effect"
  * import { Replicas } from "@causalog/testing/internal"
  * import { SyncReplicas } from "@causalog/testing/sync"
  * import { Library, setup } from "./library.js"
  *
- * const seeded = setup.pipe(Actor.provide(Actor.system("library/test")))
- *
  * const program = Effect.gen(function* () {
  *   const transports = ["merge", SyncReplicas.transport()] as const
- *   const agreement = yield* Replicas.agree(Library, transports, { setup: seeded, seed: 1 })
+ *   const agreement = yield* Replicas.agree(Library, transports, { setup, seed: 1 })
  *   console.log(agreement.transports.join(" and "), "agree")
  * })
  * ```

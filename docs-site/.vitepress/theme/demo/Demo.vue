@@ -139,7 +139,7 @@ const lastCommand = computed(() => snapshot.value?.outcomes.at(-1)?.call.command
 					<template v-else>
 						<CommandCard :outcomes="snapshot.outcomes" :surface="surface" :render="render" @surface="surface = $event" />
 						<div v-if="refusal && refusal._tag === 'Refused'" class="block danger">
-							<p class="block-title">Refused: {{ refusal.errorTypeName }}</p>
+							<p class="block-title">Refused: {{ refusal.refusal._tag }}</p>
 							The requirement read <code class="icode">CurrentAssignment(PKG-0041)</code> and found
 							{{ snapshot.queries.assignment[0]?.courier }}
 							(<span class="mono">{{ snapshot.events.find((e) => e.id === snapshot.queries.assignment[0]?.id)?.short }}</span

@@ -39,7 +39,7 @@ import { Effect } from "effect"
 import * as Story from "../Story.js"
 import * as Explore from "./Explore.js"
 
-import type { EventStore, Reaction } from "causalog"
+import type { Actor, EventStore, Reaction } from "causalog"
 import type * as Rules from "./Rules.js"
 
 /**
@@ -47,8 +47,8 @@ import type * as Rules from "./Rules.js"
  * @experimental
  */
 export interface ShrinkOptions {
-	/** The setup the counterexample was found from (run at logical time 0). */
-	readonly setup?: Effect.Effect<unknown, unknown, EventStore>
+	/** The setup the counterexample was found from (run at logical time 0, as the caller's actor, else the system actor `"causalog/testing"`). */
+	readonly setup?: Effect.Effect<unknown, unknown, EventStore | Actor.Actor>
 	/** Per command name: how its inputs are formed (`Explore.CommandInputs`), for payload shrinking. */
 	readonly inputs?: Readonly<Record<string, Explore.CommandInputs>>
 	/** The most candidates replayed (default 1 000). */
@@ -115,13 +115,12 @@ const bindOf = (i: number) => `s${i}.`
  * import { Library, OneOpenLoanPerBook, setup } from "./library.js"
  *
  * const asTest = Actor.provide(Actor.system("test"))
- * const setupAs = asTest(setup)
  *
  * const program = Effect.gen(function* () {
- *   const { results } = yield* Rules.evaluate(Library, { setup: setupAs })
+ *   const { results } = yield* Rules.evaluate(Library, { setup })
  *   for (const { rule, verdict } of results) {
  *     if (verdict._tag !== "Broken") continue
- *     const shrunk = yield* Shrink.counterexample(Library, rule, verdict.counterexample, { setup: setupAs })
+ *     const shrunk = yield* Shrink.counterexample(Library, rule, verdict.counterexample, { setup })
  *     console.log(`${shrunk.from} commands down to ${shrunk.counterexample.history.length}`)
  *   }
  * }).pipe(asTest)

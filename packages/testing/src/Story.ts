@@ -60,10 +60,11 @@ import { DraftEventChain, makeLineageEventFilter, Sequenced } from "causalog/sto
 import { encodeInput, sequenceOf } from "causalog/internal"
 import { Memory } from "causalog/memory"
 
+import { asSetupActor } from "./internal/setupActor.js"
 import * as Explore from "./laws/Explore.js"
 import * as Rules from "./laws/Rules.js"
 
-import type { AnyCommandDefinition, CommandDefinition, Reaction } from "causalog"
+import type { Actor, AnyCommandDefinition, CommandDefinition, Reaction } from "causalog"
 import type { Registry } from "causalog"
 import type { Schema } from "effect"
 import type { AnyRule } from "./internal/coreSource.js"
@@ -178,7 +179,7 @@ export interface GivenEvent {
  */
 export type Given =
 	| { readonly _tag: "Chain"; readonly build: (chain: DraftEventChain<Registry.Any, {}, {}, never>) => unknown }
-	| { readonly _tag: "Setup"; readonly setup: Effect.Effect<unknown, unknown, EventStore> }
+	| { readonly _tag: "Setup"; readonly setup: Effect.Effect<unknown, unknown, EventStore | Actor.Actor> }
 	| { readonly _tag: "Events"; readonly events: ReadonlyArray<GivenEvent> }
 	| {
 			readonly _tag: "Command"
@@ -290,8 +291,8 @@ export class Story<
 
 	/** Appends a chain built from an empty one, at logical time 0; its named nodes become refs. */
 	given(build: (chain: DraftEventChain<Reg, {}, {}, never>) => unknown): Story<Reg, Commands, Last>
-	/** Runs an effect on the store at logical time 0 (a model's setup, say); it names nothing. */
-	given(setup: Effect.Effect<unknown, unknown, EventStore>): Story<Reg, Commands, Last>
+	/** Runs an effect on the store at logical time 0 (a model's setup, say), as the caller's actor, else the system actor `"causalog/testing"`; it names nothing. */
+	given(setup: Effect.Effect<unknown, unknown, EventStore | Actor.Actor>): Story<Reg, Commands, Last>
 	/**
 	 * Runs `command` with `input` (refs resolved) at logical time 0; `as`
 	 * names the one event it appends (`{ as: "mary" }`), or maps the names its
@@ -304,7 +305,7 @@ export class Story<
 	 */
 	given<C extends Commands>(command: C, input: InputOf<C>, options?: { readonly as?: GivenAs<C> }): Story<Reg, Commands, Last>
 	given(
-		first: ((chain: DraftEventChain<Reg, {}, {}, never>) => unknown) | Effect.Effect<unknown, unknown, EventStore> | Commands,
+		first: ((chain: DraftEventChain<Reg, {}, {}, never>) => unknown) | Effect.Effect<unknown, unknown, EventStore | Actor.Actor> | Commands,
 		input?: unknown,
 		options: { readonly as?: string | Readonly<Record<string, string>> } = {}
 	): Story<Reg, Commands, Last> {
@@ -312,7 +313,7 @@ export class Story<
 			typeof first === "function"
 				? { _tag: "Chain", build: first as never }
 				: Effect.isEffect(first)
-					? { _tag: "Setup", setup: first as Effect.Effect<unknown, unknown, EventStore> }
+					? { _tag: "Setup", setup: first as Effect.Effect<unknown, unknown, EventStore | Actor.Actor> }
 					: { _tag: "Command", command: nameOf(this.model, first as AnyCommandDefinition, "given"), input, as: options.as }
 		return new Story(this.model, [...this.givens, given], this.steps)
 	}
@@ -627,7 +628,7 @@ export const play = <Reg extends Registry.Any, Commands extends AnyCommandDefini
 			for (const id of ids) if (!owners.has(id)) owners.set(id, label)
 		}
 		for (const [g, given] of story.givens.entries()) {
-			if (given._tag === "Setup") yield* Effect.orDie(atTimeZero(given.setup))
+			if (given._tag === "Setup") yield* Effect.orDie(atTimeZero(asSetupActor(given.setup)))
 			else if (given._tag === "Command") {
 				const label = `given ${g + 1} (${given.command})`
 				const { named, all } = yield* runGiven(given, commands, refs, atTimeZero)
@@ -1076,7 +1077,7 @@ export const fromCounterexample = (
 	model: StoryModel,
 	history: ReadonlyArray<Explore.Step>,
 	options: PlayOptions & {
-		readonly setup?: Effect.Effect<unknown, unknown, EventStore>
+		readonly setup?: Effect.Effect<unknown, unknown, EventStore | Actor.Actor>
 		/** The reactions the history's reaction steps name. */
 		readonly reactions?: ReadonlyArray<Reaction.Reaction<any, any>>
 	} = {}

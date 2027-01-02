@@ -307,8 +307,12 @@ export function run<Q extends Query<string, never, unknown, any>>(
 				}
 				if (own !== undefined) {
 					const { dialect, table, client } = own
+					const upToSequence = yield* Option.match(decodePosition(frontier), {
+						onNone: () => Effect.die(new Error(`Queries.run: the frontier ${frontier} is not a sequence position`)),
+						onSome: (envelope) => Effect.succeed(envelope.seq),
+					})
 					const value = yield* own.accelerator
-						.answer({ dialect, table, params, upTo: frontier })
+						.answer({ dialect, table, params, upTo: frontier, upToSequence })
 						.pipe(Effect.provideService(SqlClient.SqlClient, client), Effect.orDie)
 					return yield* checked("accelerator", value)
 				}

@@ -129,6 +129,7 @@ interface AcceleratorContext {
 	readonly table: string
 	readonly params: unknown
 	readonly upTo: Position
+	readonly upToSequence: number
 }
 
 const sequenceOf = (position: Position): number => Option.getOrThrow(decodePosition(position)).seq
@@ -153,11 +154,13 @@ const totalPriceSql = (ctx: AcceleratorContext, calls: { n: number }) =>
 	Effect.gen(function* () {
 		calls.n++
 		expect(ctx.dialect).toBe("sqlite")
+		// The frontier's sequence number, given as a number: no decoding of `upTo`.
+		expect(ctx.upToSequence).toBe(sequenceOf(ctx.upTo))
 		const sql = yield* SqlClient.SqlClient
 		const [row] = yield* sql.unsafe<{ readonly total: number }>(
 			`SELECT coalesce(sum(json_extract(payload, '$.price')), 0) AS total FROM ${ctx.table}
 			 WHERE tag = 'ItemListed' AND json_extract(backlinks, '$.store') = ? AND sequence_number <= ?`,
-			[(ctx.params as { readonly store: string }).store, sequenceOf(ctx.upTo)]
+			[(ctx.params as { readonly store: string }).store, ctx.upToSequence]
 		)
 		return Number(row!.total)
 	}).pipe(Effect.orDie)

@@ -31,9 +31,11 @@ import {
 	Items,
 	KeptByStore,
 	OpenSales,
+	plain,
 	SaleRows,
 	Sales,
 	SalesByItem,
+	seed as seedShop,
 	shop,
 } from "../../../testing/src/conformance/reducerContract.js"
 import { fitStatement } from "../FilterSql.js"
@@ -177,16 +179,19 @@ const unheldIds = Effect.flatMap(EventStore, (store) =>
 	Effect.provide(Memory.layer(wide))
 )
 
-/** The four wide filters: all 120 tags, 60 payload conditions, 250 ids, and an `and` of two of them. */
+/** The five wide filters: all 120 tags, 60 and 200 payload conditions, 250 ids, and an `and` of two of them. */
 const wideFilters = (heldIds: ReadonlyArray<string>, unheld: ReadonlyArray<string>) => {
 	const allTags = Filter.tag(wide, ...wideTags)
 	const payload60 = Filter.tag(wide, wideTags[0]!).wherePredicate({
 		or: Array.from({ length: 60 }, (_, j) => ({ "==": [{ var: "n" }, 120 + 2 * j] })),
 	} as never)
+	const payload200 = Filter.tag(wide, wideTags[0]!).wherePredicate({
+		or: Array.from({ length: 200 }, (_, j) => ({ "==": [{ var: "n" }, 120 + 2 * j] })),
+	} as never)
 	const ids250 = Filter.tag(wide, wideTags[0]!).only(...([...heldIds, ...unheld] as Array<never>))
 	expect([...heldIds, ...unheld]).toHaveLength(250)
 	const both = Filter.and(allTags, ids250)
-	return { allTags, payload60, ids250, both } as Record<string, FilterExpr<Registry.Any, string>>
+	return { allTags, payload60, payload200, ids250, both } as Record<string, FilterExpr<Registry.Any, string>>
 }
 
 const idsOf = (events: Iterable<{ readonly id: string }>) => Array.from(events, (e) => e.id)
@@ -241,71 +246,6 @@ const noWatch: ReturnType<typeof spiedInto> = (effect) => effect
 // C3: the reducer cases of the conformance suite
 // ---------------------------------------------------------------------------
 
-/** `reducerContract.ts`'s seed: two stores and an empty one; four items; four sales; one refund dated before its sale. */
-const seedShop = Effect.gen(function* () {
-	const store = yield* EventStore
-	const { ids } = yield* store.append(
-		DraftEventChain.make(shop)
-			.add("north", { tag: "StoreOpened", payload: { name: "North" }, backlinks: {}, occurredAt: at(0) })
-			.add("south", { tag: "StoreOpened", payload: { name: "South" }, backlinks: {}, occurredAt: at(0) })
-			.add("empty", { tag: "StoreOpened", payload: { name: "Empty" }, backlinks: {}, occurredAt: at(0) })
-			.add("mug", (c) => ({
-				tag: "ItemListed",
-				payload: { sku: "b-mug", price: 5, label: "Mug", featured: true },
-				backlinks: { store: c.refs.north },
-				occurredAt: at(100),
-			}))
-			.add("smile", (c) => ({
-				tag: "ItemListed",
-				payload: { sku: "a-\u{1F600}", price: 7, featured: false },
-				backlinks: { store: c.refs.north },
-				occurredAt: at(300),
-			}))
-			.add("half", (c) => ({
-				tag: "ItemListed",
-				payload: { sku: "a-｡", price: 7, label: "Half", featured: false },
-				backlinks: { store: c.refs.north },
-				occurredAt: at(200),
-			}))
-			.add("cup", (c) => ({
-				tag: "ItemListed",
-				payload: { sku: "c-cup", price: 2, featured: false },
-				backlinks: { store: c.refs.south },
-				occurredAt: at(100),
-			}))
-			.add("promo", (c) => ({
-				tag: "PromoRun",
-				payload: { code: "SPRING" },
-				backlinks: { store: c.refs.north },
-				occurredAt: at(50),
-			}))
-			.add("saleA", (c) => ({ tag: "ItemSold", payload: { qty: 2 }, backlinks: { item: c.refs.mug }, occurredAt: at(1_000) }))
-			.add("saleB", (c) => ({
-				tag: "ItemSold",
-				payload: { qty: 3, note: "gift" },
-				backlinks: { item: c.refs.mug, promo: c.refs.promo },
-				occurredAt: at(2_000),
-			}))
-			.add("saleC", (c) => ({ tag: "ItemSold", payload: { qty: 1 }, backlinks: { item: c.refs.smile }, occurredAt: at(500) }))
-			.add("saleD", (c) => ({
-				tag: "ItemSold",
-				payload: { qty: 4, note: "bulk" },
-				backlinks: { item: c.refs.cup },
-				occurredAt: at(800),
-			}))
-	)
-	const beforeRefund = (yield* store.captureContext({})).at
-	yield* store.append(
-		DraftEventChain.make(shop).add("refund", {
-			tag: "SaleRefunded",
-			payload: { reason: "DAMAGED" },
-			backlinks: { sale: ids.saleB },
-			occurredAt: at(1_500),
-		})
-	)
-	return { ...ids, beforeRefund }
-})
-
 const shopKit = Model.kit(shop)
 
 /** A record of 12 reducers (`Sales`' fold) over an `or` of 5 payload conditions. */
@@ -337,16 +277,6 @@ const FiveConditionSales = shopKit.Query.make("FiveConditionSales", {
 		}),
 	bound: { events: 100 },
 })
-
-/** Option as `{ some }` or `null`, DateTime as ISO text: answers compare as JSON (as `reducerContract.ts` does). */
-const plain = (value: unknown): unknown => {
-	if (Option.isOption(value)) return Option.isSome(value) ? { some: plain(value.value) } : null
-	if (DateTime.isDateTime(value)) return DateTime.formatIso(value)
-	if (Array.isArray(value)) return value.map(plain)
-	if (typeof value === "object" && value !== null)
-		return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, plain(v)]))
-	return value
-}
 
 type AnyQuery = Parameters<typeof Queries.run>[0]
 
