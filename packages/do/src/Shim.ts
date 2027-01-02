@@ -2,7 +2,8 @@
  * A Durable Object's SQL storage in Node, over `node:sqlite`, for tests: it has the shape of the object's
  * `ctx.storage` (`sql.exec`, `sql.databaseSize`, `transactionSync`, `transaction`) and refuses what the object
  * refuses: a transaction statement, more than 100 bound parameters, a statement over 100,000 bytes, a value or a row
- * over 8 MB, and, where this Node's `node:sqlite` takes limits, an expression deeper than 100 levels. Storage only:
+ * over 8 MB, a `LIKE` or `GLOB` pattern over 50 bytes, and, where this Node's `node:sqlite` takes limits, an
+ * expression deeper than 100 levels. Storage only:
  * no alarms, sockets or key-value API.
  *
  * @since 0.1.0
@@ -10,6 +11,7 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks"
 import { DatabaseSync } from "node:sqlite"
+import type { StatementSync } from "node:sqlite"
 
 import { Limits } from "./Limits.js"
 import type {
@@ -91,6 +93,39 @@ const statementsOf = (query: string): Array<string> => {
 	return statements.map((s) => s.trim()).filter((s) => s.length > 0)
 }
 
+/**
+ * Whether `statement` has a parameter: `?` or `?1`, or `:name`, `@name` or `$name` where the sign starts a word (a `$`
+ * inside an identifier, as in `a$b`, is part of it), outside a comment, a string and a quoted name.
+ */
+const hasParameters = (statement: string): boolean => {
+	let i = 0
+	while (i < statement.length) {
+		const c = statement[i]!
+		if (c === "-" && statement[i + 1] === "-") {
+			const end = statement.indexOf("\n", i)
+			i = end < 0 ? statement.length : end + 1
+		} else if (c === "/" && statement[i + 1] === "*") {
+			const end = statement.indexOf("*/", i + 2)
+			i = end < 0 ? statement.length : end + 2
+		} else if (c === "'" || c === '"' || c === "`" || c === "[") {
+			const close = c === "[" ? "]" : c
+			let j = i + 1
+			while (j < statement.length) {
+				if (statement[j] === close) {
+					if (close !== "]" && statement[j + 1] === close) j += 2
+					else break
+				} else j++
+			}
+			i = j + 1
+		} else if (c === "?") {
+			return true
+		} else if ((c === ":" || c === "@" || c === "$") && /[A-Za-z_]/.test(statement[i + 1] ?? "") && !/[A-Za-z0-9_$]/.test(statement[i - 1] ?? "")) {
+			return true
+		} else i++
+	}
+	return false
+}
+
 const refuseTransactionStatement = (statement: string): void => {
 	const word = /^[A-Za-z]+/.exec(statement)?.[0]?.toUpperCase()
 	if (word !== undefined && TRANSACTION_WORDS.has(word)) {
@@ -103,17 +138,22 @@ const refuseTransactionStatement = (statement: string): void => {
 const isArrayBuffer = (value: unknown): value is ArrayBuffer =>
 	Object.prototype.toString.call(value) === "[object ArrayBuffer]"
 
-/** A bound value as `node:sqlite` takes it, and its size in bytes (a number's is 8). */
+/**
+ * A bound value as `node:sqlite` takes it, and its size in bytes (a number's is 8), as a Durable Object binds it: a
+ * number as a real, `undefined` as null, an `ArrayBuffer` or a typed array as a blob, a bigint refused, and anything
+ * else (a boolean, an object) as the text `String(value)` gives, as `"true"`.
+ */
 const toBinding = (value: unknown): { readonly binding: Binding; readonly bytes: number } => {
-	if (value === null) return { binding: null, bytes: 0 }
-	if (typeof value === "string") return { binding: value, bytes: encoder.encode(value).length }
+	if (value === null || value === undefined) return { binding: null, bytes: 0 }
 	if (typeof value === "number") return { binding: value, bytes: 8 }
 	if (isArrayBuffer(value)) return { binding: new Uint8Array(value), bytes: value.byteLength }
 	if (ArrayBuffer.isView(value)) {
 		const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
 		return { binding: bytes, bytes: bytes.byteLength }
 	}
-	throw new TypeError(`a Durable Object binds a string, a number, null or an ArrayBuffer, not a ${typeof value}`)
+	if (typeof value === "bigint") throw new TypeError("Cannot convert a BigInt value to a number")
+	const text = typeof value === "string" ? value : String(value)
+	return { binding: text, bytes: encoder.encode(text).length }
 }
 
 /** A value read back as a Durable Object gives it: a blob as an `ArrayBuffer` of its own. */
@@ -169,6 +209,59 @@ const open = (location: string): DatabaseSync => {
 	}
 }
 
+/** SQLite's own `LIKE` and `GLOB`, on a database of their own: what the shim's checked ones hand a pattern to. */
+let builtIn: { readonly like2: StatementSync; readonly like3: StatementSync; readonly glob: StatementSync } | undefined
+
+const builtInMatchers = () => {
+	if (builtIn === undefined) {
+		const db = new DatabaseSync(":memory:")
+		builtIn = {
+			like2: db.prepare("SELECT ? LIKE ? AS m"),
+			like3: db.prepare("SELECT ? LIKE ? ESCAPE ? AS m"),
+			glob: db.prepare("SELECT ? GLOB ? AS m"),
+		}
+	}
+	return builtIn
+}
+
+type SqlArgument = null | number | bigint | string | Uint8Array
+
+/** Refuses a `LIKE` or `GLOB` pattern over {@link Limits.likePatternBytes}, as the object does. */
+const checkPattern = (pattern: SqlArgument): void => {
+	if (pattern === null) return
+	const bytes = pattern instanceof Uint8Array ? pattern.byteLength : encoder.encode(String(pattern)).length
+	if (bytes > Limits.likePatternBytes) {
+		throw new Error(
+			`LIKE or GLOB pattern too complex: a Durable Object refuses a pattern of ${bytes} bytes, the most is ${Limits.likePatternBytes} (Limits.likePatternBytes)`
+		)
+	}
+}
+
+const matched = (statement: StatementSync, ...values: Array<SqlArgument>) =>
+	(statement.get(...values) as { m: number | null }).m
+
+/**
+ * `LIKE` and `GLOB` in `db` that refuse a pattern over 50 bytes, whatever this Node's `node:sqlite` passes on to
+ * SQLite's own limit, and otherwise answer as SQLite's own (`X LIKE Y` calls `like(Y, X)`).
+ */
+const checkPatterns = (db: DatabaseSync): void => {
+	// An integer comes as a bigint and is bound back as one: as a number it would be bound back as a real, and
+	// `12 LIKE '%2'` would read `12.0`.
+	const options = { deterministic: true, directOnly: false, useBigIntArguments: true }
+	db.function("like", options, (pattern: SqlArgument, value: SqlArgument) => {
+		checkPattern(pattern)
+		return matched(builtInMatchers().like2, value, pattern)
+	})
+	db.function("like", options, (pattern: SqlArgument, value: SqlArgument, escape: SqlArgument) => {
+		checkPattern(pattern)
+		return matched(builtInMatchers().like3, value, pattern, escape)
+	})
+	db.function("glob", options, (pattern: SqlArgument, value: SqlArgument) => {
+		checkPattern(pattern)
+		return matched(builtInMatchers().glob, value, pattern)
+	})
+}
+
 const makeCursor = <T extends Record<string, SqlStorageValue>>(
 	columnNames: Array<string>,
 	rows: ReadonlyArray<ReadonlyArray<SqlStorageValue>>
@@ -216,6 +309,7 @@ const makeCursor = <T extends Record<string, SqlStorageValue>>(
  */
 export const make = (options?: Options): Shim => {
 	const db = open(options?.filename ?? ":memory:")
+	checkPatterns(db)
 	let savepoints = 0
 
 	const run = (statement: string, bindings: Array<Binding>): { columnNames: Array<string>; rows: Array<Array<SqlStorageValue>> } => {
@@ -239,12 +333,16 @@ export const make = (options?: Options): Shim => {
 			const values = checkLimits(query, bindings)
 			const statements = statementsOf(query)
 			statements.forEach(refuseTransactionStatement)
-			if (statements.length > 1 && values.length > 0) {
-				throw new Error("the Durable Object shim binds values to a query of one statement only")
+			// As on the object: the values bind to the last statement, and one before it that has parameters is refused.
+			if (statements.slice(0, -1).some(hasParameters)) {
+				throw new Error("When executing multiple SQL statements in a single call, only the last statement can have parameters.")
 			}
 			let last: { columnNames: Array<string>; rows: Array<Array<SqlStorageValue>> } = { columnNames: [], rows: [] }
-			// The statements as written: comments and all, one at a time.
-			for (const statement of statements.length > 1 ? statements : [query]) last = run(statement, values)
+			// The statements one at a time; a query of one as written, comments and all.
+			const each = statements.length > 1 ? statements : [query]
+			each.forEach((statement, i) => {
+				last = run(statement, i === each.length - 1 ? values : [])
+			})
 			return makeCursor<T>(last.columnNames, last.rows)
 		},
 		get databaseSize() {

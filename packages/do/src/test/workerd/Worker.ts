@@ -1,0 +1,333 @@
+/**
+ * #223 (C12): the Worker the harness runs in `workerd`, with its Durable Object class, `Objects`, whose storage is
+ * SQLite. `Harness.ts` bundles it, with `Vitest.ts` in place of `@effect/vitest`, and the routes are the ones the
+ * header of `Workerd.test.ts` lists:
+ *
+ * - `POST /conformance { subject }`: the cases of the subject collected as vitest collects them, each case that runs
+ *   on an object of its own, one after another; one that has not answered after 10 seconds is reported as failed.
+ * - `POST /probes`, `POST /wide`: `Probes.ts` on fresh objects.
+ * - `/unit/<name>/…`: the unit store of the object named `<name>`.
+ *
+ * A case's stores are on its object. A store it builds after the one before was released starts from an empty
+ * object (the storage is wiped); one it builds while another is open would need a second object's storage, which no
+ * object can reach, so the case stops and is reported as skipped, "needs two objects' storage at once".
+ */
+import { Cause, Context, Effect, Exit, Layer, Schema as S, Scope, Stream } from "effect"
+
+import { EventStore, Model, Registry } from "causalog"
+import { DraftEventChain } from "causalog/store"
+import { Sqlite } from "@causalog/sqlite"
+import { Conformance } from "@causalog/testing/store"
+import * as Do from "../../index.js"
+import "./Planted.js"
+import { probes, verdictOf, wideOn } from "./Probes.js"
+import { atLoad, collect, run } from "./Vitest.js"
+
+import type { Collected } from "./Vitest.js"
+import type { RetentionOptions } from "causalog/store"
+import type { CapabilitiesOf, Capability } from "@causalog/testing/store"
+import type { SyncQueue } from "causalog/sync-ports"
+
+// ---------------------------------------------------------------------------
+// What workerd gives
+// ---------------------------------------------------------------------------
+
+interface ObjectState {
+	readonly storage: Do.DurableObjectStorage & { deleteAll(): Promise<void> }
+}
+
+interface ObjectStub {
+	fetch(url: string, init?: RequestInit): Promise<Response>
+}
+
+interface Env {
+	readonly OBJECTS: { idFromName(name: string): unknown; get(id: unknown): ObjectStub }
+}
+
+const objectNamed = (env: Env, name: string): ObjectStub => env.OBJECTS.get(env.OBJECTS.idFromName(name))
+
+const json = (body: unknown, status = 200) => Response.json(body, { status })
+
+const post = (stub: ObjectStub, path: string, body: unknown) =>
+	stub.fetch(`http://object${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+
+// ---------------------------------------------------------------------------
+// The conformance subjects, as Conformance.test.ts and UnitStoreConformance.test.ts register them
+// ---------------------------------------------------------------------------
+
+const needsTwoObjects = "needs two objects' storage at once"
+
+/** The object a case runs on, as its stores take it. */
+class CaseObject extends Context.Service<
+	CaseObject,
+	{
+		/** The object's storage for a fresh store, released with the scope; empty, as a new object's. */
+		readonly fresh: Effect.Effect<Do.DurableObjectStorage, never, Scope.Scope>
+		/** The object's storage for a backing opened under several registries, held to the end of the case. */
+		readonly held: Effect.Effect<Do.DurableObjectStorage>
+	}
+>()("causalog/test/CaseObject") {}
+
+/** The storage of one case's object, and whether the case asked for a second at once. */
+const caseObject = (storage: ObjectState["storage"]) => {
+	let open = 0
+	let used = false
+	const state = { needsTwo: false }
+	const claim = Effect.gen(function* () {
+		if (open > 0) {
+			state.needsTwo = true
+			return yield* Effect.die(new Error(needsTwoObjects))
+		}
+		if (used) yield* Effect.promise(() => storage.deleteAll())
+		used = true
+		open++
+		return storage as Do.DurableObjectStorage
+	})
+	const service = CaseObject.of({
+		fresh: Effect.acquireRelease(claim, () =>
+			Effect.sync(() => {
+				open--
+			})
+		),
+		held: claim,
+	})
+	return { service, state }
+}
+
+type Subject = "sqlite" | "unit" | "planted"
+
+/** A store's layer, as the suite takes it. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- each subject provides its own services
+type StoreLayer = Layer.Layer<any, unknown>
+
+/** A fresh store each build, on the case's object. */
+const freshOn =
+	(storeOn: (storage: Do.DurableObjectStorage, registry: Registry.Any, options?: RetentionOptions) => StoreLayer) =>
+	(registry: Registry.Any, options?: RetentionOptions) =>
+		Layer.unwrap(Effect.map(Effect.flatMap(CaseObject, (object) => object.fresh), (storage) => storeOn(storage, registry, options))) as never
+
+/** One backing, opened under each registry in turn, on the case's object. */
+const reopenOn =
+	(storeOn: (storage: Do.DurableObjectStorage, registry: Registry.Any) => StoreLayer) =>
+	() => {
+		let held: Do.DurableObjectStorage | undefined
+		return (registry: Registry.Any) =>
+			Layer.unwrap(
+				Effect.gen(function* () {
+					held ??= yield* (yield* CaseObject).held
+					return storeOn(held, registry)
+				})
+			) as never
+	}
+
+const sqliteOn = (storage: Do.DurableObjectStorage, registry: Registry.Any, options?: RetentionOptions) =>
+	Sqlite.layer(registry, { ...options, maxBoundParameters: 100 }).pipe(Layer.provide(Do.DurableObjectSql.layer({ storage })))
+
+const unitOn = (storage: Do.DurableObjectStorage, registry: Registry.Any, options?: RetentionOptions) =>
+	Do.UnitStore.layer(registry, { ...options, storage })
+
+type UnitCapability = Exclude<Capability, SyncQueue>
+
+const register: Record<Subject, () => void> = {
+	sqlite: () =>
+		Conformance.suite({
+			name: "SQLite store on a Durable Object",
+			layer: freshOn(sqliteOn),
+			capabilities: Conformance.everyCapability,
+			views: (registry) => freshOn(sqliteOn)(registry),
+			reopen: reopenOn(sqliteOn),
+		}),
+	unit: () =>
+		Conformance.suite<UnitCapability>({
+			name: "the unit store (UnitStore.layer) on a Durable Object",
+			layer: freshOn(unitOn),
+			capabilities: { ...Conformance.everyCapability, syncQueue: false } satisfies CapabilitiesOf<UnitCapability>,
+			views: (registry) => freshOn(unitOn)(registry),
+			reopen: reopenOn(unitOn),
+		}),
+	planted: () => {},
+}
+
+const collected = new Map<Subject, ReadonlyArray<Collected>>()
+
+/** The cases of `subject`, collected once an isolate. */
+const casesOf = (subject: Subject): ReadonlyArray<Collected> => {
+	let cases = collected.get(subject)
+	if (cases === undefined) {
+		cases = subject === "planted" ? [...atLoad] : collect(register[subject])
+		collected.set(subject, cases)
+	}
+	return cases
+}
+
+const isSubject = (value: unknown): value is Subject => value === "sqlite" || value === "unit" || value === "planted"
+
+/** How long a case may run before it is reported as failed. */
+const caseTimeout = 10_000
+
+const truncated = (message: string) => (message.length > 4_000 ? `${message.slice(0, 4_000)}…` : message)
+
+/** Every case of `subject`, each on a fresh object, one after another. */
+const conformance = async (env: Env, subject: Subject) => {
+	const run = crypto.randomUUID()
+	const cases = []
+	for (const [index, c] of casesOf(subject).entries()) {
+		if (!c.runs) {
+			cases.push({ title: c.title, state: "skipped", ms: 0 })
+			continue
+		}
+		const started = Date.now()
+		const timedOut = Symbol("timed out")
+		let timer: ReturnType<typeof setTimeout> | undefined
+		const answer = await Promise.race([
+			post(objectNamed(env, `case:${run}:${subject}:${index}`), "/case", { subject, index }).then(
+				(response) => response.json() as Promise<{ state: string; message?: string }>
+			),
+			new Promise<typeof timedOut>((resolve) => {
+				timer = setTimeout(() => resolve(timedOut), caseTimeout)
+			}),
+		])
+		clearTimeout(timer)
+		const ms = Date.now() - started
+		cases.push(
+			answer === timedOut
+				? { title: c.title, state: "failed", message: `the case did not end within ${caseTimeout / 1_000} s`, ms }
+				: { title: c.title, ...answer, ms }
+		)
+	}
+	return { cases }
+}
+
+// ---------------------------------------------------------------------------
+// A unit over HTTP (C3, C4)
+// ---------------------------------------------------------------------------
+
+const counted = Registry.define({
+	Harness: {
+		Counted: { payload: { n: S.Number }, oneFactPer: ["n"] },
+	},
+})
+
+const everything = Model.kit(counted).Filter.tag("Counted")
+
+const unitRoute = /^\/unit\/([^/]+)\/(instance|head|events|append)$/
+
+// ---------------------------------------------------------------------------
+// The object
+// ---------------------------------------------------------------------------
+
+/** The Durable Object: a case, a probe or a unit, by the route it is asked. */
+export class Objects {
+	private readonly instance = crypto.randomUUID()
+	private unit: Promise<Context.Context<EventStore>> | undefined
+
+	constructor(private readonly state: ObjectState) {}
+
+	/** The unit store of this object, built once an instance. */
+	private unitStore(): Promise<Context.Context<EventStore>> {
+		this.unit ??= Effect.runPromise(
+			Layer.buildWithScope(Do.UnitStore.layer(counted, { storage: this.state.storage }), Scope.makeUnsafe())
+		) as Promise<Context.Context<EventStore>>
+		return this.unit
+	}
+
+	private async unitAnswer(route: string, request: Request): Promise<Response> {
+		if (route === "instance") return json({ instance: this.instance })
+		const context = await this.unitStore()
+		const within = <A, E>(effect: Effect.Effect<A, E, EventStore>) => Effect.runPromiseExit(Effect.provide(effect, context))
+		const store = EventStore.for(counted)
+		if (route === "head") {
+			const exit = await within(Effect.flatMap(store, (s) => s.captureContext({ all: everything })))
+			return Exit.isSuccess(exit) ? json({ at: exit.value.at }) : json({ error: Cause.pretty(exit.cause) }, 500)
+		}
+		if (route === "events") {
+			const exit = await within(Effect.flatMap(store, (s) => Stream.runCollect(s.query(everything))))
+			return Exit.isSuccess(exit)
+				? json({ events: Array.from(exit.value, (event) => ({ id: event.id, n: event.payload.n })) })
+				: json({ error: Cause.pretty(exit.cause) }, 500)
+		}
+		const { n, at } = (await request.json()) as { n: number; at?: string }
+		const exit = await within(
+			Effect.gen(function* () {
+				const s = yield* store
+				const chain = DraftEventChain.make(counted).add({ tag: "Counted", payload: { n }, backlinks: {} })
+				let options: Parameters<typeof s.append>[1]
+				if (at !== undefined) {
+					// A context that reads every event of the unit, as captured at `at`.
+					const context = yield* s.captureContext({ all: everything })
+					const validatedAgainst: typeof context = { ...context, at: at as typeof context.at }
+					options = { validatedAgainst }
+				}
+				const result = yield* s.append(chain, options)
+				return yield* s.count(everything, { upTo: result.position })
+			})
+		)
+		if (Exit.isSuccess(exit)) return json({ stored: true, number: exit.value })
+		const failure = Cause.findErrorOption(exit.cause)
+		if (failure._tag === "Some" && (failure.value as { _tag?: string })._tag === "ContextChanged") {
+			return json({ error: "ContextChanged" }, 409)
+		}
+		return json({ error: Cause.pretty(exit.cause) }, 500)
+	}
+
+	async fetch(request: Request): Promise<Response> {
+		const { pathname } = new URL(request.url)
+		const unit = unitRoute.exec(pathname)
+		if (unit !== null) return this.unitAnswer(unit[2]!, request)
+		if (pathname === "/case") {
+			const { subject, index } = (await request.json()) as { subject: Subject; index: number }
+			const c = casesOf(subject)[index]!
+			const object = caseObject(this.state.storage)
+			const outcome = await run(c, (effect) => Effect.provideService(effect, CaseObject, object.service))
+			if (object.state.needsTwo) return json({ state: "skipped", message: needsTwoObjects })
+			return json(outcome.passed ? { state: "passed" } : { state: "failed", message: truncated(outcome.message) })
+		}
+		if (pathname === "/probe") {
+			const { index } = (await request.json()) as { index: number }
+			const probe = probes[index]!
+			return json({ name: probe.name, verdict: await verdictOf(probe, this.state.storage) })
+		}
+		if (pathname === "/wide") return json(await wideOn(this.state.storage))
+		return json({ error: `no route ${pathname}` }, 404)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// The Worker
+// ---------------------------------------------------------------------------
+
+export default {
+	async fetch(request: Request, env: Env): Promise<Response> {
+		const { pathname } = new URL(request.url)
+		try {
+			if (pathname === "/ready") return json({ ready: true })
+			if (pathname.startsWith("/unit/")) {
+				const name = pathname.split("/")[2]!
+				return await objectNamed(env, `unit:${name}`).fetch(request.url, {
+					method: request.method,
+					headers: request.headers,
+					...(request.method === "GET" ? {} : { body: await request.text() }),
+				})
+			}
+			if (pathname === "/conformance" && request.method === "POST") {
+				const { subject } = (await request.json()) as { subject: unknown }
+				if (!isSubject(subject)) return json({ error: `no subject ${String(subject)}` }, 400)
+				return json(await conformance(env, subject))
+			}
+			const run = crypto.randomUUID()
+			if (pathname === "/probes" && request.method === "POST") {
+				const verdicts = []
+				for (const index of probes.keys()) {
+					verdicts.push(await (await post(objectNamed(env, `probe:${run}:${index}`), "/probe", { index })).json())
+				}
+				return json({ verdicts })
+			}
+			if (pathname === "/wide" && request.method === "POST") {
+				return await objectNamed(env, `wide:${run}`).fetch("http://object/wide", { method: "POST" })
+			}
+			return json({ error: `no route ${pathname}` }, 404)
+		} catch (error) {
+			return json({ error: error instanceof Error ? (error.stack ?? error.message) : String(error) }, 500)
+		}
+	},
+}

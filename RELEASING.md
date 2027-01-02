@@ -104,6 +104,6 @@ with a token and then switched over ([`docs/architecture/release.md`](docs/archi
 | Node 22 and 24 | all | CI matrix |
 | Bun (latest) | core, memory, sqlite, api, testing | CI job |
 | Hermes (React Native) | core, memory, kv, sync device | smoke job under the Hermes CLI (0.2) |
-| workerd | core, memory, sqlite (DO), api, sync hub | C12 (0.3) |
+| workerd 1.20261117.1 (pinned) | core, memory, sqlite (DO) | `packages/do/src/test/Workerd.test.ts` in CI's `check` job (C12, #223); api and the sync hub not yet |
 | Deno | core, memory | best effort, not in CI |
 | Postgres 16 and 17 | postgres, projection-postgres | CI service matrix |

@@ -266,7 +266,7 @@ const expectReopened = async (
 }
 
 describe("#223: conformance under workerd", () => {
-	it.fails(
+	it(
 		"#223: every conformance case passes inside workerd",
 		async () => {
 			const [shimSqlite, shimUnit] = await Promise.all([
@@ -302,7 +302,7 @@ describe("#223: conformance under workerd", () => {
 		120_000
 	)
 
-	it.fails(
+	it(
 		"#223: the shim and workerd accept and refuse the same things",
 		async () => {
 			expect(probes.length).toBeGreaterThanOrEqual(25)
@@ -344,7 +344,7 @@ describe("#223: conformance under workerd", () => {
 		60_000
 	)
 
-	it.fails(
+	it(
 		"#223: a unit that hibernated opens again with everything it had",
 		async () => {
 			await withWorkerd(async (first, restart) => {
@@ -372,7 +372,7 @@ describe("#223: conformance under workerd", () => {
 		90_000
 	)
 
-	it.fails(
+	it(
 		"#223: of many requests on one context exactly one is stored",
 		async () => {
 			await withWorkerd(async (workerd) => {

@@ -62,3 +62,24 @@ That package type-checks and runs in CI like any other (`pnpm typecheck`, `pnpm 
 named after it (`test/install.test.ts` for `guide/install.md`). Change the code there, and the page follows; a page
 that names something the code no longer has fails its test (`install.test.ts` reads the install commands,
 `deploying.test.ts` the `Config` table and the Alchemy commands).
+
+## The Durable Object tests run in workerd
+
+`@causalog/do` runs its tests on a Node shim of a Durable Object's storage, and `src/test/Workerd.test.ts` runs them
+in `workerd`, the runtime of Cloudflare Workers, too: the conformance suite on SQLite-backed objects, the probes that
+compare the shim with workerd, a unit evicted and restarted, and appends that race. `workerd` is a dev dependency of
+the package, pinned exactly; no wrangler, Miniflare or `vitest-pool-workers` (DR-34). The test starts it itself, so it
+needs nothing beyond `pnpm install` and runs in `pnpm test` and in CI's `check` job. To run it alone, in
+`packages/do`:
+
+```sh
+pnpm exec vitest run src/test/Workerd.test.ts
+```
+
+It takes about a minute: a unit must sit idle until workerd evicts it. Its harness is `src/test/workerd/Harness.ts`,
+which bundles the Worker of `src/test/workerd/Worker.ts` with esbuild.
+
+To move the pin: set `workerd` in `packages/do/package.json` to the release wanted, set `compatibilityDate` in
+`Harness.ts` to that release's date (`workerd --version` prints it), run `pnpm install`, then the test. A probe whose
+verdict changed means workerd changed what it accepts: make the shim (`src/Shim.ts`) follow it in the same pull
+request.
