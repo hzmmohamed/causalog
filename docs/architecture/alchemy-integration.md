@@ -961,6 +961,18 @@ Same format as `docs/plans/2026-12-10-rebuild-todos.md`; its "For every todo" bl
 - **Depends on:** C06 and C08 (one unit, milestone 0.3; P16's port later for several), L04. **Absorbs C18.**
 - **Done when:** section 3.4's two files deploy in `alchemy dev` and to an account.
 - **Size:** L. **Risk:** high (rests on wave 6 and placement).
+- **As built, first part (#233, L09a; batch 13 split L09 in two):** one unit, not `units`: there is one unit and no
+  placement in 0.3. `CausalogCloudflare.unit(api, options)` runs in the Worker's construction phase, declares one class
+  `<Model>Unit` through `declareHostClass` with SQLite storage, and places its objects with `placeObjects`
+  (`jurisdiction`, `locationHint`). The `Api` runs **in the object**, beside the unit's store (`UnitStore.layer` over
+  `state.raw.storage`, the native storage; Alchemy's `state.storage` is its Effect view), so a command's reads are
+  local and the Worker only forwards, once: a request the object may have run is never sent again, and a stub that
+  fails answers 503 (`StorageBusy` when the object is overloaded, `StorageUnreachable` otherwise), as `serve` answers
+  a store it cannot build. The store opens on the first request of each wake and is kept; a failed open is retried at
+  the next request. The sync hub (`@causalog/do/sync`, loaded only when asked for) is at `/sync`, not `/rpc`, which
+  the `Api`'s RPC has used since L13; live sockets (`Subscriptions`) are at `/events`. Only the construction phase's
+  `Authentication` service is forwarded into the object. **No outbox and no replica in 0.3**: they feed read tables
+  across units (C10, placement). The layout resource and the example are the second part (#684, L09b).
 
 ### L10. Host-neutral units on `ObjectHost`
 

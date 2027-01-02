@@ -345,34 +345,6 @@ type Jurisdiction = NonNullable<Unit.Placement["jurisdiction"]>
 type LocationHint = NonNullable<Unit.Placement["locationHint"]>
 
 /**
- * What {@link unit} gives the Worker: its `fetch`.
- *
- * @since 0.1.0
- * @experimental
- */
-export interface UnitServed {
-	/** The Worker's `fetch`: every request forwarded to the unit's object, where the `Api` and the hub answer it. */
-	readonly fetch: Effect.Effect<
-		HttpServerResponse.HttpServerResponse,
-		HttpServerError.HttpServerError,
-		HttpServerRequest.HttpServerRequest | Scope.Scope
-	>
-}
-
-/**
- * What {@link unit} needs from the Worker's construction phase: the Worker it declares its class on, and the
- * `Authentication` service when the `Api` reads it (an `Api.withAuthentication` without a `provider`) or devices
- * sync.
- *
- * @since 0.1.0
- * @experimental
- */
-export type UnitServices<A extends Api.Any, O> =
-	| Unit.Worker
-	| Extract<ServeServices<A>, Authentication.Service>
-	| (O extends { readonly sync: object } ? Authentication.Service : never)
-
-/**
  * One causalog unit on one Durable Object: the whole store of `api`'s model in one object's SQLite storage
  * (`UnitStore.layer` of `@causalog/do`), with the `Api`'s HTTP, RPC and MCP surfaces ({@link serve}'s) running in the
  * object beside it, and the Worker's `fetch` forwarding each request there.
@@ -421,7 +393,15 @@ export type UnitServices<A extends Api.Any, O> =
 export const unit = <A extends Api.Any, const O extends UnitOptions<A["model"]["events"]> = {}>(
 	api: A,
 	options?: O
-): Effect.Effect<UnitServed, never, UnitServices<A, O>> =>
+): Effect.Effect<
+	Served<never>,
+	never,
+	// The Worker the class is declared on, and the `Authentication` service when the `Api` reads it (an
+	// `Api.withAuthentication` without a `provider`) or devices sync.
+	| Unit.Worker
+	| Extract<ServeServices<A>, Authentication.Service>
+	| (O extends { readonly sync: object } ? Authentication.Service : never)
+> =>
 	Effect.gen(function* () {
 		const served = yield* serve(api)
 		const authentication = yield* Effect.serviceOption(Authentication.Service)
@@ -451,7 +431,7 @@ export const unit = <A extends Api.Any, const O extends UnitOptions<A["model"]["
 					? undefined
 					: { path: options.sockets.path ?? "/events", filter: options.sockets.filter as never },
 		})
-	}) as Effect.Effect<UnitServed, never, UnitServices<A, O>>
+	}) as never
 
 // --- drain ---
 

@@ -5,11 +5,12 @@ Alchemy resources and Layers for causalog. It is the only package of the reposit
 [`docs/decisions/2026-12-deployment-boundary.md`](../../docs/decisions/2026-12-deployment-boundary.md));
 `pnpm alchemy-imports` enforces both.
 
-Entries: `.` (deploy-time constructs, L07), `./Cloudflare` (the Worker's Postgres Layer, L05a, `serve`, L13, and `drain`, C13)
+Entries: `.` (deploy-time constructs, L07), `./Cloudflare` (the Worker's Postgres Layer, L05a, `serve`, L13, `drain`, C13, and `unit`, L09)
 and `./Aws` (the Postgres store on a Lambda function and the wake's queues, L05b, and the drain on them, L06). Peers: `causalog`,
 `@causalog/postgres`, `@causalog/api`, `@effect/sql-pg`, `pg`, `effect`, `alchemy` and, for `./Cloudflare`,
 `@alchemy.run/cloudflare`, for `./Aws`, `@alchemy.run/aws`, in the range [`COMPATIBILITY.md`](COMPATIBILITY.md)
-lists as tested. Each of the two is needed only by its entry.
+lists as tested. Each of the two is needed only by its entry. `./Cloudflare` also peers on `@causalog/do` and
+`@causalog/sqlite`, and, for a unit that syncs, on `@causalog/sync`.
 
 The subpaths follow Alchemy's casing, as its own do (`alchemy/State`, `@alchemy.run/cloudflare/Access`):
 `./Cloudflare` and `./Aws`, imported beside Alchemy's `Cloudflare` and `AWS`. Every other subpath of causalog's
@@ -184,6 +185,26 @@ at a time, so a slow one can use up the budget and leave the others' messages to
 are not for a Worker.
 
 [`examples/company`](../../examples/company) runs both under `alchemy dev`.
+
+`unit(api, { epoch?, jurisdiction?, locationHint?, sync?, sockets? })` (L09): one unit on one Durable Object. It
+declares one class, `<Model>Unit`, with SQLite storage, and forwards each request, once, to the one object named after
+the model, inside `jurisdiction` and created near `locationHint` when given. The `Api` (`serve`'s surfaces) runs in the
+object on the unit's store (`UnitStore.layer` of `@causalog/do`), opened on the first request after each wake and kept.
+With `sync`, devices sync at `/sync` (`SyncHub.make` of `@causalog/do/sync`, loaded only then), authenticated by the
+construction phase's `Authentication` service, the one service the object is given. With `sockets`, live clients
+connect at `/events` (`Subscriptions`). An overloaded object answers 503 `StorageBusy`, an unreachable one 503
+`StorageUnreachable`; the Worker never sends a request twice.
+
+```ts
+export default class Api extends Cloudflare.Worker<Api>()(
+	"Api",
+	{ main: import.meta.url, compatibility: { flags: ["nodejs_compat"] } },
+	Effect.gen(function* () {
+		const unit = yield* CausalogCloudflare.unit(CausalogApi.withAuthentication(CompanyApi, { provider }), { jurisdiction: "eu" })
+		return { fetch: unit.fetch }
+	})
+) {}
+```
 
 ## `./Aws`
 

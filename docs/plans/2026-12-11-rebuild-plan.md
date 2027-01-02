@@ -1721,6 +1721,8 @@ Decisions: DR-30 to DR-34 (DR-34 gates C12).
 
 - **Milestone** 0.3 · **size** L · **depends on** C06, C08, L04; DR-32 · **detail** [`architecture/alchemy-integration.md`](../architecture/alchemy-integration.md)
 - **Also (Alchemy amendment):** Bindings map one to one onto Alchemy: `ObjectHost` (neutral), `declareHostClass` (Cloudflare SQL), Postgres-logical, memory; jurisdiction and location hint are placement constraints fixed at first deploy
+- **Split by criteria batch 13** (PR #675): the first part, L09a (#233), is one unit on a Durable Object; the second, L09b (#684), the layout resource and the example.
+- **First half done in #233 (L09a):** `packages/alchemy/src/Cloudflare.ts`: `CausalogCloudflare.unit(api, { epoch, jurisdiction, locationHint, sync, sockets })` declares one class, `<Model>Unit`, with SQLite storage (`declareHostClass`, placed by `placeObjects`, both pinned in `internal/alchemy.ts` with `DurableObjectState`) and forwards each request, once, to the one object named after the model; `packages/alchemy/src/internal/unit.ts` runs the `Api` (`serve`'s surfaces) in the object on `UnitStore.layer` over `state.raw.storage`, opened once per wake and again after a failed open, with `SyncHub.make` at `/sync` (loaded only when `sync` is given, and authenticated by the construction phase's `Authentication`, the one service forwarded) and `Subscriptions.make` at `/events`. An overloaded object answers 503 `StorageBusy`, an unreachable or reset one 503 `StorageUnreachable`; a newer layout 500, logged. Tests: `CloudflareUnit.test.ts`, over a stand-in host. Left for L09b: the layout resource, the example and the account deploy; no outbox, replica or D1 target in 0.3.
 
 #### L14. `GraphTest`: conformance and stacks under the test harness
 

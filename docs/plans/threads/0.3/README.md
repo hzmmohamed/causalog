@@ -25,6 +25,7 @@ One file per pull request of milestone 0.3, materialisation and serverless (the 
 | RX02 | done: its first part (RX02a, reactions over `subscribe` with a durable cursor, memory and Postgres) in #231, its second (RX02b, schedules, `Reaction.schedule`) in #674; RX03 (#232, reactions in the explorer) done | [PR183](PR183-reactions.md) |
 | L15 | done in #703 (#211, Q-7): six CloudWatch alarms per model on the wake's queues (`CausalogAws.alarms`); the account run is the owner's | [PR185](PR185-alarms-telemetry.md) |
 | L16 | done in #702 (PR189): `causalog migrate`, `backfill` and `manifest` in `@causalog/api`'s CLI; `storage migrate` and `access apply` left to their todos | [PR189](PR189-cli-without-alchemy.md) |
+| L09 | split by batch 13 (#675): its first part done (L09a, #233: `CausalogCloudflare.unit`, one unit on a Durable Object with its `Api`, sync hub and sockets); the second (L09b, #684: the layout resource and the example) not started | [PR182](PR182-cloudflare-units.md) |
 | C10a | not started; #167's `qb/QbSqlite.ts` renders SQLite DDL and an LWW upsert, and leaves the target to C10a | [PR179](PR179-sqlite-projection-target.md) |
 
 What #167 left open, and where it went:

@@ -4,12 +4,14 @@ title: "7. Deploying"
 
 # 7. Deploying
 
-Two paths to the same running `Api` over Postgres:
+Three paths to a running `Api`, the first two over Postgres:
 
 - **With [Alchemy](https://alchemy.run)**: one TypeScript program declares the Cloudflare Worker, its Hyperdrive
   connection to Postgres, the pre-deploy gate and the store's schema; `alchemy deploy` applies it. This is the 0.1
   path, and it is proven: `.github/workflows/deploy-smoke.yml` deploys it to Cloudflare and Neon, calls it over HTTP
   and MCP, and destroys it (DEP01).
+- **With Alchemy, on one Durable Object**: no database at all. The whole store lives in one Cloudflare Durable
+  Object, and the `Api` runs beside it ([below](#with-alchemy-one-unit-on-a-durable-object)).
 - **Without Alchemy**: every value the code needs comes from `Config` (the host's environment), the schema is
   applied by one function, and the server is a Node process or any host that takes a web `fetch`.
 
@@ -168,6 +170,56 @@ retried, and the third failure in a row fails the apply with its cause. A functi
 deploy (another fingerprint) refuses the slice, and the apply fails at once. An interrupted deploy starts no further
 slice. The deploying machine cannot drop tables there, so with `runOn` a replaced generation is left for
 `Warm.leftovers` and `Warm.drop` to remove from inside the network.
+
+## With Alchemy: one unit on a Durable Object
+
+`CausalogCloudflare.unit(api, options)` puts a model on one Durable Object instead of Postgres. The whole store of
+the model lives in the object's SQLite storage (a **unit**: `UnitStore` of `@causalog/do`), and the `Api`'s HTTP,
+RPC and MCP surfaces run in the object, next to the events. The Worker only forwards each request there, so a
+command costs it one round trip however much the command reads. Call it in the Worker's construction phase, where
+the Postgres Worker calls `serve`:
+
+```text
+// The Worker's construction phase (Cloudflare.Worker's Effect), in place of layerPostgres and serve.
+const unit = yield* CausalogCloudflare.unit(Api.withAuthentication(LibraryApi, { provider }), {
+  jurisdiction: "eu",                 // chosen before the first deploy
+  sync: { admit, receive, backupSafe }, // optional: devices sync at /sync
+  sockets: { filter },                // optional: live clients at /events
+})
+return { fetch: unit.fetch }
+```
+
+It declares one Durable Object class, `<Model>Unit` (`LibraryUnit` for the model `Library`), with SQLite storage,
+and every request reaches its one object, named after the model. The object opens its store on the first request
+after it wakes and keeps it, so a request runs no layout statement. A command's answer carries its commit token, as
+with `serve`.
+
+**When to choose a unit.** A unit needs no database, no connection string and no schema step, and its reads are
+local. Choose it for a model whose events fit in one object. Choose Postgres when the model may outgrow one, or
+when other systems must read its tables. The limits are the object's:
+
+- **One writer.** One object is one single-threaded writer: about 1,000 requests a second for the whole model.
+- **10 GB.** An object stores at most 10 GB. The unit logs a warning past 8 GB, and at 10 GB it refuses every
+  write, while reads still answer. A unit has no outbox and no replica yet, so nothing moves its events elsewhere.
+- **Errors.** An object that is overloaded answers 503 `StorageBusy`, and one that cannot be reached or restarted
+  before it answered answers 503 `StorageUnreachable`, both retryable. The Worker never sends a request twice, since
+  a command may have run, so the client decides. A unit written by a newer build answers 500, and the log names
+  both layouts.
+- **MCP sessions** live in the object. A client opens a new session once the object hibernates.
+
+**Choose the jurisdiction first.** `jurisdiction` (`"eu"`, `"fedramp"`, …) keeps the object inside that
+jurisdiction, and `locationHint` (`"weur"`, `"enam"`, …) creates it near that location. Neither can change later.
+An object in a jurisdiction is a different object from the one of the same name outside it, so a jurisdiction
+added after the first deploy starts an empty unit, and an object stays where it was created. `alchemy dev` ignores
+jurisdictions, because local `workerd` does not implement them, so only the deployed account shows where the
+object lives.
+
+**Sync and live clients.** With `sync` (the options of `SyncHub.make`, `@causalog/do/sync`), devices sync with
+`Sync.http` at `/sync`, or at `sync.path`. They are authenticated by the `Authentication` service given to the
+construction phase, the only service of the Worker that reaches the object. `@causalog/sync` is loaded only when
+`sync` is given. With `sockets`, `Subscriptions.connect` listens at `/events`, or at `sockets.path`. Its `filter`
+is the permission check for each connection. A command over HTTP, a device's push and a live client all read and
+write the one store.
 
 ## Without Alchemy
 
