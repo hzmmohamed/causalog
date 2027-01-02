@@ -15,7 +15,7 @@ import { DatabaseSync } from "node:sqlite"
 import { describe, expect, it } from "@effect/vitest"
 import { SqliteClient } from "@effect/sql-sqlite-node"
 import { Cause, Data, DateTime, Deferred, Effect, Exit, Layer, Schema as S, Stream } from "effect"
-import { SqlClient } from "effect/sql"
+import { SqlClient, SqlError } from "effect/sql"
 
 import { Sqlite } from "@causalog/sqlite"
 import { EventStore, Model, Registry, Rewrite } from "causalog"
@@ -219,7 +219,7 @@ const saysCommitCannotWait = (message: string | undefined): boolean =>
 	message !== undefined && /Durable Object/i.test(message) && /commit/i.test(message) && /wait/i.test(message)
 
 describe("#215: one synchronous commit on a Durable Object", () => {
-	it.live.fails("#215: each write is one synchronous transaction, and subscribers hear it afterwards", () =>
+	it.live("#215: each write is one synchronous transaction, and subscribers hear it afterwards", () =>
 		Effect.gen(function* () {
 			const sqlLayer: SqlLayer = Do.DurableObjectSql.layer
 			const shim = DurableObjectStorage.make()
@@ -317,7 +317,7 @@ describe("#215: one synchronous commit on a Durable Object", () => {
 		})
 	)
 
-	it.live.fails("#215: an asynchronous step inside a commit aborts it", () =>
+	it.live("#215: an asynchronous step inside a commit aborts it", () =>
 		Effect.gen(function* () {
 			const sqlLayer: SqlLayer = Do.DurableObjectSql.layer
 			const shim = DurableObjectStorage.make()
@@ -393,7 +393,7 @@ describe("#215: one synchronous commit on a Durable Object", () => {
 		})
 	)
 
-	it.effect.fails("#215: a commit that fails leaves nothing and fails as it does on Node", () =>
+	it.effect("#215: a commit that fails leaves nothing and fails as it does on Node", () =>
 		Effect.gen(function* () {
 			const sqlLayer: SqlLayer = Do.DurableObjectSql.layer
 
@@ -479,7 +479,7 @@ describe("#215: one synchronous commit on a Durable Object", () => {
 		})
 	)
 
-	it.effect.fails("#215: of two appends on one context exactly one wins", () =>
+	it.effect("#215: of two appends on one context exactly one wins", () =>
 		Effect.gen(function* () {
 			const sqlLayer: SqlLayer = Do.DurableObjectSql.layer
 			const shim = DurableObjectStorage.make()
@@ -521,5 +521,94 @@ describe("#215: one synchronous commit on a Durable Object", () => {
 			}).pipe(Effect.provide(storeOver(sqlLayer({ storage: rec.storage }))))
 			shim.close()
 		})
+	)
+})
+
+describe("DurableObjectSql: what else the synchronous commit does", () => {
+	/** A client over a fresh shim, with a `marks` table, and the recording around the shim. */
+	const withMarks = <A, E>(body: (sql: SqlClient.SqlClient, rec: Recording, marks: Effect.Effect<ReadonlyArray<string>, unknown>) => Effect.Effect<A, E, never>) =>
+		Effect.gen(function* () {
+			const shim = DurableObjectStorage.make()
+			const rec = recording(shim)
+			const result = yield* Effect.gen(function* () {
+				const sql = yield* SqlClient.SqlClient
+				yield* sql`CREATE TABLE marks (ref TEXT NOT NULL)`
+				const marks = sql<{ readonly ref: string }>`SELECT ref FROM marks ORDER BY ref`.pipe(Effect.map((rows) => rows.map((row) => row.ref)))
+				return yield* body(sql, rec, marks)
+			}).pipe(Effect.provide(Do.DurableObjectSql.layer({ storage: rec.storage })), Effect.ensuring(Effect.sync(() => shim.close())))
+			return result
+		})
+
+	it.live("sql.afterCommit runs once the commit has returned, and not after a rollback", () =>
+		withMarks((sql, rec) =>
+			Effect.gen(function* () {
+				const depths: Array<number> = []
+				yield* sql.withTransaction(
+					sql`INSERT INTO marks (ref) VALUES ('a')`.pipe(Effect.andThen(sql.afterCommit(Effect.sync(() => depths.push(rec.depth())))))
+				)
+				expect(depths).toEqual([0])
+				yield* Effect.flip(
+					sql.withTransaction(sql.afterCommit(Effect.sync(() => depths.push(rec.depth()))).pipe(Effect.andThen(Effect.fail(new Boom({ step: "after" })))))
+				)
+				expect(depths).toEqual([0])
+			})
+		)
+	)
+
+	it.live("fibres forked inside a commit run inside it, all of it in one transactionSync", () =>
+		withMarks((sql, rec, marks) =>
+			Effect.gen(function* () {
+				rec.reset()
+				yield* sql.withTransaction(
+					Effect.all(
+						["x", "y", "z"].map((ref) => Effect.yieldNow.pipe(Effect.andThen(sql`INSERT INTO marks (ref) VALUES (${ref})`))),
+						{ concurrency: "unbounded" }
+					)
+				)
+				expect(rec.commits()).toBe(1)
+				expect(rec.log).toEqual(["start", "end"])
+				expect(yield* marks).toEqual(["x", "y", "z"])
+			})
+		)
+	)
+
+	it.live("a commit the storage refuses fails with a SqlError", () =>
+		Effect.gen(function* () {
+			const shim = DurableObjectStorage.make()
+			const refusing: ObjectStorage = {
+				...shim,
+				sql: shim.sql,
+				transactionSync: (closure) => {
+					shim.transactionSync(closure)
+					throw new Error("the object could not commit")
+				},
+			}
+			const failure = yield* Effect.gen(function* () {
+				const sql = yield* SqlClient.SqlClient
+				return yield* Effect.flip(sql.withTransaction(sql`SELECT 1`))
+			}).pipe(Effect.provide(Do.DurableObjectSql.layer({ storage: refusing })))
+			expect(SqlError.isSqlError(failure)).toBe(true)
+			shim.close()
+		})
+	)
+
+	it.live("a transaction of another object's client inside one of this client's fails with a SqlError", () =>
+		withMarks((sql, _rec, marks) =>
+			Effect.gen(function* () {
+				const other = DurableObjectStorage.make()
+				const otherLayer = Do.DurableObjectSql.layer({ storage: other })
+				const failure = yield* Effect.flip(
+					sql.withTransaction(
+						sql`INSERT INTO marks (ref) VALUES ('a')`.pipe(
+							Effect.andThen(Effect.flatMap(SqlClient.SqlClient, (inner) => inner.withTransaction(inner`SELECT 1`)).pipe(Effect.provide(otherLayer)))
+						)
+					)
+				)
+				expect(SqlError.isSqlError(failure)).toBe(true)
+				expect(failure.message).toMatch(/different SQLite client/)
+				expect(yield* marks).toEqual([])
+				other.close()
+			})
+		)
 	)
 })

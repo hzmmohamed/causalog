@@ -6,7 +6,7 @@
  * @experimental
  */
 import { SqliteClient } from "@effect/sql-sqlite-do"
-import { Context, Effect, Layer } from "effect"
+import { Context, Effect, Exit, Layer, Scheduler } from "effect"
 import * as Reactivity from "effect/reactivity/Reactivity"
 import { SqlClient, SqlError } from "effect/sql"
 
@@ -27,15 +27,17 @@ export interface Options {
  * A `SqlClient` over the object's SQL storage. It runs one statement at a time, and gives a blob back as a
  * `Uint8Array`.
  *
- * `sql.withTransaction` sends no transaction SQL, which the object refuses: it runs its effect inside
- * `storage.transaction()`, so what the effect wrote is kept when it succeeds and discarded, all of it, when it
- * fails, the failure coming out as it went in. A statement the object refuses (over 100 bound parameters, a value
- * over 8 MiB, transaction SQL) fails with a `SqlError`, and the client answers the next one.
+ * `sql.withTransaction` is one synchronous commit: it sends no transaction SQL, which the object refuses, and runs
+ * its effect inside one `storage.transactionSync()`, start to end, so no other task of the object runs in between
+ * and what the effect wrote is kept when it succeeds and discarded, all of it, when it fails, the failure coming out
+ * as it went in. Callbacks given to `sql.afterCommit`, and the invalidations of `Reactivity`, run once the commit has
+ * returned. A transaction inside another is a nested `transactionSync`: when it fails it discards only its own
+ * writes, and the outer one goes on if the failure is caught.
  *
- * A transaction inside another is not supported yet: `sql.withTransaction` called while one of this client's
- * transactions is open fails at once with a `SqlError` saying so, without running its effect. The SQLite store's
- * append runs a transaction of its own, so two appends inside one `sql.withTransaction` fail this way. Nesting comes
- * with the store's synchronous commit.
+ * A commit cannot wait: a step inside it that is not synchronous (a promise, a sleep, a statement that has to wait
+ * for the connection) ends it at once with a defect saying so, and nothing it wrote is kept. Wait before the
+ * transaction or after it. A statement the object refuses (over 100 bound parameters, a value over 8 MiB,
+ * transaction SQL) fails with a `SqlError`, and the client answers the next one.
  *
  * **Example** (The SQLite store of a Durable Object)
  *
@@ -54,47 +56,121 @@ export interface Options {
  *   Sqlite.layerDurableObject(parcels).pipe(Layer.provide(DurableObjectSql.layer({ storage })))
  * ```
  *
+ * **Example** (Two writes in one commit)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import { SqlClient } from "effect/sql"
+ *
+ * // Both rows or neither; a `yield* Effect.sleep(...)` between them would end the commit with a defect.
+ * export const moveParcel = (ref: string, from: string, to: string) =>
+ *   Effect.flatMap(SqlClient.SqlClient, (sql) =>
+ *     sql.withTransaction(
+ *       Effect.gen(function* () {
+ *         yield* sql`DELETE FROM shelves WHERE ref = ${ref} AND shelf = ${from}`
+ *         yield* sql`INSERT INTO shelves (ref, shelf) VALUES (${ref}, ${to})`
+ *       })
+ *     )
+ *   )
+ * ```
+ *
  * @since 0.1.0
  * @experimental
  */
 export const layer = (options: Options): Layer.Layer<SqlClient.SqlClient> =>
 	Layer.effect(
 		SqlClient.SqlClient,
-		Effect.map(
+		Effect.gen(function* () {
 			// The adopted client types its options with `@cloudflare/workers-types`; the port has the platform's shape,
 			// so the object's storage (or the shim) is what it takes.
-			SqliteClient.make({ storage: options.storage as never }),
-			(client) => {
-				const withTransaction = client.withTransaction
-				// The adopted client's nested transaction never resumes over the shim (the inner storage transaction
-				// waits on the outer one): refuse it instead, before it opens.
-				return Object.assign(client, {
-					withTransaction: <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-						Effect.withFiber((fiber) => {
-							const open = Context.get(fiber.context, OpenTransaction)
-							return open.has(client)
-								? Effect.fail(nested)
-								: withTransaction(
-										Effect.provideService(effect, OpenTransaction, new Set([...open, client]))
-									)
-						}),
-				}) as SqlClient.SqlClient
-			}
-		)
+			const client = yield* SqliteClient.make({ storage: options.storage as never })
+			// The client's one connection: a transaction of another client on the same fibre holds another.
+			const connection = yield* Effect.orDie(Effect.scoped(client.reserve))
+			const transaction = SqlClient.makeWithTransaction({
+				transactionService: client.transactionService,
+				spanAttributes: [["db.system.name", "sqlite"]],
+				// Waits for the connection before the commit starts, so no statement outside waits inside it.
+				acquireConnection: (restore) => restore(client.reserve),
+				// The commit is `storage.transactionSync` around the body (`commitNow`): nothing to send here.
+				begin: () => Effect.void,
+				savepoint: () => Effect.void,
+				commit: () => Effect.void,
+				rollback: () => Effect.void,
+				rollbackSavepoint: () => Effect.void,
+			})
+			const commitNow = synchronousCommit(options.storage)
+			return Object.assign(client, {
+				withTransaction: <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+					Effect.withFiber<A, E | SqlError.SqlError, R>((fiber) => {
+						const open = Context.getOrUndefined(fiber.context, client.transactionService)
+						return open !== undefined && open[0] !== connection
+							? Effect.fail(otherClient)
+							: transaction(commitNow(effect))
+					}),
+			}) as SqlClient.SqlClient
+		})
 	).pipe(Layer.provide(Reactivity.layer))
 
-/** The clients whose transaction the current fibre runs in. */
-const OpenTransaction = Context.Reference<ReadonlySet<object>>("causalog/DurableObjectSqlOpenTransaction", {
-	defaultValue: () => new Set(),
-})
+/** Thrown inside `transactionSync` to discard what a failed body wrote. */
+const discard = Symbol("causalog/DurableObjectSqlDiscard")
 
-/** The failure of a transaction inside another. */
-const nested = new SqlError.SqlError({
+/**
+ * Runs `effect` inside one `storage.transactionSync`, all of it before the call returns: kept when it succeeds,
+ * discarded when it fails. A body that waits is stopped, discarded, and dies with {@link cannotWait}.
+ */
+const synchronousCommit =
+	(storage: DurableObjectStorage) =>
+	<A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E | SqlError.SqlError, R> =>
+		Effect.withFiber<A, E | SqlError.SqlError, R>((fiber) => {
+			let exit: Exit.Exit<A, E> | undefined
+			try {
+				storage.transactionSync(() => {
+					exit = runNow(fiber.context as Context.Context<R>, effect)
+					if (Exit.isFailure(exit)) throw discard
+				})
+			} catch (cause) {
+				if (cause !== discard) {
+					return Effect.fail(
+						new SqlError.SqlError({
+							reason: SqlError.classifySqliteError(cause, { message: "Failed transaction", operation: "transaction" }),
+						})
+					)
+				}
+			}
+			return exit!
+		})
+
+/**
+ * Runs `effect`, and every fibre it forks, to its end before returning, on a dispatcher that only this call drains.
+ * When it is still waiting once nothing is left to run, it is interrupted and the result is {@link cannotWait}; what
+ * it waited on never resumes it.
+ */
+const runNow = <A, E, R>(context: Context.Context<R>, effect: Effect.Effect<A, E, R>): Exit.Exit<A, E> => {
+	const dispatcher = new Scheduler.MixedScheduler("sync", () => () => {}).makeDispatcher()
+	const scheduler: Scheduler.Scheduler = {
+		executionMode: "sync",
+		shouldYield: () => false,
+		makeDispatcher: () => dispatcher,
+	}
+	const fiber = Effect.runForkWith(context)(effect, { scheduler })
+	dispatcher.flush()
+	const exit = fiber.pollUnsafe()
+	if (exit !== undefined) return exit
+	fiber.interruptUnsafe()
+	dispatcher.flush()
+	return Exit.die(new Error(cannotWait))
+}
+
+const cannotWait =
+	"A Durable Object's commit cannot wait: a step inside sql.withTransaction did not finish at once (a promise, a " +
+	"sleep, a statement waiting for the connection), so the commit was stopped and nothing it wrote is kept. Wait " +
+	"before the transaction or after it."
+
+/** The failure of a transaction of this client inside one of another client. */
+const otherClient = new SqlError.SqlError({
 	reason: new SqlError.UnknownError({
-		cause: new Error("nested transaction"),
-		message:
-			"A transaction inside another is not supported on a Durable Object yet: it comes with the SQLite store's " +
-			"synchronous commit (causalog#215). Run the inner effect without its own sql.withTransaction.",
+		cause: new Error("transaction of another client"),
+		message: "A transaction cannot use a connection from a different SQLite client",
 		operation: "transaction",
 	}),
 })
