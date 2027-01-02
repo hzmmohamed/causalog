@@ -121,6 +121,16 @@ batch delivered again while it still runs. `examples/aws` deploys a writer and a
 an Aurora cluster with them, reading no environment variable. Applying the store's schema inside the VPC is still to
 come (L07).
 
+`CausalogAws.alarms(model, { notify?, age?, deadLetters? })`, in the stack, declares six CloudWatch alarms, two per
+wake queue. One fires when the queue's oldest message has been over a minute old two minutes in a row (three minutes
+for ANALYTIC, whose messages wait up to a minute by design): the projectors are behind, or the drain is not running.
+SQS reports that age once a minute, so an alarm fires about three minutes after a drain stops, not within a query's
+freshness requirement, and an `age` limit under a minute is refused. The other fires when the queue's dead-letter
+queue holds a message: a wake its drain failed 5 times. While a long fill runs, a message whose projector is still
+behind can land there too. `notify` takes the SNS topics to tell when an alarm fires and when it clears; both limits
+can be set per class (`age: { NEAR: "5 minutes" }`, `deadLetters: { ANALYTIC: 10 }`). Cloudflare has no alarm to
+declare: its alerting offers none on a queue's backlog.
+
 ## Without Alchemy
 
 Every value is read from `Config`, so it is set in the host's environment and nothing else has to agree with it.

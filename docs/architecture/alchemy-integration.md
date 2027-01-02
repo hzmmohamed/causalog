@@ -1043,6 +1043,14 @@ Same format as `docs/plans/2026-12-10-rebuild-todos.md`; its "For every todo" bl
 - **Depends on:** L06, T39.
 - **Done when:** stopping the drain in the example raises the NEAR alarm within its requirement.
 - **Size:** S. **Risk:** low.
+- **As built (#211, Q-7 answered 2027-01-01):** `CausalogAws.alarms(model, { notify?, age?, deadLetters? })` declares
+  six CloudWatch alarms per model, with no schedule to alarm on (Q-1): for each wake queue, one on its oldest
+  message's age (the maximum over 60-second periods, above 1 minute for INTERACTIVE and NEAR and 3 for ANALYTIC, 2
+  periods out of 2) and one on its dead-letter queue (1 message or more), missing data not breaching. SQS reports the
+  age once a minute, so the alarm fires about three minutes after the drain stops rather than within the requirement,
+  and an age limit under a minute is refused. `notify` is each alarm's alarm and OK action. `CloudWatch` joins the
+  pinned list. "Every host exports metrics" is documentation (`operations.md` §2): a function exports what its
+  tracer Layer exports. Cloudflare declares no alarm: beta.88's alerting has none on a queue's backlog.
 
 ### L16. `causalog` CLI for the path without Alchemy
 

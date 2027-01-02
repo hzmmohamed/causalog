@@ -8,7 +8,7 @@ those.
 
 | File | What it is |
 |---|---|
-| `alchemy.run.ts` | the stack: the model's gate, the network and the cluster, the wake's queues (`CausalogAws.wakeQueues`, called once here), the writer, the drain |
+| `alchemy.run.ts` | the stack: the model's gate, the network and the cluster, the wake's queues (`CausalogAws.wakeQueues`, called once here) and their six alarms (`CausalogAws.alarms`), the writer, the drain |
 | `src/Shipping.ts` | the model: a package registered, then scanned; a scan is INTERACTIVE |
 | `src/Database.ts` | the VPC, the security groups and the Aurora cluster, yielded by the stack and the writer alike |
 | `src/Writer.ts` | the writer function: `CausalogAws.layerPostgres` per execution, `CausalogAws.wake` once per instance |

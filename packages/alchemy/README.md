@@ -190,5 +190,16 @@ export default class Drain extends AWS.Lambda.Function<Drain>()(
 ) {}
 ```
 
-[`examples/aws`](../../examples/aws) is the whole stack: the network, the Aurora cluster, the queues, the writer and
-the drain.
+`alarms(model, { notify?, age?, deadLetters? })`: six CloudWatch alarms in the stack, two per wake queue, returned in
+the shape of `wakeQueues`. The queue's alarm fires when its oldest message has been over its age limit two minutes in
+a row (1 minute for INTERACTIVE and NEAR, 3 for ANALYTIC, unless `age` says otherwise); the dead-letter queue's fires
+on 1 message or more (`deadLetters` sets another count). SQS reports the age once a minute, so a limit under a minute
+is refused. Missing data is not breaching; `notify` takes the ARNs (SNS topics) each alarm tells when it fires and
+when it clears.
+
+```ts
+const alarms = yield* CausalogAws.alarms(Shipping, { notify: [topic.topicArn], age: { NEAR: "5 minutes" } })
+```
+
+[`examples/aws`](../../examples/aws) is the whole stack: the network, the Aurora cluster, the queues, the alarms, the
+writer and the drain.

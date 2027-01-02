@@ -6,7 +6,8 @@
  * This entry holds the Postgres store on a function ({@link layerPostgres}, over `RDS.Connect`), the wake as one SQS
  * queue per class ({@link wake}, {@link wakeQueues}), {@link fromSqs}, which reads an SQS batch back as wake
  * signals, and the drain on those queues: {@link consumeWakes} subscribes one function to all three, {@link drain}
- * is one queue's handler, and {@link layerBudget} gives it the invocation's time. Archive, blobs and identity come
+ * is one queue's handler, and {@link layerBudget} gives it the invocation's time. {@link alarms} declares the
+ * CloudWatch alarms on those queues. Archive, blobs and identity come
  * later (`docs/architecture/alchemy-integration.md` §3.2). No environment variable is read: the deploy writes the
  * bindings, and the function reaches the database and the queues through them.
  *
@@ -22,8 +23,8 @@ import type { Registry } from "causalog"
 import { storageFailureOf } from "causalog/store/authoring"
 import type { Model } from "causalog"
 import type { SqlClient } from "effect/sql"
-import { Lambda, RDS, SQS, Stack } from "./internal/alchemy.js"
-import type { RuntimeContext } from "./internal/alchemy.js"
+import { CloudWatch, Lambda, RDS, SQS, Stack } from "./internal/alchemy.js"
+import type { Input, RuntimeContext } from "./internal/alchemy.js"
 import * as SharedDrain from "./internal/drain.js"
 
 // --- layerPostgres ---
@@ -734,5 +735,181 @@ export const consumeWakes = <E = never, R = never>(
 							Effect.provide(budget === undefined ? options.services : Layer.merge(options.services, budget))
 						)
 			)
+		}
+	})
+
+// --- alarms ---
+
+/**
+ * The options of {@link alarms}.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
+export interface AwsAlarmsOptions {
+	/**
+	 * Who to tell: the ARNs of the SNS topics (or other CloudWatch actions) each alarm notifies when it fires and when
+	 * it clears. Without it the alarms have no action, and show only in the CloudWatch console.
+	 */
+	readonly notify?: ReadonlyArray<Input<string>>
+	/**
+	 * How old a class's oldest message may be before its age alarm fires: 1 minute for INTERACTIVE and NEAR and 3
+	 * minutes for ANALYTIC, whose messages wait up to a minute by design, unless given. At least a minute: SQS reports
+	 * the age once a minute.
+	 */
+	readonly age?: { readonly [C in WakeClass]?: Duration.Input }
+	/** How many messages in a class's dead-letter queue fire its alarm: 1 unless given. At least 1. */
+	readonly deadLetters?: { readonly [C in WakeClass]?: number }
+}
+
+/**
+ * The alarms {@link alarms} declares, one on each wake queue's oldest message and one on each of its dead-letter queues,
+ * in the shape of {@link WakeQueues}.
+ *
+ * @since 0.1.0
+ * @experimental
+ */
+export interface WakeAlarms {
+	/** Fires when the INTERACTIVE queue's oldest message has been over its age limit for two minutes in a row. */
+	readonly INTERACTIVE: CloudWatch.Alarm
+	/** Fires when the NEAR queue's oldest message has been over its age limit for two minutes in a row. */
+	readonly NEAR: CloudWatch.Alarm
+	/** Fires when the ANALYTIC queue's oldest message has been over its age limit for two minutes in a row. */
+	readonly ANALYTIC: CloudWatch.Alarm
+	/** Each fires when its dead-letter queue holds at least as many messages as its limit, 1 unless given. */
+	readonly deadLetters: {
+		readonly INTERACTIVE: CloudWatch.Alarm
+		readonly NEAR: CloudWatch.Alarm
+		readonly ANALYTIC: CloudWatch.Alarm
+	}
+}
+
+const wakeClasses: ReadonlyArray<WakeClass> = ["INTERACTIVE", "NEAR", "ANALYTIC"]
+
+/** The age limit of each class's oldest message unless given. ANALYTIC's consumer gathers for up to a minute. */
+const defaultAge: Record<WakeClass, Duration.Input> = {
+	INTERACTIVE: "1 minute",
+	NEAR: "1 minute",
+	ANALYTIC: "3 minutes",
+}
+
+/** The age limit of `wakeClass`, in whole seconds; dies on one under a minute. */
+const ageLimitOf = (wakeClass: WakeClass, given: Duration.Input | undefined): Effect.Effect<number> =>
+	Effect.suspend(() => {
+		const seconds = Math.round(Duration.toSeconds(Duration.fromInputUnsafe(given ?? defaultAge[wakeClass])))
+		return seconds < 60
+			? Effect.die(
+					new Error(
+						`CausalogAws.alarms: the ${wakeClass} age limit is ${seconds} seconds, under a minute. SQS reports the age of ` +
+							`a queue's oldest message once a minute, so the limit must be at least "1 minute".`
+					)
+				)
+			: Effect.succeed(seconds)
+	})
+
+/** The dead-letter limit of `wakeClass`; dies on one under 1. */
+const deadLetterLimitOf = (wakeClass: WakeClass, given: number | undefined): Effect.Effect<number> =>
+	given === undefined
+		? Effect.succeed(1)
+		: Number.isInteger(given) && given >= 1
+			? Effect.succeed(given)
+			: Effect.die(
+					new Error(`CausalogAws.alarms: the ${wakeClass} dead-letter limit is ${given}; it must be a whole number of at least 1.`)
+				)
+
+/**
+ * The CloudWatch alarms on the model's {@link wakeQueues}, six per model, under logical ids made from its name:
+ *
+ * - `<Model>WakeINTERACTIVEAge`, `<Model>WakeNEARAge` and `<Model>WakeANALYTICAge` fire when the queue's oldest
+ *   message (`ApproximateAgeOfOldestMessage`, its maximum over 60-second periods) has been over its age limit for two
+ *   periods in a row: the projectors of that class are behind, or the drain function ({@link consumeWakes}) is not
+ *   running. The limit is 1 minute for INTERACTIVE and NEAR and 3 minutes for ANALYTIC unless given, so an alarm fires
+ *   about three minutes after a drain stops (five for ANALYTIC).
+ * - `<Model>WakeINTERACTIVEDeadLetters`, `<Model>WakeNEARDeadLetters` and `<Model>WakeANALYTICDeadLetters` fire when
+ *   the class's dead-letter queue holds a message (`ApproximateNumberOfMessagesVisible`, 1 or more unless given): a
+ *   wake was received 5 times without its drain succeeding. While a long fill runs, a message whose projector is
+ *   still behind can end there too.
+ *
+ * Missing data is not breaching, so a queue that has never had a message stays `OK`. With `notify`, every alarm
+ * tells those ARNs when it fires and when it clears. SQS reports the age once a minute, so an age limit under a minute
+ * fails while the stack is built.
+ *
+ * Call it in the stack; it needs only the stack, and declares the same queues as {@link wakeQueues}.
+ *
+ * **Example** (Declaring the alarms of a model's wake in the stack)
+ *
+ * ```ts
+ * import { Effect } from "effect"
+ * import * as CausalogAws from "@causalog/alchemy/Aws"
+ * import { Library } from "./library.js"
+ *
+ * // The stack's body: six alarms on Library's wake queues, each telling the on-call topic, with NEAR allowed five
+ * // minutes before it fires.
+ * export const resources = Effect.gen(function* () {
+ *   const alarms = yield* CausalogAws.alarms(Library, {
+ *     notify: ["arn:aws:sns:eu-west-1:123456789012:on-call"],
+ *     age: { NEAR: "5 minutes" },
+ *   })
+ *   return { near: alarms.NEAR.alarmArn }
+ * })
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
+ */
+export const alarms = (model: Model.Model, options: AwsAlarmsOptions = {}): Effect.Effect<WakeAlarms, never, Stack> =>
+	Effect.gen(function* () {
+		const limits = yield* Effect.forEach(wakeClasses, (wakeClass) =>
+			Effect.all({
+				age: ageLimitOf(wakeClass, options.age?.[wakeClass]),
+				deadLetters: deadLetterLimitOf(wakeClass, options.deadLetters?.[wakeClass]),
+			})
+		)
+		const queues = yield* wakeQueues(model)
+		const declare = yield* CloudWatch.Alarm
+		const actions = options.notify === undefined ? {} : { AlarmActions: [...options.notify], OKActions: [...options.notify] }
+		const declared = yield* Effect.forEach(wakeClasses, (wakeClass, i) =>
+			Effect.gen(function* () {
+				const limit = limits[i]!
+				const age = yield* declare(`${model.name}Wake${wakeClass}Age`, {
+					AlarmDescription:
+						`${model.name}'s ${wakeClass} wake queue has held a message over ${limit.age} seconds for two minutes: its ` +
+						`projectors are behind, or its drain function is not running.`,
+					Namespace: "AWS/SQS",
+					MetricName: "ApproximateAgeOfOldestMessage",
+					Dimensions: [{ Name: "QueueName", Value: queues[wakeClass].queueName }],
+					Statistic: "Maximum",
+					Period: 60,
+					EvaluationPeriods: 2,
+					DatapointsToAlarm: 2,
+					Threshold: limit.age,
+					ComparisonOperator: "GreaterThanThreshold",
+					TreatMissingData: "notBreaching",
+					...actions,
+				})
+				const deadLetters = yield* declare(`${model.name}Wake${wakeClass}DeadLetters`, {
+					AlarmDescription:
+						`${model.name}'s ${wakeClass} dead-letter queue holds a wake its drain failed 5 times: see the drain ` +
+						`function's logs, and redrive the queue once it is fixed.`,
+					Namespace: "AWS/SQS",
+					MetricName: "ApproximateNumberOfMessagesVisible",
+					Dimensions: [{ Name: "QueueName", Value: queues.deadLetters[wakeClass].queueName }],
+					Statistic: "Maximum",
+					Period: 60,
+					EvaluationPeriods: 1,
+					Threshold: limit.deadLetters,
+					ComparisonOperator: "GreaterThanOrEqualToThreshold",
+					TreatMissingData: "notBreaching",
+					...actions,
+				})
+				return { age, deadLetters }
+			})
+		)
+		const [interactive, near, analytic] = declared as [(typeof declared)[number], (typeof declared)[number], (typeof declared)[number]]
+		return {
+			INTERACTIVE: interactive.age,
+			NEAR: near.age,
+			ANALYTIC: analytic.age,
+			deadLetters: { INTERACTIVE: interactive.deadLetters, NEAR: near.deadLetters, ANALYTIC: analytic.deadLetters },
 		}
 	})
