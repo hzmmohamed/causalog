@@ -612,6 +612,7 @@ const verifyShape = {
 	footprintSetup: { opaque: "an Effect" },
 	actor: { opaque: "an actor value, from Actor" },
 	inputs: { each: { ids: true, values: true, seeds: true } },
+	reactions: "value",
 	budget: { opaque: "a whole budget (`Verify.budget.small` or one of your own), each group overridden by its own key" },
 	seed: "value",
 	search: { keys: { depth: true, staleness: true, maxSequences: true, downSets: true, probes: true } },

@@ -14,8 +14,10 @@
  *   arbitrary by seed.
  * - **Time belongs to the command.** Each command runs under a fixed clock:
  *   its logical time is how many earlier accepted commands had the same name
- *   and input. Two orders of the same commands then append the same events
- *   with the same ids.
+ *   and input, and its seed (an occurrence's nonce, `docs/spec/event-id.md`
+ *   §4.1) derives from its name, input and logical time. Two orders of the
+ *   same commands then append the same events with the same ids, and so does
+ *   every replay.
  * - **Concurrency is a stale snapshot.** A command with lag `l` captures its
  *   context at the position the store had `l` commands back and appends with
  *   `validatedAgainst` that context, as a concurrent writer would. The memory
@@ -36,6 +38,14 @@
  *   an unreachable refusal is visible; {@link report} prints it.
  * - **Seeded walks.** {@link walk} draws random sequences for depths beyond
  *   exhaustive search, reproducible from their seed.
+ * - **Reactions** (`ExploreOptions.reactions`, DR-33). A reaction runs later
+ *   than its event, as a step of its own: each event a sequence appends that a
+ *   reaction's filter matches is a step the search may take next or after other
+ *   commands, and it counts as one step of the depth. An event is given to a
+ *   reaction at most twice in a sequence, since a reaction may be delivered an
+ *   event again. The run's command takes a seed derived from the event and the
+ *   reaction's name, and the event's time, as under `Reaction.layer`, so a
+ *   second delivery drafts the same events and every replay the same ids.
  *
  * Replicas run commands the same way, in `Replicas.ts`. Rules are checked by `Rules.ts` over
  * the sequences explored here, each read back with {@link replay}.
@@ -45,13 +55,14 @@
  * @since 0.1.0
  * @experimental
  */
-import { EventStore, Model } from "causalog"
-import type { Requirement } from "causalog"
+import { Actor, EventStore, Model } from "causalog"
+import type { Reaction, Requirement } from "causalog"
 import { makeLineageEventFilter, Sequenced, sequencePosition } from "causalog/store"
 import { filterMatcher } from "causalog/store/authoring"
 import { sequenceOf } from "causalog/internal"
 import { Memory } from "causalog/memory"
-import { eventIdFields, isCanonicalValue, sequenceRange } from "../internal/coreSource.js"
+import { eventIdFields, isCanonicalValue, ReactionRun, sequenceRange } from "../internal/coreSource.js"
+import type { ReactionRunShape } from "../internal/coreSource.js"
 import type { FilterExpr } from "causalog/store"
 import type { Registry } from "causalog"
 import type { CaptureOptions, MatchableEvent, ReadContext } from "causalog/store/authoring"
@@ -79,6 +90,19 @@ export interface CommandPlan {
 	readonly picks: Readonly<Record<string, number>>
 	/** How many commands back the snapshot is: 0 decides against the current store. */
 	readonly lag: number
+	/** On a reaction's step: the reaction and the event that set it off. `command` is then the reaction's name. */
+	readonly reaction?: ReactionTrigger | undefined
+}
+
+/**
+ * A reaction's step: the reaction, by name, and the event that set it off (the shape of `Reaction.Status`'s event).
+ *
+ * @since 0.1.0
+ * @experimental
+ */
+export interface ReactionTrigger {
+	readonly name: string
+	readonly event: { readonly id: string; readonly tag: string }
 }
 
 /**
@@ -229,6 +253,11 @@ export interface ExploreOptions {
 	readonly inputs?: Readonly<Record<string, CommandInputs>>
 	/** Runs on the empty store before every sequence (seed events, say). */
 	readonly setup?: Effect.Effect<unknown, unknown, EventStore>
+	/**
+	 * The reactions that run in the model: each event a sequence appends that one's filter matches is a step of
+	 * its own (see the module comment). The setup's events set a reaction off only with `from: "beginning"`.
+	 */
+	readonly reactions?: ReadonlyArray<Reaction.Reaction<any, any>>
 }
 
 /**
@@ -508,15 +537,44 @@ const eventsOf = (registry: Registry.Any) =>
 // Running one command
 // ============================================================================
 
-/** A plan interpreted against a state: the concrete command it stands for. */
+/** A plan interpreted against a state: the concrete command it stands for, or a reaction on its trigger. */
 interface Decision {
 	readonly plan: CommandPlan
-	readonly model: CommandModel
+	/** The command's model; `undefined` on a reaction's step. */
+	readonly model: CommandModel | undefined
 	readonly input: Readonly<Record<string, unknown>>
 	readonly snapshot: number
-	/** Command and input: what "the same command" means for time and independence. */
+	/** Command and input, or reaction and trigger: what "the same command" means for time and independence. */
 	readonly key: string
+	/** On a reaction's step: the reaction, and its trigger's logical time (the step's). */
+	readonly reaction?: { readonly definition: Reaction.Reaction<any, any>; readonly time: number } | undefined
 }
+
+/** The seed a command's run drafts with in the explorer: one per command, input and logical time. */
+const commandSeed = (command: string, input: unknown, time: number): Uint8Array =>
+	new TextEncoder().encode(`causalog/testing/Explore\u0000${command} ${JSON.stringify(input)}\u0000${time}`)
+
+/** A decision run: the command's, or the reaction's on its trigger (whose reads are not captured). */
+const runTaken = (decision: Decision, time: number) =>
+	decision.reaction !== undefined
+		? Effect.map(runReactionOn(decision.reaction.definition, decision.plan.reaction!.event.id), ({ outcome }) => ({
+				outcome,
+				filters: [] as ReadonlyArray<FilterExpr<Registry.Any>>,
+			}))
+		: runDecision({ model: decision.model!, input: decision.input, snapshot: decision.snapshot }, time, { derivedSeed: true })
+
+/** The step a decision records: a reaction's input is its trigger's id. */
+const stepOf = (decision: Decision, time: number, outcome: Outcome): Step => ({
+	plan: decision.plan,
+	input: decision.plan.reaction?.event.id ?? decision.input,
+	snapshot: decision.snapshot,
+	time,
+	outcome,
+})
+
+/** The logical time a decision runs at: a reaction's trigger's, or {@link timeOf}. */
+const timeFor = (sequence: ReadonlyArray<Taken>, decision: Decision): number =>
+	decision.reaction?.time ?? timeOf(sequence, decision.key)
 
 /** What running a decision told the search, besides its outcome. */
 interface Effects {
@@ -527,6 +585,9 @@ interface Effects {
 /**
  * Runs one command on the store in context, its context captured at
  * `snapshot` and its clock standing at `time` (shared with `Replicas.ts`).
+ * With `options.derivedSeed`, its events draft with a seed derived from the
+ * command's name, its input and `time` (their occurrence nonces and salts), so
+ * a run repeated appends the same ids; without, each run draws its own.
  *
  * **Example** (Deciding a command against a given snapshot)
  *
@@ -549,7 +610,8 @@ interface Effects {
  */
 export const runDecision = (
 	decision: Pick<Decision, "input" | "snapshot"> & { readonly model: Pick<CommandModel, "command"> },
-	time: number
+	time: number,
+	options: { readonly derivedSeed?: boolean } = {}
 ) =>
 	Effect.gen(function* () {
 		const filters: Array<FilterExpr<Registry.Any>> = []
@@ -570,6 +632,14 @@ export const runDecision = (
 			),
 			// The clock the store stamps `occurredAt` from.
 			Effect.provideService(Clock.Clock, fixedClock(time)),
+			// A derived seed: the run drafts with it, at its logical time, as a reaction's run drafts with its trigger's.
+			options.derivedSeed !== true
+				? (effect) => effect
+				: Effect.provideService(ReactionRun, {
+						seed: commandSeed(decision.model.command.name, decision.input, time),
+						occurredAt: DateTime.makeUnsafe(EPOCH + time * 1000),
+						start: () => Effect.void,
+					}),
 			Effect.orDie
 		)
 		if (Result.isSuccess(result)) {
@@ -601,6 +671,121 @@ export const runDecision = (
 					new Error(`Command "${decision.model.command.name}" did not decide on input ${JSON.stringify(decision.input)}: ${String(failure)}`)
 				)
 		}
+	})
+
+/**
+ * The seed a reaction's run drafts with in the explorer: from the same inputs as `Reaction.layer`'s (the trigger's
+ * id and the reaction's name), one per pair, but written out plainly rather than hashed with a key.
+ */
+const reactionSeed = (eventId: string, reaction: string): Uint8Array =>
+	new TextEncoder().encode(`causalog/testing/Explore\u0000${eventId}\u0000${reaction}`)
+
+/**
+ * Runs `reaction` on the stored event `eventId`, as `Reaction.layer` does for one delivery (shared with
+ * `Story.ts`): its command drafts with a seed derived from the event and the reaction's name, an event it leaves
+ * undated takes the trigger's time, a second command in one run dies, and it acts as the system actor
+ * `reaction/<name>` unless the context gives an actor. Its clock stands at the trigger's logical time, which is
+ * the step's `time`. A refusal is a `Refused` outcome and the optimistic lock a `Conflict`; any other failure dies.
+ *
+ * **Example** (Running a reaction on one event)
+ *
+ * ```ts
+ * import { Actor, Commands, Reaction } from "causalog"
+ * import { Effect } from "effect"
+ * import { Explore } from "@causalog/testing/internal"
+ * import { Filter, LoanBook, ReturnBook, setup } from "./library.js"
+ *
+ * // On a loan, returns it at once.
+ * const ReturnAtOnce = Reaction.make("ReturnAtOnce", {
+ *   on: Filter.tag("BookLoaned"),
+ *   run: (loan) => Commands.run(ReturnBook, { loan: loan.id }),
+ * })
+ *
+ * const program = Effect.gen(function* () {
+ *   const { book, member } = yield* setup
+ *   const loan = (yield* Commands.run(LoanBook, { book, member, day: "2026-12-14" })).ids.loan
+ *   const { outcome, time } = yield* Explore.runReactionOn(ReturnAtOnce, loan)
+ *   // The same event given again drafts the same return: the store holds it once.
+ *   const again = yield* Explore.runReactionOn(ReturnAtOnce, loan)
+ *   console.log(outcome._tag, time, again.outcome)
+ * }).pipe(Actor.provide(Actor.system("test")))
+ * ```
+ *
+ * @since 0.1.0
+ * @experimental
+ */
+export const runReactionOn = (reaction: Reaction.Reaction<any, any>, eventId: string) =>
+	Effect.gen(function* () {
+		const store = yield* EventStore
+		const held = new Set((yield* eventsOf(store.registry)).map((stored) => stored.matchable.id))
+		const event = (yield* Effect.orDie(store.getById(eventId as never))) as unknown as {
+			readonly id: string
+			readonly tag: string
+			readonly occurredAt: ReactionRunShape["occurredAt"]
+		}
+		const time = (DateTime.toEpochMillis(event.occurredAt) - EPOCH) / 1000
+		let started: string | undefined
+		const run: ReactionRunShape = {
+			seed: reactionSeed(event.id, reaction.name),
+			occurredAt: event.occurredAt,
+			start: (command) =>
+				started === undefined
+					? Effect.sync(() => {
+							started = command
+						})
+					: Effect.die(
+							new Error(
+								`Reaction ${reaction.name} started the command ${command} after ${started} for one event: a reaction runs one command per event`
+							)
+						),
+		}
+		const asActor = Effect.flatMap(Effect.serviceOption(Actor.Host.Any), (present) =>
+			Option.isSome(present)
+				? (reaction.run(event) as Effect.Effect<unknown, unknown, EventStore>)
+				: Actor.provide(Actor.system(`reaction/${reaction.name}`))(reaction.run(event) as Effect.Effect<unknown, unknown, EventStore>)
+		)
+		// The store's own conflict carries the sequences the command's `AppendConflicted` leaves out.
+		let conflict: { readonly expectedSequence: number; readonly actualSequence: number } | undefined
+		const conflicts = Layer.succeed(EventStore, {
+			...store,
+			append: ((chain: never, options?: never) =>
+				store.append(chain, options).pipe(
+					Effect.tapError((error) =>
+						Effect.sync(() => {
+							if (error._tag === "ContextChanged") conflict = { expectedSequence: error.expectedSequence, actualSequence: error.actualSequence }
+						})
+					)
+				)) as typeof store.append,
+		})
+		const result = yield* asActor.pipe(
+			Effect.provide(conflicts),
+			Effect.provideService(ReactionRun, run),
+			Effect.provideService(Clock.Clock, fixedClock(time)),
+			Effect.result
+		)
+		if (Result.isSuccess(result)) {
+			const events = (yield* eventsOf(store.registry))
+				.filter((stored) => !held.has(stored.matchable.id))
+				.map((stored) => ({ id: stored.matchable.id, tag: stored.matchable.tag }))
+			return { outcome: { _tag: "Accepted", events } as Outcome, time }
+		}
+		const failure = result.failure as { readonly _tag?: string }
+		const { Requirement: Refusals } = Model.kit(store.registry)
+		if (Refusals.isRefusal(failure)) {
+			const violations = [failure, ...failure.others].map(
+				(refusal: Requirement.OtherRefusal): RequirementViolation => ({
+					_tag: refusal._tag,
+					requirement: refusal.requirement,
+					message: refusal.message,
+					...(refusal.subjectId === undefined ? {} : { subjectId: refusal.subjectId }),
+				})
+			)
+			return { outcome: { _tag: "Refused", violations } as Outcome, time }
+		}
+		if (failure?._tag === "AppendConflicted" && conflict !== undefined) return { outcome: { _tag: "Conflict", ...conflict } as Outcome, time }
+		return yield* Effect.die(
+			new Error(`Reaction "${reaction.name}" failed on ${event.tag} ${event.id}: ${String((failure as { message?: unknown })?.message ?? failure?._tag ?? failure)}`)
+		)
 	})
 
 // ============================================================================
@@ -655,7 +840,9 @@ const stateKey = (view: StateView, sequence: ReadonlyArray<Taken>, staleness: nu
 	]
 		.map((key) => `${key}#${timeOf(sequence, key)}`)
 		.sort()
-	return JSON.stringify([windows, clocks])
+	// Each delivery made, refused ones too: an event is given to a reaction at most twice.
+	const delivered = sequence.filter((taken) => taken.decision.reaction !== undefined).map((taken) => taken.decision.key).sort()
+	return JSON.stringify([windows, clocks, delivered])
 }
 
 /** The commands of a search, how a sequence is replayed, and the decisions a state offers. */
@@ -688,7 +875,7 @@ const searchSpace = (model: ModelCommands, options: ExploreOptions) =>
 					yield* Effect.orDie(options.setup).pipe(Effect.provideService(Clock.Clock, fixedClock(0)))
 				const positions = [yield* position]
 				for (const taken of sequence) {
-					yield* runDecision(taken.decision, taken.time)
+					yield* runTaken(taken.decision, taken.time)
 					positions.push(yield* position)
 				}
 				return yield* then(positions)
@@ -698,8 +885,14 @@ const searchSpace = (model: ModelCommands, options: ExploreOptions) =>
 		const viewOf = (positions: ReadonlyArray<number>) =>
 			Effect.map(eventsOf(eventRegistry), (events): StateView => ({ positions, events }))
 
-		/** The decisions a state offers, each plan once per distinct snapshot. */
-		const decisionsAt = (view: StateView): ReadonlyArray<Decision> => {
+		const reactions = options.reactions ?? []
+
+		/**
+		 * The decisions a state offers, each plan once per distinct snapshot, then each reaction on each event
+		 * its filter matches that `sequence` appended (the setup's too, with `from: "beginning"`) and gave it
+		 * fewer than twice.
+		 */
+		const decisionsAt = (view: StateView, sequence: ReadonlyArray<Taken>): ReadonlyArray<Decision> => {
 			const decisions: Array<Decision> = []
 			const lags = Math.min(staleness, view.positions.length - 1)
 			for (const model of models) {
@@ -733,6 +926,25 @@ const searchSpace = (model: ModelCommands, options: ExploreOptions) =>
 							})
 						}
 					}
+				}
+			}
+			const current = snapshotAt(view.positions, 0)
+			for (const reaction of reactions) {
+				const matches = filterMatcher(reaction.on)
+				for (const event of view.events) {
+					if ((event.sequence <= view.positions[0]! && reaction.from !== "beginning") || !matches(event.matchable)) continue
+					const { id, tag } = event.matchable
+					const key = `reaction ${reaction.name} ${id}`
+					if (sequence.filter((taken) => taken.decision.key === key).length >= 2) continue
+					const pick = view.events.filter((other) => other.matchable.tag === tag).findIndex((other) => other.matchable.id === id)
+					decisions.push({
+						plan: { command: reaction.name, input: 0, picks: { event: pick }, lag: 0, reaction: { name: reaction.name, event: { id, tag } } },
+						model: undefined,
+						input: {},
+						snapshot: current,
+						key,
+						reaction: { definition: reaction, time: (event.matchable.occurredAt - EPOCH) / 1000 },
+					})
 				}
 			}
 			return decisions
@@ -796,7 +1008,7 @@ export const run = (model: ModelCommands, options: ExploreOptions = {}): Effect.
 
 				const current = snapshotAt(view.positions, 0)
 				const done: Array<Done> = []
-				for (const decision of decisionsAt(view)) {
+				for (const decision of decisionsAt(view, sequence)) {
 					const fresh = decision.snapshot === current
 					if (fresh && asleep.has(decision.key)) {
 						independentSkips++
@@ -806,27 +1018,30 @@ export const run = (model: ModelCommands, options: ExploreOptions = {}): Effect.
 						truncated = true
 						return
 					}
-					const time = timeOf(sequence, decision.key)
+					const time = timeFor(sequence, decision)
 					const { outcome, effects } = yield* onReplay(sequence, () =>
 						Effect.gen(function* () {
-							const { outcome, filters } = yield* runDecision(decision, time)
+							const { outcome, filters } = yield* runTaken(decision, time)
 							const emitted = (yield* eventsOf(eventRegistry))
 								.filter((event) => event.sequence > current)
 								.map((event) => event.matchable)
 							return { outcome, effects: { emitted, filters } }
 						})
 					)
-					const step: Step = { plan: decision.plan, input: decision.input, snapshot: decision.snapshot, time, outcome }
+					const step = stepOf(decision, time, outcome)
 					const next = [...sequence, { decision, time, step }]
 					sequences.push(next.map((taken) => taken.step))
 
 					// Sleep sets: a fresh command independent of this one stays
-					// asleep below it, since the other order already ran.
-					const childSleep = fresh
+					// asleep below it, since the other order already ran. A
+					// reaction's reads are not captured, so it is independent of
+					// nothing: it wakes every command, and never sleeps.
+					const command = fresh && decision.reaction === undefined
+					const childSleep = command
 						? [...sleep, ...done].filter((other) => other.key !== decision.key && independent(other, effects))
 						: []
 					yield* explore(next, childSleep)
-					if (fresh) done.push({ key: decision.key, ...effects })
+					if (command) done.push({ key: decision.key, ...effects })
 				}
 			})
 
@@ -850,8 +1065,9 @@ export const run = (model: ModelCommands, options: ExploreOptions = {}): Effect.
  * Replays an explored sequence on a fresh memory store of `registry`: the
  * setup at logical time 0, then each step's command with its input, snapshot
  * and logical time, as the search ran it (ids and sequence numbers come out
- * the same). Then runs `then` on that store. The rules checker reads
- * each history this way.
+ * the same), and each reaction's step on its trigger (`options.reactions`
+ * holds the reactions it names). Then runs `then` on that store. The rules
+ * checker reads each history this way.
  *
  * **Example** (Reading the store an explored sequence leaves)
  *
@@ -881,17 +1097,26 @@ export const replay = <A, E>(
 	model: ModelCommands,
 	steps: ReadonlyArray<Step>,
 	then: Effect.Effect<A, E, EventStore>,
-	options: Pick<ExploreOptions, "setup"> = {}
+	options: Pick<ExploreOptions, "setup" | "reactions"> = {}
 ): Effect.Effect<A, E> =>
 	Effect.gen(function* () {
 		if (options.setup !== undefined)
 			yield* Effect.orDie(options.setup).pipe(Effect.provideService(Clock.Clock, fixedClock(0)))
 		for (const step of steps) {
+			const trigger = step.plan.reaction
+			if (trigger !== undefined) {
+				const reaction = options.reactions?.find((r) => r.name === trigger.name)
+				if (reaction === undefined)
+					return yield* Effect.die(new Error(`Explore.replay: no reaction "${trigger.name}" in the options' reactions`))
+				yield* runReactionOn(reaction, trigger.event.id)
+				continue
+			}
 			const command = model.commands[step.plan.command]
 			if (command === undefined) return yield* Effect.die(new Error(`Explore.replay: no command "${step.plan.command}" in the registry`))
 			yield* runDecision(
 				{ model: { command }, input: step.input as Readonly<Record<string, unknown>>, snapshot: step.snapshot },
-				step.time
+				step.time,
+				{ derivedSeed: true }
 			)
 		}
 		return yield* then
@@ -963,13 +1188,12 @@ export const walk = (
 					Effect.gen(function* () {
 						const view = yield* viewOf(positions)
 						states.add(stateKey(view, sequence, staleness))
-						const decisions = decisionsAt(view)
+						const decisions = decisionsAt(view, sequence)
 						if (decisions.length === 0) return undefined
 						const decision = decisions[draw(decisions.length)]!
-						const time = timeOf(sequence, decision.key)
-						const { outcome } = yield* runDecision(decision, time)
-						const step: Step = { plan: decision.plan, input: decision.input, snapshot: decision.snapshot, time, outcome }
-						return { decision, time, step } satisfies Taken
+						const time = timeFor(sequence, decision)
+						const { outcome } = yield* runTaken(decision, time)
+						return { decision, time, step: stepOf(decision, time, outcome) } satisfies Taken
 					})
 				)
 				if (taken === undefined) break
@@ -1006,7 +1230,7 @@ const shortest = (
 	let best: ReadonlyArray<Step> | undefined
 	for (const sequence of sequences) {
 		const last = sequence[sequence.length - 1]!
-		if (last.plan.command !== command || !reaches(last.outcome)) continue
+		if (last.plan.reaction !== undefined || last.plan.command !== command || !reaches(last.outcome)) continue
 		if (best === undefined || sequence.length < best.length) best = sequence
 	}
 	return best
@@ -1041,7 +1265,8 @@ const outcomesOf = (
 	}))
 
 /**
- * One step as the report prints it: the command, its input with event ids as `#pick`, and its lag.
+ * One step as the report prints it: the command, its input with event ids as `#pick`, and its lag; a
+ * reaction's step as the reaction and the event that set it off (`LendOnReturn on BookReturned #0`).
  *
  * **Example** (Printing the commands of a sequence)
  *
@@ -1064,6 +1289,8 @@ const outcomesOf = (
  * @experimental
  */
 export const formatStep = (step: Step): string => {
+	const trigger = step.plan.reaction
+	if (trigger !== undefined) return `${trigger.name} on ${trigger.event.tag} #${step.plan.picks["event"] ?? "?"}`
 	const input =
 		typeof step.input === "object" && step.input !== null
 			? `{${Object.entries(step.input)

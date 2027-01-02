@@ -25,12 +25,16 @@
  *   effect (names nothing).
  * - **When** runs the command as the explorer does (`Explore.runDecision`):
  *   its logical time is how many earlier accepted commands had the same name
- *   and input, and `{ stale: n }` decides it against the store as it was `n`
+ *   and input, its seed derives from both and that time (so an occurrence has
+ *   the id the explorer gave it), and `{ stale: n }` decides it against the store as it was `n`
  *   commands back (the given counts as the first position). An input value
  *   `Story.ref(name)` is the id of a named event, anywhere in the input. The
  *   first `when` of a command and input runs at logical time 0, as the givens
  *   do, so a `when` with a given's command and input appends nothing new; the
  *   failure says which given holds its events.
+ * - **React** runs a reaction on an event (`react(reaction, Story.ref(name))`),
+ *   as `Reaction.layer` delivers one: it is a step, asserted like a `when`, and
+ *   the same event given again appends the same events.
  * - **Then** is strict. Every `when` is followed by exactly one of `then`
  *   (the events it appended, in chain order, by a tag of the command's
  *   `emits`: a record names them as refs for later inputs, a list does not),
@@ -59,7 +63,7 @@ import { Memory } from "causalog/memory"
 import * as Explore from "./laws/Explore.js"
 import * as Rules from "./laws/Rules.js"
 
-import type { AnyCommandDefinition, CommandDefinition } from "causalog"
+import type { AnyCommandDefinition, CommandDefinition, Reaction } from "causalog"
 import type { Registry } from "causalog"
 import type { Schema } from "effect"
 import type { AnyRule } from "./internal/coreSource.js"
@@ -249,7 +253,9 @@ export type GivenAs<C extends AnyCommandDefinition> = string | { readonly [K in 
  * @public
  */
 export interface When {
+	/** The command's name in the model; on a reaction's step, the reaction's. */
 	readonly command: string
+	/** The command's input; on a reaction's step, the event that sets it off (its id, or a {@link Ref}). */
 	readonly input: unknown
 	/** How many commands back its snapshot is (0: the current store). */
 	readonly stale: number
@@ -259,6 +265,8 @@ export interface When {
 	 * appended events are bound under: `${bind}0`, `${bind}1`, … in chain order.
 	 */
 	readonly bind?: string
+	/** On a reaction's step ({@link Story.react}): the reaction, run on the event `input` names. */
+	readonly reaction?: Reaction.Reaction<any, any> | undefined
 }
 
 /**
@@ -317,6 +325,18 @@ export class Story<
 		return new Story(this.model, this.givens, [
 			...this.steps,
 			{ command: nameOf(this.model, command, "when"), input, stale: options.stale ?? 0, expected: undefined },
+		])
+	}
+
+	/**
+	 * Runs `reaction` on the event `trigger` names, as `Reaction.layer` delivers one event: its command drafts
+	 * with a seed derived from the event and the reaction's name, so the same event given again appends the same
+	 * events. Assert its outcome with `then`, `refused` or `conflict`, as a `when`'s.
+	 */
+	react(reaction: Reaction.Reaction<any, any>, trigger: Ref | string): Story<Reg, Commands, AnyCommandDefinition> {
+		return new Story(this.model, this.givens, [
+			...this.steps,
+			{ command: reaction.name, input: trigger, stale: 0, expected: undefined, reaction },
 		])
 	}
 
@@ -645,8 +665,45 @@ export const play = <Reg extends Registry.Any, Commands extends AnyCommandDefini
 		const stepOf = new Map<string, number>()
 		let problem: Played["problem"]
 		let complete = true
+		/** Records which step appended each event of `outcome`, and binds the names its `when` gives them. */
+		const bindOutcome = (when: When, i: number, outcome: Explore.Outcome) => {
+			if (outcome._tag !== "Accepted") return
+			for (const [k, event] of outcome.events.entries()) {
+				stepOf.set(event.id, i)
+				const name =
+					when.expected?._tag === "Events" ? when.expected.events[k]?.[0] : when.bind === undefined ? undefined : `${when.bind}${k}`
+				if (name !== undefined) refs.set(name, event.id)
+			}
+		}
 
 		for (const [i, when] of story.steps.entries()) {
+			if (when.reaction !== undefined) {
+				const resolved = resolve(when.input, refs)
+				const id = "unknown" in resolved ? undefined : resolved.value
+				const before = yield* storedEvents(registry)
+				const trigger = before.find((event) => event.id === id)
+				if (trigger === undefined) {
+					problem = {
+						step: i,
+						reason: `${when.reaction.name}: ${"unknown" in resolved ? `no event named "${resolved.unknown}"` : `no event ${show(id)} in the store`} to react to`,
+					}
+					complete = false
+					break
+				}
+				const snapshot = Explore.snapshotAt(positions, 0)
+				const { outcome, time } = yield* Explore.runReactionOn(when.reaction, trigger.id)
+				positions.push(yield* position)
+				const pick = before.filter((event) => event.tag === trigger.tag).findIndex((event) => event.id === trigger.id)
+				const reaction = { name: when.reaction.name, event: { id: trigger.id, tag: trigger.tag } }
+				steps.push({ plan: { command: when.reaction.name, input: 0, picks: { event: pick }, lag: 0, reaction }, input: trigger.id, snapshot, time, outcome })
+				keys.push(`reaction ${when.reaction.name} ${trigger.id}`)
+				bindOutcome(when, i, outcome)
+				if (problem === undefined && !(when.expected === undefined && when.bind !== undefined)) {
+					const reason = mismatch(when.expected, outcome)
+					if (reason !== undefined) problem = { step: i, reason: `${Explore.formatStep(steps[i]!)}: ${reason}` }
+				}
+				continue
+			}
 			const command = commands[when.command]
 			if (command === undefined) {
 				problem = { step: i, reason: `no command "${when.command}" in the model` }
@@ -671,7 +728,7 @@ export const play = <Reg extends Registry.Any, Commands extends AnyCommandDefini
 			const before = yield* storedEvents(registry)
 			// The input is decoded, as `Commands.run` takes it; the command's run takes it encoded.
 			const encoded = (yield* Effect.orDie(encodeInput(command, input))) as Readonly<Record<string, unknown>>
-			const { outcome } = yield* Explore.runDecision({ model: { command }, input: encoded, snapshot }, time)
+			const { outcome } = yield* Explore.runDecision({ model: { command }, input: encoded, snapshot }, time, { derivedSeed: true })
 			positions.push(yield* position)
 
 			// The picks the report prints (`#n`): an id field's index among its tag's events at the snapshot.
@@ -685,14 +742,7 @@ export const play = <Reg extends Registry.Any, Commands extends AnyCommandDefini
 			steps.push({ plan: { command: when.command, input: 0, picks, lag: when.stale }, input, snapshot, time, outcome })
 			keys.push(key)
 
-			if (outcome._tag === "Accepted") {
-				for (const [k, event] of outcome.events.entries()) {
-					stepOf.set(event.id, i)
-					const name =
-						when.expected?._tag === "Events" ? when.expected.events[k]?.[0] : when.bind === undefined ? undefined : `${when.bind}${k}`
-					if (name !== undefined) refs.set(name, event.id)
-				}
-			}
+			bindOutcome(when, i, outcome)
 			if (problem === undefined && !(when.expected === undefined && when.bind !== undefined)) {
 				const reason = mismatch(when.expected, outcome)
 				if (reason !== undefined) {
@@ -961,7 +1011,11 @@ export const render = <Reg extends Registry.Any, Commands extends AnyCommandDefi
 		lines.push("\t)")
 	}
 	for (const when of story.steps) {
-		lines.push(`\t.when(${commandOf(when.command)}, ${source(when.input)}${when.stale > 0 ? `, { stale: ${when.stale} }` : ""})`)
+		lines.push(
+			when.reaction !== undefined
+				? `\t.react(${/^[A-Za-z_$][\w$]*$/.test(when.reaction.name) ? when.reaction.name : "reaction"}, ${source(when.input)})`
+				: `\t.when(${commandOf(when.command)}, ${source(when.input)}${when.stale > 0 ? `, { stale: ${when.stale} }` : ""})`
+		)
 		const expected = when.expected
 		if (expected === undefined) continue
 		if (expected._tag === "Events")
@@ -993,8 +1047,10 @@ export interface CounterexampleStory {
  * Writes the history of a counterexample (`Rules.Counterexample`, or any
  * explored sequence) as a story of `model`: the setup's events as a given
  * chain (each named after its tag, `ba1`, `mr1`, …), each step as a `when`
- * with its event-id inputs as refs and its stale snapshot, and each outcome
- * asserted (the events it appended named the same way). Played, it reaches
+ * with its event-id inputs as refs and its stale snapshot, a reaction's step
+ * as a `react` on a ref to its trigger (`options.reactions` holds the
+ * reactions named), and each outcome asserted (the events it appended named
+ * the same way). Played, it reaches
  * the same store, so a rule the history breaks fails the story the same way.
  *
  * **Example** (Turning an explored history into a story)
@@ -1019,14 +1075,32 @@ export interface CounterexampleStory {
 export const fromCounterexample = (
 	model: StoryModel,
 	history: ReadonlyArray<Explore.Step>,
-	options: PlayOptions & { readonly setup?: Effect.Effect<unknown, unknown, EventStore> } = {}
+	options: PlayOptions & {
+		readonly setup?: Effect.Effect<unknown, unknown, EventStore>
+		/** The reactions the history's reaction steps name. */
+		readonly reactions?: ReadonlyArray<Reaction.Reaction<any, any>>
+	} = {}
 ): Effect.Effect<CounterexampleStory> =>
 	Effect.gen(function* () {
+		const reactionOf = (step: Explore.Step) => {
+			const trigger = step.plan.reaction
+			if (trigger === undefined) return undefined
+			const reaction = options.reactions?.find((r) => r.name === trigger.name)
+			if (reaction === undefined) throw new Error(`Story.fromCounterexample: no reaction "${trigger.name}" in the options' reactions`)
+			return reaction
+		}
 		// Play the history as recorded (ids literal), to read what it appends.
 		const raw = new Story(
 			model,
 			options.setup === undefined ? [] : [{ _tag: "Setup", setup: options.setup }],
-			history.map((step, i) => ({ command: step.plan.command, input: step.input, stale: step.plan.lag, expected: undefined, bind: `#${i}.` }))
+			history.map((step, i) => ({
+				command: step.plan.command,
+				input: step.input,
+				stale: step.plan.lag,
+				expected: undefined,
+				bind: `#${i}.`,
+				reaction: reactionOf(step),
+			}))
 		)
 		const recorded = yield* play(raw, options)
 		const aliases = aliasesOf(recorded.events)
@@ -1061,7 +1135,13 @@ export const fromCounterexample = (
 						: outcome._tag === "Refused"
 							? { _tag: "Refused", names: outcome.violations.map((v) => v._tag) }
 							: { _tag: "Conflict" }
-				return { command: step.plan.command, input: withRefs(step.input, aliases), stale: step.plan.lag, expected }
+				return {
+					command: step.plan.command,
+					input: withRefs(step.input, aliases),
+					stale: step.plan.lag,
+					expected,
+					reaction: reactionOf(step),
+				}
 			})
 		)
 		const played = yield* play(story, options)
@@ -1076,7 +1156,10 @@ export const fromCounterexample = (
  * A played story's DAG as a Mermaid flowchart: one node per event (its
  * alias and tag), grouped by the step that appended it (the given first),
  * an edge from each event to each parent labelled with the backlink's role,
- * and the events a broken rule's instance names marked `broken`.
+ * and the events a broken rule's instance names marked `broken`. A
+ * reaction's step is labelled with the reaction and the event that set it
+ * off, and a dotted edge labelled with the reaction joins each of its events
+ * to that event.
  *
  * **Example** (Drawing a played story)
  *
@@ -1106,7 +1189,9 @@ export const mermaid = (played: Played, aliases: ReadonlyMap<string, string> = a
 	if (given.length > 0) lines.push(`  subgraph given["given"]`, ...given.map(node), "  end")
 	for (const [i, step] of played.steps.entries()) {
 		const appended = played.events.filter((event) => event.step === i)
-		const label = `${i + 1}. ${Explore.formatStep(step)}${step.outcome._tag === "Accepted" ? "" : ` · ${step.outcome._tag.toLowerCase()}`}`
+		const trigger = step.plan.reaction
+		const what = trigger === undefined ? Explore.formatStep(step) : `${trigger.name} on ${name(trigger.event.id)} · ${trigger.event.tag}`
+		const label = `${i + 1}. ${what}${step.outcome._tag === "Accepted" ? "" : ` · ${step.outcome._tag.toLowerCase()}`}`
 		lines.push(`  subgraph step${i + 1}["${label.replaceAll('"', "#quot;")}"]`)
 		if (appended.length === 0) lines.push(`    step${i + 1}_none[" "]`, `    style step${i + 1}_none fill:none,stroke:none`)
 		lines.push(...appended.map(node), "  end")
@@ -1114,6 +1199,12 @@ export const mermaid = (played: Played, aliases: ReadonlyMap<string, string> = a
 	for (const event of played.events)
 		for (const [role, ids] of Object.entries(event.backlinks))
 			for (const id of typeof ids === "string" ? [ids] : ids) lines.push(`  ${name(event.id)} -->|${role}| ${name(id)}`)
+	// A reaction's events, a dotted edge to the event that set it off.
+	for (const [i, step] of played.steps.entries()) {
+		const trigger = step.plan.reaction
+		if (trigger === undefined) continue
+		for (const event of played.events.filter((e) => e.step === i)) lines.push(`  ${name(event.id)} -.->|${trigger.name}| ${name(trigger.event.id)}`)
+	}
 	const marked = new Set(
 		played.broken.flatMap(({ failure }) =>
 			typeof failure.params === "object" && failure.params !== null

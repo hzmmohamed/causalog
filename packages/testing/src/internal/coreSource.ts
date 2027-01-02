@@ -20,13 +20,15 @@ export {
 	encodePosition,
 	eventIdFields,
 	isCanonicalValue,
+	leavesOf,
 	paramsFor,
+	ReactionRun,
 	resolveChain,
 	sequenceRange,
 	toWireEventId,
 } from "causalog/internal"
 export { Footprint } from "causalog/store"
-export type { FoldKind, ResolvedEvent } from "causalog/internal"
+export type { FoldKind, ReactionRunShape, ResolvedEvent } from "causalog/internal"
 export type { FetchEventResponse } from "causalog/sync-ports"
 export type { ParamsOf } from "causalog"
 

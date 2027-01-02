@@ -89,6 +89,13 @@ A run acts as the system actor `reaction/<name>`, unless the layer's context giv
 A reaction whose run appends the events it reacts to sets itself off again, event after event. Nothing stops it:
 give the emitted events another tag, or a filter that leaves them out.
 
+## Checking it
+
+`Verify.model(model, { setup, reactions: [RemindOverdue] })` runs the reactions in its search, each as a step of its
+own after the event that sets it off, right after it and after other commands, so a rule broken only once a
+reaction runs late is found, and the counterexample names the reaction and its event. See
+[Verify](./verify#reactions).
+
 ## Over Postgres
 
 The memory cursor lives as long as its process. `ReactionCursor.layer({ schema })` from

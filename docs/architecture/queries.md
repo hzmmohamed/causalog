@@ -376,6 +376,15 @@ run acts as the system actor `reaction/<name>` unless the context gives one.
   that schema (`projection_setup`) is refused before it takes the lease: the two would share a row and a lease. A
   cursor on SQLite is not built.
 
+In the command explorer (#232, `@causalog/testing`): `Explore.run`, `Explore.walk`, `Explore.replay`, `Rules.check`
+and `Verify.model` take `reactions`. Each event a sequence appends that a reaction's filter matches is a step the
+search may take next or after other commands, one step of the depth, given at most twice per sequence (a second
+delivery). The run's command drafts with a seed derived from the trigger and the reaction's name and takes the
+trigger's time, as under `Reaction.layer`, so every replay sees the same ids; a plain command's seed there derives
+from its name, input and logical time. A reaction's reads are not captured, so it sleeps in no sleep set, and once
+a command can set one off no command is skipped as outside the rules' cone. A story's `react(reaction, ref)` is the
+step, and the counterexample's story and DAG name its trigger. Reactions on merged replicas are not explored.
+
 Schedules are reactions to time-bucket events appended by a `Schedule` port; bucket tags declare
 `identity: { key: ["bucket"] }`, so every replica's port appends the same event. Long-running sagas with
 compensation are not offered; a process that needs one is modelled as request events and reactions. Milestone

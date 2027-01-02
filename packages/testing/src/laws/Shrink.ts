@@ -11,7 +11,9 @@
  * stable one stable), passes in this order, until none applies:
  *
  * 1. **Drop a command with everything that depended on its events**: a later
- *    command naming one of its events in its input, and so on. What remains
+ *    command naming one of its events in its input, a reaction's step its
+ *    events set off, and so on. A reaction's step is dropped on its own too,
+ *    as any command is; it is never made stale or smaller. What remains
  *    is a sub-history; events of the setup and of the commands kept keep
  *    their ids (an id is the event's content and its ancestors', and each
  *    command keeps its input and logical time, unless a dropped command had
@@ -37,7 +39,7 @@ import { Effect } from "effect"
 import * as Story from "../Story.js"
 import * as Explore from "./Explore.js"
 
-import type { EventStore } from "causalog"
+import type { EventStore, Reaction } from "causalog"
 import type * as Rules from "./Rules.js"
 
 /**
@@ -53,6 +55,8 @@ export interface ShrinkOptions {
 	readonly attempts?: number
 	/** The most down-sets enumerated for a stable rule (default 10 000). */
 	readonly downSets?: number
+	/** The reactions the counterexample's reaction steps name (`Explore.ExploreOptions.reactions`). */
+	readonly reactions?: ReadonlyArray<Reaction.Reaction<any, any>>
 }
 
 /**
@@ -150,8 +154,19 @@ export const counterexample = (
 
 		// The history as a candidate: each id an earlier step appended becomes a ref to it.
 		const names = new Map<string, string>()
+		const reactionOf = (step: Explore.Step) => {
+			const trigger = step.plan.reaction
+			return trigger === undefined ? undefined : options.reactions?.find((reaction) => reaction.name === trigger.name)
+		}
 		let current: Candidate = example.history.map((step, i) => {
-			const when = { command: step.plan.command, input: toRefs(step.input, names), stale: step.plan.lag, expected: undefined, bind: bindOf(i) }
+			const when = {
+				command: step.plan.command,
+				input: toRefs(step.input, names),
+				stale: step.plan.lag,
+				expected: undefined,
+				bind: bindOf(i),
+				reaction: reactionOf(step),
+			}
 			if (step.outcome._tag === "Accepted") for (const [k, event] of step.outcome.events.entries()) names.set(event.id, `${bindOf(i)}${k}`)
 			return when
 		})
@@ -159,7 +174,7 @@ export const counterexample = (
 		if (best === undefined) return { counterexample: example, from: example.history.length, attempts, steps }
 
 		const bases = new Map<string, { readonly ids: ReadonlySet<string>; readonly base: Readonly<Record<string, unknown>> | undefined }>()
-		for (const name of new Set(current.map((when) => when.command))) {
+		for (const name of new Set(current.flatMap((when) => (when.reaction === undefined ? [when.command] : [])))) {
 			const command = model.commands[name]
 			if (command === undefined) continue
 			const shape = yield* Explore.modelOf(command, options.inputs?.[name])
@@ -184,7 +199,7 @@ export const counterexample = (
 			}
 			// 3. Payloads: the other fields to the first base input.
 			for (const [i, when] of from.entries()) {
-				const shape = bases.get(when.command)
+				const shape = when.reaction === undefined ? bases.get(when.command) : undefined
 				if (shape?.base === undefined || typeof when.input !== "object" || when.input === null) continue
 				const input = when.input as Readonly<Record<string, unknown>>
 				const smaller = Object.fromEntries(
