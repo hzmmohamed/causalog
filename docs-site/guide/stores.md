@@ -75,6 +75,38 @@ has the class in full.
   (`Deployment.manifest(model, { store: UnitStore.describe() })`). A unit a newer build wrote refuses to open with
   `StoreLayoutTooNew` and is left as it was; an older one is brought to this build's layout with its events.
 
+### Its events over WebSockets
+
+A unit sends its events to clients over hibernatable WebSockets: `Subscriptions.make` is the object's side,
+`Subscriptions.connect` the client's. Cloudflare can evict the object while its sockets stay open, so a listener
+costs nothing while nothing happens. What each socket needs (its filter and how far it has been sent) is kept with
+the socket, and the bridge made when the object wakes goes on serving it.
+
+**The filter is the application's permission check.** `filter` is asked once, with the upgrade request: read who
+the caller is from it (a header the Worker set once it checked them, a cookie) and answer the events that
+connection may see, or a `Response` that refuses it (401, 403). A client's messages only ask for the next page of
+its backlog: nothing a client sends widens or changes its filter. The filter is asked again only when the client
+connects again, so a user who loses access keeps the socket they have until it closes.
+
+The object's side is `Subscriptions.make(registry, { sockets, filter })`, made on the unit's store each time the
+object wakes, before it serves a request; its `fetch`, `webSocketMessage` and `webSocketClose` go to the bridge. The
+client's side is `Subscriptions.connect(registry, { url, from?, fetch? })`, a stream: from a Worker, its `fetch` is
+the object's stub; from a browser, leave it out. The [package's README](https://github.com/hzmmohamed/causalog/tree/main/packages/do#readme)
+has both in full.
+
+- **Pages, then each commit.** A client with events behind it asks for them in pages of at most 200 events or 1 MiB
+  (an event larger than that goes alone), so a long backlog never waits in the object's memory. Once it has caught
+  up, each commit is sent to every socket whose filter it matches, one message a commit; a socket whose send fails
+  is closed and the others get theirs. The append never waits for the sockets, and with none open it runs no
+  statement more.
+- **Going on after a drop.** A message on its way when a connection drops is lost, so only the client knows what it
+  has. The stream ends with `SocketClosed`; connect again with `from` the position of the last event delivered, and
+  each event arrives once. A position another unit issued is refused with `PositionFromAnotherInstance`.
+- **The limits.** The filter is kept with its socket, which holds 16,384 bytes: a larger one is refused at the
+  upgrade (413, `SocketRefused` naming its size).
+- **Shared query answers** over a socket are not here: a socket carries events, and the client folds them into what
+  it shows.
+
 ## Key-value
 
 The key-value store runs over any synchronous storage that can list keys by prefix and tell its listeners which

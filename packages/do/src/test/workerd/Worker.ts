@@ -9,12 +9,15 @@
  * - `/unit/<name>/…`: the unit store of the object named `<name>`.
  * - `/hub/<name>/…`: the sync hub (`SyncHub.make`) on the unit store of the object named `<name>`, the routes the
  *   header of `SyncHubWorkerd.test.ts` lists.
+ * - `/live/<name>/…`: the unit of the object named `<name>` with its sockets (`Subscriptions.make`), as the header of
+ *   `SubscriptionsWorkerd.test.ts` lists; `listen` is the Worker's, connected to the object with
+ *   `Subscriptions.connect`.
  *
  * A case's stores are on its object. A store it builds after the one before was released starts from an empty
  * object (the storage is wiped); one it builds while another is open would need a second object's storage, which no
  * object can reach, so the case stops and is reported as skipped, "needs two objects' storage at once".
  */
-import { Cause, Context, Effect, Exit, Layer, Schema as S, Scope, Stream } from "effect"
+import { Cause, Context, Effect, Exit, Fiber, Layer, Schema as S, Scope, Stream } from "effect"
 
 import { Authentication, EventStore, Model, Registry } from "causalog"
 import { DraftEventChain } from "causalog/store"
@@ -37,13 +40,35 @@ import type { SyncQueue } from "causalog/sync-ports"
 // What workerd gives
 // ---------------------------------------------------------------------------
 
+/** A hibernatable WebSocket, as the object holds one. */
+interface HibernatableSocket {
+	send(message: string): void
+	close(code?: number, reason?: string): void
+	serializeAttachment(value: unknown): void
+	deserializeAttachment(): unknown
+}
+
+/** A WebSocket as the Worker holds one. */
+interface WorkerSocket {
+	accept(): void
+	send(message: string): void
+	close(code?: number, reason?: string): void
+	addEventListener(type: "close" | "error", listener: () => void): void
+}
+
 interface ObjectState {
 	readonly storage: Do.DurableObjectStorage & { deleteAll(): Promise<void> }
+	acceptWebSocket(socket: HibernatableSocket): void
+	getWebSockets(): ReadonlyArray<HibernatableSocket>
 }
 
 interface ObjectStub {
-	fetch(url: string, init?: RequestInit): Promise<Response>
+	fetch(input: string | Request, init?: RequestInit): Promise<Response>
 }
+
+declare const WebSocketPair: new () => Record<0 | 1, WorkerSocket & HibernatableSocket>
+
+const upgradeAnswer = (socket: unknown): Response => new Response(null, { status: 101, webSocket: socket } as ResponseInit)
 
 interface Env {
 	readonly OBJECTS: { idFromName(name: string): unknown; get(id: unknown): ObjectStub }
@@ -243,6 +268,64 @@ const hubTokens = Authentication.layer(
 const hubRoute = /^\/hub\/([^/]+)\/(rpc|instance|quarantined|ledger\/([^/]+))$/
 
 // ---------------------------------------------------------------------------
+// A unit's events over WebSockets (#218)
+// ---------------------------------------------------------------------------
+
+const liveLibrary = Registry.define({
+	Library: {
+		BookAdded: { payload: { n: S.Number }, oneFactPer: ["n"] },
+		MemberJoined: { payload: { n: S.Number }, oneFactPer: ["n"] },
+		FineCharged: { payload: { n: S.Number }, oneFactPer: ["n"] },
+	},
+})
+const liveKit = Model.kit(liveLibrary)
+const liveTags = ["BookAdded", "MemberJoined", "FineCharged"] as const
+type LiveTag = (typeof liveTags)[number]
+const isLiveTag = (value: unknown): value is LiveTag => liveTags.includes(value as LiveTag)
+
+const liveRoute = /^\/live\/([^/]+)\/(instance|upgrades|append|socket|listen)$/
+
+/** The object's sockets, as `Subscriptions.make` takes them: workerd's hibernatable WebSockets. */
+const objectSocket = (socket: HibernatableSocket): Do.Subscriptions.ObjectSocket => ({
+	send: (message) => Effect.sync(() => socket.send(message)),
+	close: (code, reason) => Effect.sync(() => socket.close(code, reason)),
+	serializeAttachment: (value) => socket.serializeAttachment(value),
+	deserializeAttachment: <T>() => (socket.deserializeAttachment() ?? null) as T | null,
+})
+
+const socketsOf = (state: ObjectState): Do.Subscriptions.Sockets => ({
+	accept: () =>
+		Effect.sync(() => {
+			const pair = new WebSocketPair()
+			state.acceptWebSocket(pair[1])
+			return [upgradeAnswer(pair[0]), objectSocket(pair[1])] as const
+		}),
+	all: () => Effect.sync(() => state.getWebSockets().map(objectSocket)),
+})
+
+/** The Worker's end of `listen`: each event the object's socket delivers, sent on as `{ tag, n }`. */
+const listen = (env: Env, name: string, tag: string | null): Response => {
+	const pair = new WebSocketPair()
+	const client = pair[0]
+	const server = pair[1]
+	server.accept()
+	const stub = objectNamed(env, `live:${name}`)
+	const url = `http://object/live/${name}/socket${tag === null ? "" : `?tag=${encodeURIComponent(tag)}`}`
+	const fiber = Effect.runFork(
+		Do.Subscriptions.connect(liveLibrary, { url, fetch: (request) => stub.fetch(request) }).pipe(
+			Stream.runForEach(({ event }) => Effect.sync(() => server.send(JSON.stringify({ tag: event.tag, n: event.payload.n })))),
+			Effect.catchCause((cause) => Effect.sync(() => server.close(1011, truncated(Cause.pretty(cause)).slice(0, 120))))
+		)
+	)
+	const stop = () => {
+		Effect.runFork(Fiber.interrupt(fiber))
+	}
+	server.addEventListener("close", stop)
+	server.addEventListener("error", stop)
+	return upgradeAnswer(client)
+}
+
+// ---------------------------------------------------------------------------
 // The object
 // ---------------------------------------------------------------------------
 
@@ -251,6 +334,7 @@ export class Objects {
 	private readonly instance = crypto.randomUUID()
 	private unit: Promise<Context.Context<EventStore>> | undefined
 	private hub: { readonly epoch: number; readonly unit: Promise<Context.Context<Store.Hub>>; readonly scope: Scope.Closeable } | undefined
+	private live: Promise<{ readonly context: Context.Context<EventStore>; readonly bridge: Do.Subscriptions.Bridge }> | undefined
 
 	constructor(private readonly state: ObjectState) {}
 
@@ -333,8 +417,73 @@ export class Objects {
 		return json(exit.value._tag === "Some" ? { known: true, sequence: exit.value.value.sequence } : { known: false })
 	}
 
+	/** The library's unit of this object and the bridge over it, made once an instance, so again after an eviction. */
+	private liveUnit() {
+		const state = this.state
+		this.live ??= Effect.runPromise(
+			Effect.gen(function* () {
+				const scope = Scope.makeUnsafe()
+				const context = yield* Layer.buildWithScope(Do.UnitStore.layer(liveLibrary, { storage: state.storage }), scope)
+				const bridge = yield* Do.Subscriptions.make(liveLibrary, {
+					sockets: socketsOf(state),
+					// A test convenience: `?tag=` stands for an identity the Worker has checked. An application never takes a
+					// filter from the client; it reads the caller it authenticated and answers what that caller may see.
+					filter: (request) => {
+						const tag = new URL(request.url).searchParams.get("tag")
+						return Effect.succeed(isLiveTag(tag) ? liveKit.Filter.tag(tag) : liveKit.Filter.tag(...liveTags))
+					},
+				}).pipe(Effect.provide(context), Scope.provide(scope))
+				return { context: context as Context.Context<EventStore>, bridge }
+			})
+		)
+		return this.live
+	}
+
+	/** The socket upgrades this object accepted, kept in its storage. */
+	private upgrades(add: number): number {
+		const sql = this.state.storage.sql
+		sql.exec("CREATE TABLE IF NOT EXISTS harness_upgrades (id INTEGER PRIMARY KEY, n INTEGER NOT NULL)")
+		if (add > 0) sql.exec("INSERT INTO harness_upgrades (id, n) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET n = n + ?", add, add)
+		const row = sql.exec("SELECT n FROM harness_upgrades WHERE id = 1").toArray()[0] as { n?: number } | undefined
+		return row?.n ?? 0
+	}
+
+	private async liveAnswer(route: string, request: Request): Promise<Response> {
+		if (route === "instance") return json({ instance: this.instance })
+		if (route === "upgrades") return json({ upgrades: this.upgrades(0) })
+		const { context, bridge } = await this.liveUnit()
+		if (route === "socket") {
+			const answer = await Effect.runPromise(bridge.fetch(request))
+			if (answer.status === 101) this.upgrades(1)
+			return answer
+		}
+		const { tag, n } = (await request.json()) as { tag: LiveTag; n: number }
+		const exit = await Effect.runPromiseExit(
+			Effect.flatMap(EventStore.for(liveLibrary), (store) =>
+				store.append(DraftEventChain.make(liveLibrary).add({ tag, payload: { n }, backlinks: {} }))
+			).pipe(Effect.provide(context))
+		)
+		return Exit.isSuccess(exit) ? json({ stored: true }) : json({ error: Cause.pretty(exit.cause) }, 500)
+	}
+
+	async webSocketMessage(socket: HibernatableSocket, message: string | ArrayBuffer): Promise<void> {
+		const { bridge } = await this.liveUnit()
+		await Effect.runPromise(bridge.message(objectSocket(socket), message))
+	}
+
+	async webSocketClose(socket: HibernatableSocket): Promise<void> {
+		const { bridge } = await this.liveUnit()
+		await Effect.runPromise(bridge.close(objectSocket(socket)))
+	}
+
+	async webSocketError(socket: HibernatableSocket): Promise<void> {
+		await this.webSocketClose(socket)
+	}
+
 	async fetch(request: Request): Promise<Response> {
 		const { pathname } = new URL(request.url)
+		const live = liveRoute.exec(pathname)
+		if (live !== null) return this.liveAnswer(live[2]!, request)
 		const unit = unitRoute.exec(pathname)
 		if (unit !== null) return this.unitAnswer(unit[2]!, request)
 		const hub = hubRoute.exec(pathname)
@@ -366,6 +515,18 @@ export default {
 		const { pathname } = new URL(request.url)
 		try {
 			if (pathname === "/ready") return json({ ready: true })
+			const live = liveRoute.exec(pathname)
+			if (live !== null && live[2] === "listen") {
+				if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") return json({ error: "expected a WebSocket upgrade" }, 426)
+				return listen(env, live[1]!, new URL(request.url).searchParams.get("tag"))
+			}
+			if (live !== null) {
+				return await objectNamed(env, `live:${live[1]!}`).fetch(request.url, {
+					method: request.method,
+					headers: request.headers,
+					...(request.method === "GET" ? {} : { body: await request.text() }),
+				})
+			}
 			if (pathname.startsWith("/unit/") || pathname.startsWith("/hub/")) {
 				const [, kind, name] = pathname.split("/")
 				return await objectNamed(env, `${kind!}:${name!}`).fetch(request.url, {

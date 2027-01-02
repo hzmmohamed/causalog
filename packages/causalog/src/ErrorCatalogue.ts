@@ -258,6 +258,22 @@ const entries = {
 		409,
 		"A read-your-writes token (`Queries.run(…, { after })`) names a position past what the answer includes, refused at once rather than waited on. Two cases: past the store's head, a position this store never issued (a retry gives the same answer); or, for a query read from a declared projector's tables (`Projector.query`), past the projector's checkpoint, a position behind the head that the tables do not include yet (a retry once the projector catches up is answered).",
 	),
+	SocketClosed: expected(
+		"read",
+		503,
+		"`Subscriptions.connect` (`@causalog/do`): the socket to a unit closed, because the connection dropped or the object closed it. Connect again with `from` the position of the last event delivered: a message on its way when it closed is not sent again.",
+		{ retryable: true },
+	),
+	SocketMessageUnknown: expected(
+		"read",
+		400,
+		"`Subscriptions.connect` (`@causalog/do`): the object sent a message this client cannot read, of another protocol version or not of its shape, or an event of a tag its registry does not declare.",
+	),
+	SocketRefused: expected(
+		"read",
+		403,
+		"`Subscriptions.connect` (`@causalog/do`): the object refused the socket's upgrade. `status` is its answer's: the application's filter refused the caller (401, 403), or the filter is too large to keep with a socket (413, naming its size).",
+	),
 	QueryBoundExceeded: expected(
 		"query",
 		422,

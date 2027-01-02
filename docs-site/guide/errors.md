@@ -39,6 +39,7 @@ Nothing was decided. Repeating the same call can succeed, after a backoff (`Effe
 | `AuthenticationUnavailable` | 503 | The identity provider could not be reached, so the credential was not judged | Retry later; this is not a failed sign-in |
 | `HubUnreachable` | 503 | A call to the hub did not reach it, or its answer was lost: no verdict | The device queue sends it again |
 | `ReplicationUnavailable` | 503 | The remote could not be reached ("offline") | Replication resumes when it is back |
+| `SocketClosed` | 503 | A unit's socket (`Subscriptions.connect`) closed: the connection dropped or the object closed it | Connect again with `from` the last position delivered |
 | `DependencyPending` | 409 | A submitted chain depends on another of the batch the hub has not processed yet | Send it again |
 | `BatchTooLarge` | 413 | A submitted batch is over one of admission's budgets; nothing was persisted | Split the batch and resend |
 | `ProjectorHandlerThrew` | 500 | A projector's handlers failed on a run of events | The projector retries the step |
@@ -68,6 +69,7 @@ The caller's identity was missing or does not let them do this. Answered without
 | `SyncAuthDenied` | 401 | The sync caller presented no valid token | Refresh the device's token |
 | `AuthorMismatched` | 403 | A submitted event's actor backlink is not the authenticated caller | Record events as the signed-in actor |
 | `AuthoringClassRefused` | 403 | A submitted event's tag has authoring class `"hub"`: only the hub writes it | Run that command on the hub, online |
+| `SocketRefused` | 403 | A unit refused a socket's upgrade: the application's filter refused the caller (401, 403), or the filter is too large to keep with a socket (413) | Sign in, or narrow the filter |
 | `ReplicationDenied` | 403 | The remote refused replication of a stream | Act on the session: sign in, or drop the stream |
 
 ## Fix the call: the program asked for something it cannot have
@@ -103,6 +105,7 @@ The two sides speak different versions. Deploy hubs first, then update devices.
 | `ProtocolTooOld` | 426 | The device speaks a sync protocol older than the hub answers; `minimum` is the oldest it does | Update the app |
 | `ProtocolTooNew` | 400 | The device speaks a sync protocol newer than the hub knows; `maximum` is the newest it does | Deploy the hub |
 | `DeprecatedEventSubmitted` | 400 | A submitted chain holds an event of a tag the hub's registry deprecates, and the device's registry knows it | Update the app to stop recording it |
+| `SocketMessageUnknown` | 400 | A unit's socket sent a message of another protocol version, or an event of a tag the client's registry does not declare | Update the client, or deploy the unit |
 
 ## Refuse the data: an event or a chain is malformed
 

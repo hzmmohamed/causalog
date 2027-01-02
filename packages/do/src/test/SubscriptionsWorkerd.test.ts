@@ -100,7 +100,7 @@ const evicted = async (workerd: Workerd, name: string) => {
 }
 
 describe("#218: the unit's events over WebSockets, in workerd", () => {
-	it.fails(
+	it(
 		"#218: a client hears both events when the object is evicted between them, once each and in order",
 		async () => {
 			await withWorkerd(async (workerd) => {

@@ -32,6 +32,12 @@ mistakes it prevents).
   peer: install it (`npm install @causalog/sync`) only for this entry. Cloudflare restores an object to any point of
   the last 30 days, so `backupSafe` is `BackupSafe.behind({ events })` with more than 30 days of the unit's writes
   ([Sync](https://github.com/hzmmohamed/causalog/blob/main/docs-site/guide/sync.md#the-hub-on-a-durable-object)).
+- `Subscriptions.make(registry, { sockets, filter })` sends a unit's events to clients over hibernatable
+  WebSockets, and `Subscriptions.connect(registry, { url, from?, fetch? })` is the client's stream of them. `filter`
+  is the application's permission check, asked with the upgrade request: the events that connection may see, or a
+  `Response` that refuses it; nothing a client sends changes it. What a socket needs is kept with it, so the object
+  can be evicted while its sockets stay open. A backlog comes in pages the client asks for (200 events or 1 MiB),
+  then each commit as it is stored; after a drop, the client connects again from the last position it has.
 - `@causalog/do` loads no Node built-in, so a Worker bundles it. It exports the port's types
   (`DurableObjectStorage`, `SqlStorage`, `SqlStorageCursor`, `SqlStorageValue`, `DurableObjectTransaction`), which
   an object's `ctx.storage` already is, and `Limits`: 100 bound parameters and 100,000 bytes a statement, 8 MB a
@@ -62,6 +68,43 @@ storage.transactionSync(() => {
 })
 export const weight = storage.sql.exec<{ weight: number }>("SELECT weight FROM parcels").one().weight
 storage.close()
+```
+
+A unit's events over WebSockets: the object's side, whose filter is the application's permission check, and a
+Worker's client of it:
+
+```ts example
+import { Effect, Schema as S, Stream } from "effect"
+import { Subscriptions, UnitStore, type DurableObjectStorage } from "@causalog/do"
+import { Model, Registry } from "causalog"
+
+const parcels = Registry.define({
+  Shipping: {
+    ParcelRegistered: { payload: { ref: S.String }, oneFactPer: ["ref"] },
+    ParcelDelivered: { payload: { ref: S.String }, oneFactPer: ["ref"] },
+  },
+})
+const kit = Model.kit(parcels)
+
+// The object's side, made each time the object wakes, before it serves a request. `sockets` is the object's
+// (Alchemy's `ObjectState.sockets`); its fetch, webSocketMessage and webSocketClose go to the bridge.
+export const bridgeOf = (storage: DurableObjectStorage, sockets: Subscriptions.Sockets) =>
+  Subscriptions.make(parcels, {
+    sockets,
+    // The Worker checked the caller and named their desk in a header; the client cannot change it.
+    filter: (request) =>
+      Effect.succeed(
+        request.headers.get("x-desk") === "delivery"
+          ? kit.Filter.tag("ParcelDelivered")
+          : new Response("sign in at the depot first", { status: 401 })
+      ),
+  }).pipe(Effect.provide(UnitStore.layer(parcels, { storage })))
+
+// The client's side, in a Worker: the upgrade goes through the object's stub. In a browser, leave out `fetch`.
+export const deliveries = (stub: { readonly fetch: (request: Request) => Promise<Response> }) =>
+  Subscriptions.connect(parcels, { url: "https://depot/live", fetch: (request) => stub.fetch(request) }).pipe(
+    Stream.runForEach(({ event }) => Effect.log(`delivered ${event.payload.ref}`))
+  )
 ```
 
 The unit store of a Durable Object, in its class (in a Worker, `extends DurableObject` of `cloudflare:workers`,
