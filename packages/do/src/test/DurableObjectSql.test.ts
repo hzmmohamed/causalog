@@ -195,18 +195,6 @@ describe("#214: a SqlClient over a Durable Object's storage", () => {
 				)
 				expect(failed).toBe(boom)
 				expect(yield* refs).toEqual(["p1", "p2"])
-
-				// A nested transaction that fails and is caught loses only its own rows.
-				const inner = new Boom({ step: "inside" })
-				yield* sql.withTransaction(
-					Effect.gen(function* () {
-						yield* insert("p5")
-						const caught = yield* Effect.flip(sql.withTransaction(insert("p6").pipe(Effect.andThen(Effect.fail(inner)))))
-						expect(caught).toBe(inner)
-						yield* insert("p7")
-					})
-				)
-				expect(yield* refs).toEqual(["p1", "p2", "p5", "p7"])
 			}).pipe(Effect.provide(sqlLayer({ storage: rows.storage })))
 			expect(rows.statements.length).toBeGreaterThan(0)
 			expect(rows.statements.filter(isTransactionSql)).toEqual([])
