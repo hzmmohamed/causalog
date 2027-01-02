@@ -17,7 +17,7 @@ is most of what a model has seen: read `node_modules/effect/AGENTS.md` before wr
 
 | Import | What it is for |
 |---|---|
-| `causalog` | the model (`Registry`, `Model` and its kit), running it (`Commands`, `Queries`), reactions (`Reaction`), the `Actor`, the `EventStore` service |
+| `causalog` | the model (`Registry`, `Model` and its kit), running it (`Commands`, `Queries`), reactions and schedules (`Reaction`), the `Actor`, the `EventStore` service |
 | `causalog/memory` | the memory store, `Memory.layer(registry)`: tests, and a program on one machine |
 | `causalog/store` | what a user of a store needs: the reader and writer services, positions, filters as data, `DraftEventChain`, `Export` and `Import`, the store errors; an application rarely needs it |
 | `causalog/store/authoring` | the store author's kit: what only a store or sync author calls (`projectLayer`, `readerOf`, hashing, the reference matcher, the alias table, pending chains, `withAncestors`) |
@@ -175,6 +175,11 @@ Each rule is a trap the library's own API review found, with the right call.
     events take the trigger's time and a seed derived from it, so they are stored once however often the event is
     delivered; an email or an HTTP call in the run is at least once. A run that starts a second command stops: write
     a second reaction, or one command that emits both events. Never rename a reaction: its name is its cursor's.
+14. **Work on a schedule is a reaction to a time bucket.** `Reaction.schedule("DayStarted", { events, every: "1 day" })`
+    (or a `Cron` with a time zone), run by `Reaction.layerSchedules([...])` on every replica, appends one event per period: its tag
+    declares `payload: { bucket: S.String }`, no required backlink, and `oneFactPer: ["bucket"]`, or the call throws.
+    Missed periods are recorded oldest first after a stop (`missed: "latest"` records only the current one). React to
+    the tag with `Reaction.make`; never write a timer loop that appends events.
 
 ## Check your work
 

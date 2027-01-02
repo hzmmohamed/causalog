@@ -57,7 +57,7 @@
 	},
 	"causalog": {
 		"total": 285,
-		"members": 664,
+		"members": 667,
 		".": 66,
 		"./store": 62,
 		"./store/authoring": 79,

@@ -117,3 +117,72 @@ projector of the schema has: a reaction named like a projector that was set up i
 the lease every `pollInterval` (5 seconds by default), and `Reaction.status` answers `Standby` meanwhile.
 
 A reaction needs a process that stays up: `subscribe` and the lease do. It does not run on a function host.
+
+## Work on a schedule
+
+"Every day at midnight, do Y" is a reaction to a time-bucket event. `Reaction.schedule` declares one event per
+period, and `Reaction.layerSchedules` appends it as each period starts. The tag's payload is its bucket, the
+period's start as an ISO instant in UTC, and its natural key is that bucket (`oneFactPer: ["bucket"]`). Each event is
+stamped with its bucket's start as its `occurredAt`, so every replica that records a period drafts the same id, and
+the store holds one event per period, whichever replica records it first. Run the same schedules on every replica:
+
+```ts example
+import { Commands, Model, Reaction, Registry } from "causalog"
+import { Cron, Layer, Schema as S } from "effect"
+import { Memory } from "causalog/memory"
+
+const library = Registry.define({
+	Opening: {
+		DayStarted: { payload: { bucket: S.String }, oneFactPer: ["bucket"] },
+		WeekStarted: { payload: { bucket: S.String }, oneFactPer: ["bucket"] },
+		DayClosed: { payload: {}, backlinks: { day: "DayStarted" }, oneFactPer: "occurrence" },
+	},
+})
+const { Command, Filter, Id } = Model.kit(library)
+
+// One DayStarted per day, from midnight UTC; one WeekStarted per week, from Monday 09:00 in Cairo.
+const daily = Reaction.schedule("DayStarted", { events: library, every: "1 day" })
+const weekly = Reaction.schedule("WeekStarted", {
+	events: library,
+	every: Cron.parseUnsafe("0 9 * * 1", "Africa/Cairo"),
+	missed: "latest",
+})
+
+const CloseDay = Command.make("CloseDay", {
+	description: "Records the closing of a day the library opened.",
+	offline: false,
+	input: { day: Id.existing("DayStarted") },
+	emits: ["DayClosed"],
+	handle: (input, chain) => chain.add("closed", { tag: "DayClosed", payload: {}, backlinks: { day: input.day } }),
+})
+
+// A reaction to the schedule's tag runs once per period.
+const CloseEachDay = Reaction.make("CloseEachDay", {
+	on: Filter.tag("DayStarted"),
+	run: (day) => Commands.run(CloseDay, { day: day.id }),
+})
+
+const key = crypto.getRandomValues(new Uint8Array(32))
+
+export const Live = Layer.mergeAll(
+	Reaction.layerSchedules([daily, weekly]),
+	Reaction.layer([CloseEachDay], { key }).pipe(Layer.provide(Reaction.layerCursorMemory))
+).pipe(Layer.provideMerge(Memory.layer(library)))
+```
+
+- **`every`** is a duration, whose periods are counted from 1970-01-01T00:00:00Z (`"1 day"` starts at midnight
+  UTC, `"1 hour"` on the hour), or an Effect `Cron` with a time zone (`Cron.parseUnsafe("0 9 * * 1", "UTC")`). A
+  duration under a millisecond throws, and so does a Cron with no time zone: each host would read it in its own,
+  and replicas in two zones would record two periods.
+- **The tag is one event per period.** It declares the payload `{ bucket: S.String }` alone, no required backlink,
+  and `oneFactPer: ["bucket"]`. `Reaction.schedule` throws for another tag, naming it and what to declare: an
+  `"occurrence"` tag or one keyed by another field would make two events of one period, and a required backlink has
+  nothing to fill it.
+- **After a stop, the periods it missed are recorded**, oldest first: a schedule reads the latest bucket of its tag
+  in the store and appends each period since. With `missed: "latest"`, only the current one, for a frequent
+  schedule, where a day's stop would be 1,440 minutes. A store with no bucket of the tag gets the current period's.
+- **An append that fails is retried**, with a growing delay, from the store's latest bucket, so no period is
+  missed.
+
+A schedule, too, needs a process that stays up: a schedule on a function host (EventBridge, a Worker's cron) is not
+built.

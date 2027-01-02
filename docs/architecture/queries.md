@@ -386,7 +386,16 @@ a command can set one off no command is skipped as outside the rules' cone. A st
 step, and the counterexample's story and DAG name its trigger. Reactions on merged replicas are not explored.
 
 Schedules are reactions to time-bucket events appended by a `Schedule` port; bucket tags declare
-`identity: { key: ["bucket"] }`, so every replica's port appends the same event. Long-running sagas with
+`identity: { key: ["bucket"] }`, so every replica's port appends the same event.
+
+As built (#674): the port is `Reaction.schedule(tag, { events, every, missed? })`, run by
+`Reaction.layerSchedules([...])` on every replica (it is not named `Schedule`, which every Effect program imports from
+`effect`). The key alone is not enough, since `occurredAt` is part of the id: each event is stamped with its bucket's
+start, so two replicas that record one period at different moments draft one id. `every` is a duration counted from
+the epoch, or a `Cron` with a time zone (one with none is refused: each host would read it in its own). The tag declares `payload: { bucket: S.String }` alone, no required backlink and
+`oneFactPer: ["bucket"]`, or `Reaction.schedule` throws. After a stop, a schedule records each period since the
+latest bucket its tag has in the store, oldest first, or only the current one with `missed: "latest"`; a failed
+append is retried with a growing delay. Long-running sagas with
 compensation are not offered; a process that needs one is modelled as request events and reactions. Milestone
 0.3 (RX01–RX03), because a durable cursor and a host to run it on come with the serverless work.
 
