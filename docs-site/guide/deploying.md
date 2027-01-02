@@ -146,8 +146,9 @@ way. The package's README has the whole stack.
   finds its tables at the head; the one before it is dropped (`Warm.drop`). Removing the resource from the stack
   drops both generations it holds. A declared projector's tables are the application's, and stay.
 - **A fill that runs out of time fails, and the next deploy goes on.** The apply waits `timeout` (30 minutes unless
-  given), then fails with `MaterialisationIncomplete`, naming the query, its checkpoint and the head. What it
-  committed stays: the next deploy goes on from that checkpoint, and no event is applied twice.
+  given), then fails with `MaterialisationIncomplete`, naming the query, its checkpoint and the head (with `runOn`,
+  before any slice answered, it says those are unknown). What it committed stays: the next deploy goes on from
+  that checkpoint, and no event is applied twice.
 - **The stack's state holds data, not code.** The query, the model and the projector stay in the deploying process;
   the state holds the query's name, its fingerprint, the schema and the connection string as a `Redacted`. Alchemy
   writes a `Redacted` value in the clear in its state unless the state store encrypts it, so keep the state where

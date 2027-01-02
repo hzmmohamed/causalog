@@ -124,7 +124,8 @@ export default Alchemy.Stack(
   one (a rollback finds it filled) and drops the one before. Removing the resource drops the generations it holds; a
   declared projector's tables stay.
 - A fill that runs out of `timeout` (30 minutes) fails with `MaterialisationIncomplete`, naming the query, its
-  checkpoint and the head; the next deploy goes on from there, and no event is applied twice.
+  checkpoint and the head (with `runOn`, before any slice answered, it says those are unknown); the next deploy
+  goes on from there, and no event is applied twice.
 - The props are plain data: the query's name and fingerprint, the schema and `url` as a `Redacted`. Alchemy writes a
   `Redacted` in the clear in its state unless the state store encrypts it. The query and the model stay in the
   deploying process, so construct the resource in the stack's program.

@@ -13,7 +13,8 @@ deploy returns.
   rollback finds it filled) and the one before is dropped. Removing the resource drops the generations it holds. A
   declared projector's tables stay.
 - **Time.** A fill cut off by `timeout` (30 minutes unless given) fails with a `MaterialisationIncomplete` naming the
-  query, its checkpoint and the head; the next deploy goes on from there, and no event is applied twice.
+  query, its checkpoint and the head (with `runOn`, before any slice answered, it says those are unknown); the next
+  deploy goes on from there, and no event is applied twice.
 - **Plain props.** The stack's state holds the query's name and fingerprint, the schema and the connection string as
   a `Redacted` (which Alchemy writes in the clear unless its state store encrypts it); the query, the model and the
   projector stay in the deploying process.
