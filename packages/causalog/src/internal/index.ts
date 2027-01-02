@@ -87,6 +87,8 @@ export { hashDdl } from "./DdlHash.js"
 // model author and the Api package read a command's types from the command, with the root's
 // `Commands.InputOf`, `SuccessOf` and `FailureOf`, `AnyCommandDefinition` and `ParamsOf`).
 export { DEFAULT_REQUIREMENT_CONCURRENCY, type CommandTuning } from "../CommandBuilder.js"
+// What the command explorer runs a reaction's step with: the seed and time a reaction's run gives its command.
+export { ReactionRun, type ReactionRunShape } from "../CommandBuilder.js"
 export type {
 	AnyBoundRequirement,
 	AnyCommands,

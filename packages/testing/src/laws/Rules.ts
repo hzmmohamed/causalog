@@ -30,7 +30,10 @@
  *   event-id inputs), to a fixed point. A command outside the cone emits
  *   nothing any rule or any command in the cone reads, so it is not explored
  *   ({@link CheckOptions.skip}); the report names it. A rule whose sources no
- *   probe reached, or a command no probe reached, keeps every command in.
+ *   probe reached, or a command no probe reached, keeps every command in. So
+ *   does a reaction (`reactions`) an explored command, or the setup for one
+ *   `from: "beginning"`, can set off: its run is code, so what it reads and
+ *   emits is unknown, and a command that matters only through it stays in.
  * - **The unpinned-filter lint.** A command that emits a tag an always or
  *   stable rule's query reads *can break* the rule; if it pins no filter
  *   over the rule's source tags, two stale runs of it are not ordered by the
@@ -54,7 +57,7 @@
 import { EventStore } from "causalog"
 import { makeLineageEventFilter } from "causalog/store"
 import { sequenceOf } from "causalog/internal"
-import { eventIdFields, Footprint, paramsFor } from "../internal/coreSource.js"
+import { eventIdFields, Footprint, leavesOf, paramsFor } from "../internal/coreSource.js"
 import type { StoredEvent } from "causalog"
 import type { FilterExpr } from "causalog/store"
 import type { Registry } from "causalog"
@@ -355,6 +358,14 @@ export const lint = (model: RuleModel, options: CheckOptions = {}): Effect.Effec
 const coneOf = (model: RuleModel, footprints: Footprints, options: CheckOptions): ReadonlyArray<string> => {
 	const all = footprints.commands.map((command) => command.command)
 	if (footprints.rules.some((rule) => rule.reads === undefined)) return all
+	// A reaction's run is code: once something can set one off, nothing is known not to matter.
+	const reactions = options.reactions ?? []
+	const triggers = new Set(reactions.flatMap((reaction) => leavesOf(reaction.on).map((leaf) => leaf.eventTag)))
+	if (
+		reactions.some((reaction) => reaction.from === "beginning") ||
+		footprints.commands.some((command) => command.emits.some((tag) => triggers.has(tag)))
+	)
+		return all
 	const everyTag = Object.keys(model.events.events)
 	const read = new Set(footprints.rules.flatMap((rule) => rule.reads!))
 	const inCone = new Set<string>()

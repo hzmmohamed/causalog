@@ -304,10 +304,9 @@ const namesTrigger = (text: string, reaction: string, tag: string): boolean => {
 // ============================================================================
 
 describe("#232: reactions in the command explorer", () => {
-	it.effect.fails("#232: a rule broken only by a reaction's event is found, and the counterexample names the reaction", () =>
+	it.effect("#232: a rule broken only by a reaction's event is found, and the counterexample names the reaction", () =>
 		Effect.gen(function* () {
 			// An always rule: Mary's loan returned, Ann borrows the book, then the reaction lends it to Bob.
-			// @ts-expect-error #232: not built yet
 			const lending = yield* Effect.flip(Verify.model(Lending, { ...verifyOptions, reactions: [LendOnReturn] }))
 			expect(lending._tag).toBe("ModelUnverified")
 			const broken = lending.report.counterexamples.find((found) => found.rule === "OneOpenLoanPerBook")
@@ -320,7 +319,6 @@ describe("#232: reactions in the command explorer", () => {
 			for (const text of [broken!.story, broken!.mermaid]) expect(namesTrigger(text, "LendOnReturn", "BookReturned")).toBe(true)
 
 			// A stable rule: the reaction reopens the loan just returned.
-			// @ts-expect-error #232: not built yet
 			const returns = yield* Effect.flip(Verify.model(Returns, { ...verifyOptions, reactions: [ReopenOnReturn] }))
 			const reopened = returns.report.counterexamples.find((found) => found.rule === "AReturnedLoanStaysReturned")
 			expect(reopened).toBeDefined()
@@ -331,10 +329,9 @@ describe("#232: reactions in the command explorer", () => {
 		})
 	)
 
-	it.effect.fails("#232: other commands run between an event and its reaction", () =>
+	it.effect("#232: other commands run between an event and its reaction", () =>
 		Effect.gen(function* () {
 			const reactions = [LendOnReturn]
-			// @ts-expect-error #232: not built yet
 			const explored = yield* Explore.run(Lending, { setup, reactions, depth: 3 })
 			const reacted = explored.sequences.flatMap((steps) =>
 				steps.flatMap((step, at) => {
@@ -350,7 +347,6 @@ describe("#232: reactions in the command explorer", () => {
 			).toBe(true)
 
 			// A rule broken only by the second order is found.
-			// @ts-expect-error #232: not built yet
 			const failed = yield* Effect.flip(Rules.check(Lending, { setup, reactions, depth: 3 }))
 			expect(failed._tag).toBe("RuleBroken")
 			const verdict = (failed as Rules.RuleBroken).report.results.find((result) => result.rule === "OneOpenLoanPerBook")!.verdict
@@ -377,9 +373,7 @@ describe("#232: reactions in the command explorer", () => {
 					if (ats.length < 2) continue
 					twice++
 					const second = ats[1]!
-					// @ts-expect-error #232: not built yet
 					const before = yield* Explore.replay(Lending, steps.slice(0, second), storedIds, { setup, reactions })
-					// @ts-expect-error #232: not built yet
 					const after = yield* Explore.replay(Lending, steps.slice(0, second + 1), storedIds, { setup, reactions })
 					expect(after).toEqual(before)
 				}
@@ -394,10 +388,9 @@ describe("#232: reactions in the command explorer", () => {
 		})
 	)
 
-	it.effect.fails("#232: a command that matters only through a reaction is not skipped", () =>
+	it.effect("#232: a command that matters only through a reaction is not skipped", () =>
 		Effect.gen(function* () {
 			// With the reaction: RecommendBook is explored, and Bob's recommendation lends him the book Mary holds.
-			// @ts-expect-error #232: not built yet
 			const failed = yield* Effect.flip(Rules.check(Recommending, { setup, reactions: [LendRecommended], depth: 2 }))
 			expect(failed._tag).toBe("RuleBroken")
 			const report = (failed as Rules.RuleBroken).report
@@ -415,19 +408,15 @@ describe("#232: reactions in the command explorer", () => {
 		})
 	)
 
-	it.effect.fails("#232: a search with reactions is the same every time", () =>
+	it.effect("#232: a search with reactions is the same every time", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #232: not built yet
 			const first = yield* Explore.run(Lending, { setup, reactions: [LendOnReturn], depth: 3 })
-			// @ts-expect-error #232: not built yet
 			const second = yield* Explore.run(Lending, { setup, reactions: [LendOnReturn], depth: 3 })
 			expect(second.sequences).toEqual(first.sequences)
 			const withReaction = first.sequences.filter((steps) => steps.some((step) => reactionOf(step) !== undefined))
 			expect(withReaction.length).toBeGreaterThan(0)
 
-			// @ts-expect-error #232: not built yet
 			const walked = yield* Explore.walk(Lending, { setup, reactions: [LendOnReturn], seed: 7, walks: 20, depth: 6 })
-			// @ts-expect-error #232: not built yet
 			const again = yield* Explore.walk(Lending, { setup, reactions: [LendOnReturn], seed: 7, walks: 20, depth: 6 })
 			expect(again.sequences).toEqual(walked.sequences)
 			expect(walked.sequences.some((steps) => steps.some((step) => reactionOf(step) !== undefined))).toBe(true)
@@ -436,18 +425,15 @@ describe("#232: reactions in the command explorer", () => {
 			const setupIds = yield* Explore.replay(Lending, [], storedIds, { setup })
 			for (const steps of withReaction.slice(0, 10)) {
 				const seen = [...new Set(steps.flatMap(idsOf))]
-				// @ts-expect-error #232: not built yet
 				const replayed = yield* Explore.replay(Lending, steps, storedIds, { setup, reactions: [LendOnReturn] })
 				expect(replayed.filter((id: string) => !setupIds.includes(id))).toEqual(seen.filter((id) => !setupIds.includes(id)))
 			}
 
 			// A reaction that keeps setting itself off ends at the depth, or at the budget, which the result says.
-			// @ts-expect-error #232: not built yet
 			const deep = yield* Explore.run(Reminding, { setup, reactions: [RemindAgain], depth: 4 })
 			expect(deep.truncated).toBe(false)
 			expect(deep.sequences.every((steps) => steps.length <= 4)).toBe(true)
 			expect(deep.sequences.map(namesOf)).toContainEqual(["RemindLoan", "RemindAgain", "RemindAgain", "RemindAgain"])
-			// @ts-expect-error #232: not built yet
 			const cut = yield* Explore.run(Reminding, { setup, reactions: [RemindAgain], depth: 40, budget: 25 })
 			expect(cut.truncated).toBe(true)
 			expect(cut.sequences.length).toBeLessThanOrEqual(25)
