@@ -852,8 +852,14 @@ describePg("Causalog.Materialisation, beyond the criteria", () => {
 							)
 						)
 						expect(calls).toBe(1)
-						expect(error).toMatchObject({ _tag: "MaterialisationIncomplete", query: "LoanTotals", checkpoint: 0 })
-						expect(String((error as { readonly message?: unknown }).message)).toContain("refused")
+						// No slice answered: the deploying machine does not know the checkpoint or the head, and says so.
+						expect(error).toMatchObject({ _tag: "MaterialisationIncomplete", query: "LoanTotals" })
+						expect((error as { readonly checkpoint?: unknown }).checkpoint).toBeUndefined()
+						expect((error as { readonly head?: unknown }).head).toBeUndefined()
+						const message = String((error as { readonly message?: unknown }).message)
+						expect(message).toContain("refused")
+						expect(message).toContain("unknown")
+						expect(message).not.toContain(" of 0")
 					})
 				)
 			),
@@ -880,6 +886,60 @@ describePg("Causalog.Materialisation, beyond the criteria", () => {
 				expect(calls).toBe(4)
 				expect(error).toMatchObject({ _tag: "MaterialisationIncomplete", query: "loan_rows", checkpoint: 10, head: 2_000 })
 				expect(String((error as { readonly cause?: unknown }).cause)).toContain("no progress")
+			}),
+		30_000
+	)
+
+	it.live(
+		"three failed slices before any answer fail the apply with the checkpoint and the head unknown",
+		() =>
+			Effect.gen(function* () {
+				const boom = new Error("the function cannot be invoked")
+				let calls = 0
+				const error = yield* Effect.flip(
+					testStack().deploy(
+						Causalog.Materialisation("LoanRows", {
+							projector: loanRows("l08b_never"),
+							runOn: { invoke: () => Effect.suspend(() => (calls++, Effect.fail(boom))), slice: "1 second" },
+						})
+					)
+				)
+				expect(calls).toBe(3)
+				expect(error).toMatchObject({ _tag: "MaterialisationIncomplete", query: "loan_rows", cause: boom })
+				expect((error as { readonly checkpoint?: unknown }).checkpoint).toBeUndefined()
+				expect((error as { readonly head?: unknown }).head).toBeUndefined()
+				const message = String((error as { readonly message?: unknown }).message)
+				expect(message).toContain("unknown")
+				expect(message).toContain("before any slice answered")
+				expect(message).not.toContain(" of 0")
+			}),
+		30_000
+	)
+
+	it.live(
+		"a timeout that passes before any slice answered leaves the checkpoint and the head unknown",
+		() =>
+			Effect.gen(function* () {
+				let calls = 0
+				// The one slice fails only after the whole timeout has passed.
+				const slow = () =>
+					Effect.suspend(() => (calls++, Effect.delay(Effect.fail(new Error("the function timed out")), "200 millis")))
+				const error = yield* Effect.flip(
+					testStack().deploy(
+						Causalog.Materialisation("LoanRows", {
+							projector: loanRows("l08b_late"),
+							timeout: "50 millis",
+							runOn: { invoke: slow, slice: "1 second" },
+						})
+					)
+				)
+				expect(calls).toBe(1)
+				expect(error).toMatchObject({ _tag: "MaterialisationIncomplete", query: "loan_rows" })
+				expect((error as { readonly checkpoint?: unknown }).checkpoint).toBeUndefined()
+				expect((error as { readonly head?: unknown }).head).toBeUndefined()
+				const message = String((error as { readonly message?: unknown }).message)
+				expect(message).toContain("ran out of")
+				expect(message).toContain("unknown")
 			}),
 		30_000
 	)

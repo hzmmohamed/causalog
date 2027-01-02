@@ -367,16 +367,23 @@ const plainOptions = (store: Postgres.LayoutOptions): Postgres.LayoutOptions => 
 class MaterialisationIncomplete extends Data.TaggedError("MaterialisationIncomplete")<{
 	/** The warm query's name, or the declared projector's id. */
 	readonly query: string
-	/** The unit's checkpoint when the fill stopped. */
-	readonly checkpoint: number
-	/** The head it was filling to. */
-	readonly head: number
+	/**
+	 * The unit's checkpoint when the fill stopped; absent when it is not known (with `runOn`, until a slice answered,
+	 * since the deploying machine cannot read it).
+	 */
+	readonly checkpoint?: number
+	/** The head it was filling to; absent when it is not known. */
+	readonly head?: number
 	/** What stopped it. */
 	readonly reason: string
 	readonly cause?: unknown
 }> {
 	override get message() {
-		return `${this.query} was not filled before the deploy returned (at ${this.checkpoint} of ${this.head}): ${this.reason}; the next deploy goes on from there`
+		const at =
+			this.checkpoint === undefined || this.head === undefined
+				? "its checkpoint and the head unknown"
+				: `at ${this.checkpoint} of ${this.head}`
+		return `${this.query} was not filled before the deploy returned (${at}): ${this.reason}; the next deploy goes on from there`
 	}
 }
 
@@ -421,7 +428,7 @@ const fillHere = (props: MaterialisationProps, code: Code, connection: Redacted.
 							new MaterialisationIncomplete({
 								query: props.query,
 								checkpoint,
-								head: incomplete.head ?? checkpoint,
+								...(incomplete.head === undefined ? {} : { head: incomplete.head }),
 								reason: incomplete.message,
 								cause: incomplete,
 							})
@@ -449,16 +456,15 @@ const fillThere = (props: MaterialisationProps, code: Code, runOn: NonNullable<C
 		const noted = noter(props.query, note)
 		const deadline = (yield* Clock.currentTimeMillis) + Duration.toMillis(code.timeout)
 		const sliceMillis = Duration.toMillis(runOn.slice)
-		let checkpoint = 0
-		let head = 0
+		// Unknown until a slice answers: the deploying machine cannot read the unit's checkpoint.
+		let reached: { readonly checkpoint: number; readonly head: number } | undefined
 		let failures = 0
 		let cause: unknown = undefined
 		const incomplete = (reason: string, why?: unknown) =>
 			new MaterialisationIncomplete({
 				query: props.query,
-				checkpoint,
-				head,
-				reason,
+				...reached,
+				reason: reached === undefined ? `${reason} before any slice answered` : reason,
 				...(why === undefined ? {} : { cause: why }),
 			})
 		while (true) {
@@ -478,9 +484,11 @@ const fillThere = (props: MaterialisationProps, code: Code, runOn: NonNullable<C
 				return yield* incomplete(`the function refused the slice: ${answered.value.message}`)
 			} else {
 				const progress = answered.value
-				const advanced = progress.checkpoint > checkpoint || progress.checkpoint >= progress.head
-				checkpoint = Math.max(checkpoint, progress.checkpoint)
-				head = progress.head
+				// The first answer is news; after it, a slice must move the checkpoint.
+				const advanced = reached === undefined || progress.checkpoint > reached.checkpoint
+				const checkpoint = Math.max(reached?.checkpoint ?? 0, progress.checkpoint)
+				const head = progress.head
+				reached = { checkpoint, head }
 				yield* noted(checkpoint, head)
 				if (checkpoint >= head) return head
 				if (advanced) {
@@ -517,8 +525,6 @@ const provider = () =>
 				if (found === undefined)
 					return yield* new MaterialisationIncomplete({
 						query: news.query,
-						checkpoint: 0,
-						head: 0,
 						reason:
 							"its query is not in this process: construct Causalog.Materialisation in the stack's program, in the process that deploys it",
 					})
