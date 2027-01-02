@@ -70,13 +70,23 @@ dependency of `@causalog/do`. No D1, WASM or libsql driver, and no Miniflare, wo
 `vitest-pool-workers`.
 
 `@effect/sql-sqlite-do` is the Durable Object client, and `DurableObjectSql.layer({ storage })` of `@causalog/do` is
-it over the object's native `ctx.storage`. Its transactions send no SQL: `sql.withTransaction` opens
-`storage.transaction()`, parks the callback on a promise while the effect runs on the fibre, and resolves it to
-commit, calling `txn.rollback()` first when the effect fails, so a failure discards every write of the effect. A
-nested `withTransaction` opens a nested `storage.transaction()`; over the Node shim of `@causalog/do/testing` it
-deadlocks, because the inner call resumes outside the outer one's async context. The store's commits therefore go
-through C04's synchronous path, where nesting works. A statement the object refuses is a `SqlError`. The SQLite
-store passes the whole conformance suite on it over the shim.
+it over the object's native `ctx.storage`, with the client's `withTransaction` replaced (C04, #215). The adopted
+client opens `storage.transaction()` and parks its callback on a promise while the effect runs on the fibre; a nested
+call opens a nested `storage.transaction()`, which over the Node shim of `@causalog/do/testing` deadlocks, because
+the inner call resumes outside the outer one's async context. `DurableObjectSql.layer` instead makes each
+`sql.withTransaction` one synchronous commit: it waits for the client's connection first, then runs the effect, and
+every fibre it forks, to its end inside one `storage.transactionSync()`, on a dispatcher only that call drains. A
+nested `withTransaction` is a nested `transactionSync`, which discards only its own writes when it fails. A step that
+waits (a promise, a sleep) cannot be kept in the commit: the effect is interrupted, the commit discarded, and the
+call dies with a defect saying that a Durable Object's commit cannot wait. Two waits are only left behind, not
+stopped: one inside an uninterruptible region (`Effect.uninterruptible`, the acquire of `acquireRelease`), whose fibre
+resumes after the commit has ended, and one in a fibre started with `Effect.forkDetach`, which stays suspended and
+never runs its later steps. Either way the commit ends without them, a statement of the client after the wait fails
+because its transaction has ended (a direct `storage.sql.exec` there would run outside the commit), and the fibre's
+finalizers may never run. `sql.afterCommit` callbacks and `Reactivity` invalidations run once `transactionSync` has
+returned, and the span from the commit to them is uninterruptible, so an interrupt of the caller cannot report a kept
+commit as failed. A statement the object refuses is a `SqlError`.
+The SQLite store passes the whole conformance suite on it over the shim.
 
 ### 1.3 Is the SQLite store tied to its driver?
 
@@ -137,12 +147,17 @@ startup time‡.
 
 A Durable Object runs one event at a time, and its SQL API is synchronous‡. Each piece of the contract:
 
-- **`append` with the optimistic-lock check: split it in two.** (1) An asynchronous *prepare*: resolve the chain,
-  hash, read parents, run commutativity reads. This is `planAppend` from todo T18. Parents are immutable, so
-  reading them before the write is safe. (2) One synchronous *commit* inside `transactionSync`‡: the conflict
-  check (`SELECT EXISTS(… WHERE seq > :at)`), "parents still present", sequence allocation, the inserts, outbox
-  rows. Nothing can interleave with a synchronous block in a single-threaded object, so check and write are atomic
-  by construction.
+- **`append` with the optimistic-lock check: one synchronous commit (built in #215).** The design split it in two:
+  (1) an asynchronous *prepare* (resolve the chain, hash, read parents, run commutativity reads; `planAppend` of
+  todo T18), then (2) one synchronous *commit* inside `transactionSync`‡ (the conflict check, "parents still
+  present", sequence allocation, the inserts, outbox rows). The built form needs no split: the store's append is
+  already synchronous between its statements, so `DurableObjectSql.layer` runs today's append, unchanged, inside one
+  `transactionSync` (see §1.2), and every other write of the store with it (a replicated chain, a delete, a sync
+  outcome, a rewrite's swap). Nothing can interleave with a synchronous block in a single-threaded object, so check
+  and write are atomic by construction; a step that would wait aborts the commit instead of splitting it. A spike
+  measured 0.33 ms of object time per append on disk, against 12.9 to 19.4 ms for the adopted client's
+  `storage.transaction()`, on one laptop in local `workerd`, with the spike's own prototype of the synchronous
+  `withTransaction`, not this code ([batch 13, "#215"](../factory/batches/2027-01-01-batch-13.md)).
 - **What becomes trivial.** The append lock (PG takes an advisory lock at PG:1736). The safe frontier
   (`PostgresLiveDelivery.ts`'s gap tracker exists only because writers are concurrent): frontier = head, so the
   store can declare the `Frontier` capability for free. Sequence allocation: race-free, though `MAX + 1` still

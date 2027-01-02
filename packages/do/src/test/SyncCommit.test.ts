@@ -14,8 +14,8 @@ import { DatabaseSync } from "node:sqlite"
 
 import { describe, expect, it } from "@effect/vitest"
 import { SqliteClient } from "@effect/sql-sqlite-node"
-import { Cause, Data, DateTime, Deferred, Effect, Exit, Layer, Schema as S, Stream } from "effect"
-import { SqlClient } from "effect/sql"
+import { Cause, Data, DateTime, Deferred, Effect, Exit, Fiber, Layer, Schema as S, Stream } from "effect"
+import { SqlClient, SqlError } from "effect/sql"
 
 import { Sqlite } from "@causalog/sqlite"
 import { EventStore, Model, Registry, Rewrite } from "causalog"
@@ -219,7 +219,7 @@ const saysCommitCannotWait = (message: string | undefined): boolean =>
 	message !== undefined && /Durable Object/i.test(message) && /commit/i.test(message) && /wait/i.test(message)
 
 describe("#215: one synchronous commit on a Durable Object", () => {
-	it.live.fails("#215: each write is one synchronous transaction, and subscribers hear it afterwards", () =>
+	it.live("#215: each write is one synchronous transaction, and subscribers hear it afterwards", () =>
 		Effect.gen(function* () {
 			const sqlLayer: SqlLayer = Do.DurableObjectSql.layer
 			const shim = DurableObjectStorage.make()
@@ -317,7 +317,7 @@ describe("#215: one synchronous commit on a Durable Object", () => {
 		})
 	)
 
-	it.live.fails("#215: an asynchronous step inside a commit aborts it", () =>
+	it.live("#215: an asynchronous step inside a commit aborts it", () =>
 		Effect.gen(function* () {
 			const sqlLayer: SqlLayer = Do.DurableObjectSql.layer
 			const shim = DurableObjectStorage.make()
@@ -393,7 +393,7 @@ describe("#215: one synchronous commit on a Durable Object", () => {
 		})
 	)
 
-	it.effect.fails("#215: a commit that fails leaves nothing and fails as it does on Node", () =>
+	it.effect("#215: a commit that fails leaves nothing and fails as it does on Node", () =>
 		Effect.gen(function* () {
 			const sqlLayer: SqlLayer = Do.DurableObjectSql.layer
 
@@ -479,7 +479,7 @@ describe("#215: one synchronous commit on a Durable Object", () => {
 		})
 	)
 
-	it.effect.fails("#215: of two appends on one context exactly one wins", () =>
+	it.effect("#215: of two appends on one context exactly one wins", () =>
 		Effect.gen(function* () {
 			const sqlLayer: SqlLayer = Do.DurableObjectSql.layer
 			const shim = DurableObjectStorage.make()
@@ -521,5 +521,200 @@ describe("#215: one synchronous commit on a Durable Object", () => {
 			}).pipe(Effect.provide(storeOver(sqlLayer({ storage: rec.storage }))))
 			shim.close()
 		})
+	)
+})
+
+describe("DurableObjectSql: what else the synchronous commit does", () => {
+	/** A client over a fresh shim, with a `marks` table, and the recording around the shim. */
+	const withMarks = <A, E>(body: (sql: SqlClient.SqlClient, rec: Recording, marks: Effect.Effect<ReadonlyArray<string>, unknown>) => Effect.Effect<A, E, never>) =>
+		Effect.gen(function* () {
+			const shim = DurableObjectStorage.make()
+			const rec = recording(shim)
+			const result = yield* Effect.gen(function* () {
+				const sql = yield* SqlClient.SqlClient
+				yield* sql`CREATE TABLE marks (ref TEXT NOT NULL)`
+				const marks = sql<{ readonly ref: string }>`SELECT ref FROM marks ORDER BY ref`.pipe(Effect.map((rows) => rows.map((row) => row.ref)))
+				return yield* body(sql, rec, marks)
+			}).pipe(Effect.provide(Do.DurableObjectSql.layer({ storage: rec.storage })), Effect.ensuring(Effect.sync(() => shim.close())))
+			return result
+		})
+
+	it.live("sql.afterCommit runs once the commit has returned, and not after a rollback", () =>
+		withMarks((sql, rec) =>
+			Effect.gen(function* () {
+				const depths: Array<number> = []
+				yield* sql.withTransaction(
+					sql`INSERT INTO marks (ref) VALUES ('a')`.pipe(Effect.andThen(sql.afterCommit(Effect.sync(() => depths.push(rec.depth())))))
+				)
+				expect(depths).toEqual([0])
+				yield* Effect.flip(
+					sql.withTransaction(sql.afterCommit(Effect.sync(() => depths.push(rec.depth()))).pipe(Effect.andThen(Effect.fail(new Boom({ step: "after" })))))
+				)
+				expect(depths).toEqual([0])
+			})
+		)
+	)
+
+	it.live("fibres forked inside a commit run inside it, all of it in one transactionSync", () =>
+		withMarks((sql, rec, marks) =>
+			Effect.gen(function* () {
+				rec.reset()
+				yield* sql.withTransaction(
+					Effect.all(
+						["x", "y", "z"].map((ref) => Effect.yieldNow.pipe(Effect.andThen(sql`INSERT INTO marks (ref) VALUES (${ref})`))),
+						{ concurrency: "unbounded" }
+					)
+				)
+				expect(rec.commits()).toBe(1)
+				expect(rec.log).toEqual(["start", "end"])
+				expect(yield* marks).toEqual(["x", "y", "z"])
+			})
+		)
+	)
+
+	it.live("two appends inside one sql.withTransaction commit together, or neither does", () =>
+		Effect.gen(function* () {
+			const shim = DurableObjectStorage.make()
+			const rec = recording(shim)
+			yield* Effect.gen(function* () {
+				const sql = yield* SqlClient.SqlClient
+				const store = yield* EventStore
+				rec.reset()
+				yield* sql.withTransaction(Effect.andThen(store.append(projectWith("Bridge", [], 0)), store.append(projectWith("Tunnel", [], 1))))
+				expect(rec.commits()).toBe(1)
+				expect(yield* storedIds).toHaveLength(2)
+				const failed = yield* Effect.exit(
+					sql.withTransaction(
+						Effect.andThen(store.append(projectWith("Viaduct", [], 2)), Effect.andThen(store.append(projectWith("Pier", [], 3)), Effect.fail(new Boom({ step: "after both" }))))
+					)
+				)
+				expect(Exit.isFailure(failed)).toBe(true)
+				expect(yield* storedIds).toHaveLength(2)
+				expect(rec.asyncTransactions()).toBe(0)
+			}).pipe(Effect.provide(storeOver(Do.DurableObjectSql.layer({ storage: rec.storage }))))
+			shim.close()
+		})
+	)
+
+	it.live("an interrupt that reaches the caller during a kept commit reports it kept, and runs afterCommit once", () =>
+		withMarks((sql, _rec, marks) =>
+			Effect.gen(function* () {
+				// The body interrupts its own caller, as a fibre it wakes would.
+				let afterCommits = 0
+				let direct: Exit.Exit<unknown, unknown> | undefined
+				yield* Effect.withFiber((caller) =>
+					sql
+						.withTransaction(
+							sql`INSERT INTO marks (ref) VALUES ('a')`.pipe(
+								Effect.andThen(sql.afterCommit(Effect.sync(() => (afterCommits += 1)))),
+								Effect.andThen(Effect.sync(() => caller.interruptUnsafe()))
+							)
+						)
+						.pipe(Effect.onExit((exit) => Effect.sync(() => (direct = exit))))
+				).pipe(Effect.forkChild, Effect.flatMap(Fiber.await))
+				expect(yield* marks).toEqual(["a"])
+				// The commit ran to its end, afterCommit included; the caller's interrupt is delivered only once
+				// withTransaction has returned, as it is after any uninterruptible effect.
+				expect(afterCommits).toBe(1)
+				expect(direct !== undefined && (Exit.isSuccess(direct) || Cause.hasInterruptsOnly(direct.cause)), String(direct)).toBe(true)
+			})
+		)
+	)
+
+	it.live("a race whose other side the commit wakes keeps the commit, reports it, and runs afterCommit once", () =>
+		withMarks((sql, _rec, marks) =>
+			Effect.gen(function* () {
+				let afterCommits = 0
+				const woken = yield* Deferred.make<void>()
+				const raced = yield* Effect.exit(
+					Effect.race(
+						sql.withTransaction(
+							sql`INSERT INTO marks (ref) VALUES ('b')`.pipe(
+								Effect.andThen(sql.afterCommit(Effect.sync(() => (afterCommits += 1)))),
+								Effect.andThen(Deferred.succeed(woken, undefined))
+							)
+						),
+						Deferred.await(woken)
+					)
+				)
+				expect(Exit.isSuccess(raced), String(raced)).toBe(true)
+				expect(yield* marks).toEqual(["b"])
+				expect(afterCommits).toBe(1)
+			})
+		)
+	)
+
+	it.live("a wait inside an uninterruptible region still ends the commit, and no statement after it lands", () =>
+		withMarks((sql, _rec, marks) =>
+			Effect.gen(function* () {
+				const gate = new Promise<void>((resolve) => setTimeout(resolve, 20))
+				const exit = yield* Effect.exit(
+					sql.withTransaction(
+						sql`INSERT INTO marks (ref) VALUES ('a1')`.pipe(
+							Effect.andThen(Effect.uninterruptible(Effect.promise(() => gate))),
+							Effect.andThen(sql`INSERT INTO marks (ref) VALUES ('a2')`)
+						)
+					)
+				)
+				expect(saysCommitCannotWait(defectMessage(exit)), String(defectMessage(exit))).toBe(true)
+				yield* Effect.promise(() => gate)
+				yield* Effect.sleep("20 millis")
+				expect(yield* marks).toEqual([])
+			})
+		)
+	)
+
+	it.live("a detached fibre that waits is not part of the commit: its later steps never run", () =>
+		withMarks((sql, _rec, marks) =>
+			Effect.gen(function* () {
+				yield* sql.withTransaction(
+					sql`INSERT INTO marks (ref) VALUES ('x')`.pipe(
+						Effect.andThen(Effect.forkDetach(Effect.sleep("1 millis").pipe(Effect.andThen(sql`INSERT INTO marks (ref) VALUES ('y')`))))
+					)
+				)
+				yield* Effect.sleep("30 millis")
+				expect(yield* marks).toEqual(["x"])
+			})
+		)
+	)
+
+	it.live("a commit the storage refuses fails with a SqlError", () =>
+		Effect.gen(function* () {
+			const shim = DurableObjectStorage.make()
+			const refusing: ObjectStorage = {
+				...shim,
+				sql: shim.sql,
+				transactionSync: (closure) => {
+					shim.transactionSync(closure)
+					throw new Error("the object could not commit")
+				},
+			}
+			const failure = yield* Effect.gen(function* () {
+				const sql = yield* SqlClient.SqlClient
+				return yield* Effect.flip(sql.withTransaction(sql`SELECT 1`))
+			}).pipe(Effect.provide(Do.DurableObjectSql.layer({ storage: refusing })))
+			expect(SqlError.isSqlError(failure)).toBe(true)
+			shim.close()
+		})
+	)
+
+	it.live("a transaction of another object's client inside one of this client's fails with a SqlError", () =>
+		withMarks((sql, _rec, marks) =>
+			Effect.gen(function* () {
+				const other = DurableObjectStorage.make()
+				const otherLayer = Do.DurableObjectSql.layer({ storage: other })
+				const failure = yield* Effect.flip(
+					sql.withTransaction(
+						sql`INSERT INTO marks (ref) VALUES ('a')`.pipe(
+							Effect.andThen(Effect.flatMap(SqlClient.SqlClient, (inner) => inner.withTransaction(inner`SELECT 1`)).pipe(Effect.provide(otherLayer)))
+						)
+					)
+				)
+				expect(SqlError.isSqlError(failure)).toBe(true)
+				expect(failure.message).toMatch(/different SQLite client/)
+				expect(yield* marks).toEqual([])
+				other.close()
+			})
+		)
 	)
 })
