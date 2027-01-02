@@ -294,7 +294,7 @@ describe("SQLite JSONLogic to SQL Conversion", () => {
 		expect(params).toHaveLength(400)
 		const db = new DatabaseSync(":memory:")
 		const matches = (id: number) =>
-			(db.prepare(`SELECT ${sql} AS hit FROM (SELECT ? AS ${COLUMN_NAME})`).get(...params, JSON.stringify({ id })) as {
+			(db.prepare(`SELECT ${sql} AS hit FROM (SELECT ? AS ${COLUMN_NAME})`).get(...(params as Array<string | number | null>), JSON.stringify({ id })) as {
 				hit: number
 			}).hit
 		expect([matches(0), matches(398), matches(1), matches(400)]).toEqual([1, 1, 0, 0])
