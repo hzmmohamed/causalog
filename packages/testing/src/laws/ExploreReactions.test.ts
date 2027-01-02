@@ -512,6 +512,17 @@ describe("#232: reaction steps beyond the criteria", () => {
 		})
 	)
 
+	it.effect("a counterexample's story keeps the ids of an occurrence and of the reaction it sets off", () =>
+		Effect.gen(function* () {
+			const explored = yield* Explore.run(Reminding, { setup, reactions: [RemindAgain], depth: 2 })
+			const steps = explored.sequences.find((found) => JSON.stringify(namesOf(found)) === JSON.stringify(["RemindLoan", "RemindAgain"]))!
+			const found = yield* Story.fromCounterexample(Reminding, steps, { setup, reactions: [RemindAgain] })
+			expect(found.played.problem).toBeUndefined()
+			expect(found.played.steps.map(idsOf)).toEqual(steps.map(idsOf))
+			expect(found.text).toContain(".react(RemindAgain, ")
+		})
+	)
+
 	it.effect("a story runs a reaction on an event, twice, and asserts a refusal", () =>
 		Effect.gen(function* () {
 			/** The setup's events, named. */

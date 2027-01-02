@@ -561,9 +561,7 @@ const runTaken = (decision: Decision, time: number) =>
 				outcome,
 				filters: [] as ReadonlyArray<FilterExpr<Registry.Any>>,
 			}))
-		: runDecision({ model: decision.model!, input: decision.input, snapshot: decision.snapshot }, time, {
-				seed: commandSeed(decision.plan.command, decision.input, time),
-			})
+		: runDecision({ model: decision.model!, input: decision.input, snapshot: decision.snapshot }, time, { derivedSeed: true })
 
 /** The step a decision records: a reaction's input is its trigger's id. */
 const stepOf = (decision: Decision, time: number, outcome: Outcome): Step => ({
@@ -587,9 +585,9 @@ interface Effects {
 /**
  * Runs one command on the store in context, its context captured at
  * `snapshot` and its clock standing at `time` (shared with `Replicas.ts`).
- * With `options.seed`, its events draft with that seed (their occurrence
- * nonces and salts), so a run repeated appends the same ids; without, each run
- * draws its own.
+ * With `options.derivedSeed`, its events draft with a seed derived from the
+ * command's name, its input and `time` (their occurrence nonces and salts), so
+ * a run repeated appends the same ids; without, each run draws its own.
  *
  * **Example** (Deciding a command against a given snapshot)
  *
@@ -613,7 +611,7 @@ interface Effects {
 export const runDecision = (
 	decision: Pick<Decision, "input" | "snapshot"> & { readonly model: Pick<CommandModel, "command"> },
 	time: number,
-	options: { readonly seed?: Uint8Array } = {}
+	options: { readonly derivedSeed?: boolean } = {}
 ) =>
 	Effect.gen(function* () {
 		const filters: Array<FilterExpr<Registry.Any>> = []
@@ -634,11 +632,11 @@ export const runDecision = (
 			),
 			// The clock the store stamps `occurredAt` from.
 			Effect.provideService(Clock.Clock, fixedClock(time)),
-			// A seed given: the run drafts with it, at its logical time, as a reaction's run drafts with its trigger's.
-			options.seed === undefined
+			// A derived seed: the run drafts with it, at its logical time, as a reaction's run drafts with its trigger's.
+			options.derivedSeed !== true
 				? (effect) => effect
 				: Effect.provideService(ReactionRun, {
-						seed: options.seed,
+						seed: commandSeed(decision.model.command.name, decision.input, time),
 						occurredAt: DateTime.makeUnsafe(EPOCH + time * 1000),
 						start: () => Effect.void,
 					}),
@@ -1101,7 +1099,7 @@ export const replay = <A, E>(
 			yield* runDecision(
 				{ model: { command }, input: step.input as Readonly<Record<string, unknown>>, snapshot: step.snapshot },
 				step.time,
-				{ seed: commandSeed(step.plan.command, step.input, step.time) }
+				{ derivedSeed: true }
 			)
 		}
 		return yield* then

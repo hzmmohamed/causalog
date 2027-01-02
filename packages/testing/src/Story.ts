@@ -25,7 +25,8 @@
  *   effect (names nothing).
  * - **When** runs the command as the explorer does (`Explore.runDecision`):
  *   its logical time is how many earlier accepted commands had the same name
- *   and input, and `{ stale: n }` decides it against the store as it was `n`
+ *   and input, its seed derives from both and that time (so an occurrence has
+ *   the id the explorer gave it), and `{ stale: n }` decides it against the store as it was `n`
  *   commands back (the given counts as the first position). An input value
  *   `Story.ref(name)` is the id of a named event, anywhere in the input. The
  *   first `when` of a command and input runs at logical time 0, as the givens
@@ -727,7 +728,7 @@ export const play = <Reg extends Registry.Any, Commands extends AnyCommandDefini
 			const before = yield* storedEvents(registry)
 			// The input is decoded, as `Commands.run` takes it; the command's run takes it encoded.
 			const encoded = (yield* Effect.orDie(encodeInput(command, input))) as Readonly<Record<string, unknown>>
-			const { outcome } = yield* Explore.runDecision({ model: { command }, input: encoded, snapshot }, time)
+			const { outcome } = yield* Explore.runDecision({ model: { command }, input: encoded, snapshot }, time, { derivedSeed: true })
 			positions.push(yield* position)
 
 			// The picks the report prints (`#n`): an id field's index among its tag's events at the snapshot.
