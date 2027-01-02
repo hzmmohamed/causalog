@@ -410,7 +410,9 @@ describe("#218: the unit's events over WebSockets", () => {
 					const unit = yield* unitOn(storage)
 					const within = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provide(effect, unit)
 					const link: Link = { bridge: undefined }
-					const { port, pairs } = socketsPort(link)
+					// Set by the second set: what a socket is given as the port accepts it.
+					let onAccept: ((pair: Pair) => void) | undefined
+					const { port, pairs } = socketsPort(link, (pair) => onAccept?.(pair))
 					// @ts-expect-error #218: not built yet
 					const making: Making = Do.Subscriptions.make(library, { sockets: port, filter: byDesk() })
 					const bridge = yield* within(making)
@@ -445,14 +447,19 @@ describe("#218: the unit's events over WebSockets", () => {
 					const expected = (yield* within(subscribed(everything, { until: whole.at(-1)!.id }))).map(shape)
 					expect(whole).toEqual(expected)
 
-					// Second set: cut before its first message; without a position, from the beginning.
+					// Second set: cut before its first message; without a position, from the beginning. The network drops as
+					// the object sends its first message, so the backlog page is lost on the way, however fast it is sent.
 					const before = pairs.length
+					onAccept = (pair) => {
+						pair.deliverEvents = 0
+						pair.onSend = () => pair.cut()
+					}
 					const early = yield* listen(connect({}))
 					yield* eventually("the second socket is open", () => pairs.length === before + 1)
+					onAccept = undefined
 					const lost = pairs[before]!
-					lost.deliverEvents = 0
-					lost.cut()
 					yield* Fiber.await(early.fiber)
+					expect(lost.open).toBe(false)
 					expect(early.got).toEqual([])
 					const fresh = yield* listen(connect({}))
 					yield* eventually("all 12", () => fresh.got.length >= 12)
