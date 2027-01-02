@@ -221,7 +221,6 @@ const saysCommitCannotWait = (message: string | undefined): boolean =>
 describe("#215: one synchronous commit on a Durable Object", () => {
 	it.live.fails("#215: each write is one synchronous transaction, and subscribers hear it afterwards", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #215: not built yet
 			const sqlLayer: SqlLayer = Do.DurableObjectSql.layer
 			const shim = DurableObjectStorage.make()
 			const rec = recording(shim)
@@ -320,7 +319,6 @@ describe("#215: one synchronous commit on a Durable Object", () => {
 
 	it.live.fails("#215: an asynchronous step inside a commit aborts it", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #215: not built yet
 			const sqlLayer: SqlLayer = Do.DurableObjectSql.layer
 			const shim = DurableObjectStorage.make()
 			const rec = recording(shim)
@@ -397,7 +395,6 @@ describe("#215: one synchronous commit on a Durable Object", () => {
 
 	it.effect.fails("#215: a commit that fails leaves nothing and fails as it does on Node", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #215: not built yet
 			const sqlLayer: SqlLayer = Do.DurableObjectSql.layer
 
 			// The object's database is a file, so a second connection can add the trigger the shim would not take.
@@ -484,7 +481,6 @@ describe("#215: one synchronous commit on a Durable Object", () => {
 
 	it.effect.fails("#215: of two appends on one context exactly one wins", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #215: not built yet
 			const sqlLayer: SqlLayer = Do.DurableObjectSql.layer
 			const shim = DurableObjectStorage.make()
 			const rec = recording(shim)
