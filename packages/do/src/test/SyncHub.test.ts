@@ -4,8 +4,7 @@
  *
  * ```text
  * SyncHub.make(registry, { admit, receive, backupSafe, clockAhead? }): { fetch }
- *   the options are Sync.layerHub's (@causalog/sync/hub), judged the same way; without admit and receive
- *   ({ backupSafe, clockAhead? }, Sync.layerHubTrusted's), a trusted hub, as the recorded traffic's
+ *   the options are Sync.layerHub's (@causalog/sync/hub), judged the same way
  *   fetch(request: Request): Effect<Response, E, Store.Hub | Authentication.Service>
  *     the sync RPCs over HTTP, as Sync.http sends them, answered on the unit's store (UnitStore.layer), each caller
  *     authenticated by the Authentication in context
@@ -407,9 +406,14 @@ describe("#222: the sync hub on a Durable Object", () => {
 		const { SyncHub } = await import("../sync.js")
 		await run(
 			Effect.gen(function* () {
-				// The recordings' hub: trusted (no admit or receive, as Sync.layerHubTrusted), the head backup-safe, no
-				// claimed time checked against its clock.
-				const options = { backupSafe: BackupSafe.atHead, clockAhead: false as const }
+				// The recordings' hub: everything admitted and served, the head backup-safe, no claimed time checked
+				// against its clock (they were recorded at 2026-01-01 on a clock at 0).
+				const options = {
+					admit: Admission.make(libraryRegistry, { standing: () => Effect.succeed(Admission.everything) }),
+					receive: Receive.everything,
+					backupSafe: BackupSafe.atHead,
+					clockAhead: false as const,
+				}
 				const window = recordedVersions().filter((v) => v >= MINIMUM_PROTOCOL_VERSION && v <= PROTOCOL_VERSION)
 				expect(window).toContain(PROTOCOL_VERSION)
 				let replayed = 0
