@@ -17,10 +17,13 @@ mistakes it prevents).
   value or a row, 100 levels of expression, each with the page it comes from.
 - `DurableObjectSql.layer({ storage })` is a `SqlClient` over the object's storage, built on
   `@effect/sql-sqlite-do`. `Sqlite.layerDurableObject(registry)` of `@causalog/sqlite` runs on it unchanged.
-  `sql.withTransaction` sends no transaction SQL: it runs inside `storage.transaction()`, and a failure discards all
-  its writes. A statement the object refuses fails with a `SqlError`. A transaction inside another is not
-  supported yet: it fails at once with a `SqlError` saying so, and since the store's append runs its own, so do two
-  appends inside one `sql.withTransaction`. Nesting comes with the store's synchronous commit (#215).
+  `sql.withTransaction` sends no transaction SQL: it is one synchronous commit, its effect run to its end inside one
+  `storage.transactionSync()`, so no other task of the object runs between its first statement and its last, and a
+  failure discards all its writes. Every write of the store (an append, a replicated chain, a delete, a rewrite's
+  swap) commits this way, and subscribers hear it once the commit has returned. A transaction inside another is a
+  nested `transactionSync`: when it fails it discards only its own writes. A commit cannot wait: a step inside it
+  that is not synchronous (a promise, a sleep) stops it with a defect saying so, and nothing it wrote is kept. A
+  statement the object refuses fails with a `SqlError`.
 - `@causalog/do/testing` is Node only. `DurableObjectStorage.make()` gives that storage over `node:sqlite`, in
   memory or in a file (`make({ filename })`), and refuses what the object refuses: `BEGIN`, `COMMIT`, `ROLLBACK` and
   `SAVEPOINT` (a transaction is `transactionSync` or `transaction`), and a statement, a value or a row over a limit.

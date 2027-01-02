@@ -572,6 +572,30 @@ describe("DurableObjectSql: what else the synchronous commit does", () => {
 		)
 	)
 
+	it.live("two appends inside one sql.withTransaction commit together, or neither does", () =>
+		Effect.gen(function* () {
+			const shim = DurableObjectStorage.make()
+			const rec = recording(shim)
+			yield* Effect.gen(function* () {
+				const sql = yield* SqlClient.SqlClient
+				const store = yield* EventStore
+				rec.reset()
+				yield* sql.withTransaction(Effect.andThen(store.append(projectWith("Bridge", [], 0)), store.append(projectWith("Tunnel", [], 1))))
+				expect(rec.commits()).toBe(1)
+				expect(yield* storedIds).toHaveLength(2)
+				const failed = yield* Effect.exit(
+					sql.withTransaction(
+						Effect.andThen(store.append(projectWith("Viaduct", [], 2)), Effect.andThen(store.append(projectWith("Pier", [], 3)), Effect.fail(new Boom({ step: "after both" }))))
+					)
+				)
+				expect(Exit.isFailure(failed)).toBe(true)
+				expect(yield* storedIds).toHaveLength(2)
+				expect(rec.asyncTransactions()).toBe(0)
+			}).pipe(Effect.provide(storeOver(Do.DurableObjectSql.layer({ storage: rec.storage }))))
+			shim.close()
+		})
+	)
+
 	it.live("a commit the storage refuses fails with a SqlError", () =>
 		Effect.gen(function* () {
 			const shim = DurableObjectStorage.make()
