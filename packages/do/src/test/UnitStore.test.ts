@@ -18,7 +18,7 @@ import { Cause, DateTime, Effect, Exit, Layer, Logger, References, Schema as S, 
 import { differential } from "@causalog/testing/store"
 import { Deployment, EventStore, Model, Registry } from "causalog"
 import { DraftEventChain, EventStoreReader, EventStoreWriter, Prunable, Sequenced, sequencePosition } from "causalog/store"
-import { hashEvent } from "causalog/store/authoring"
+import { AliasTable, hashEvent } from "causalog/store/authoring"
 import { DeviceLedger, QuarantineStore, SyncInbox, SyncStatus } from "causalog/sync-ports"
 import * as Do from "../index.js"
 import { DurableObjectStorage } from "../testing.js"
@@ -157,10 +157,10 @@ const namesSize = (text: string, mb: number) =>
 	numbersIn(text).some((n) => (n >= mb * 1_000_000 && n < (mb + 0.5) * 1_000_000) || (n >= mb - 0.5 && n <= mb + 0.5 && /MB|MiB/.test(text)))
 
 /** The 8 MB row limit, as a message may write it. */
-const namesRowLimit = (text: string) => /\b8 ?MB\b|\b8 ?MiB\b|8,388,608|8388608/.test(text)
+const namesRowLimit = (text: string) => /(?<![\d.])8(?:\.0+)? ?Mi?B\b|8,388,608|8388608/.test(text)
 
 /** The 10 GB object limit, as a message may write it. */
-const namesObjectLimit = (text: string) => /\b10 ?GB\b|10,000,000,000|10000000000/.test(text)
+const namesObjectLimit = (text: string) => /(?<![\d.])10(?:\.0+)? ?GB\b|10,000,000,000|10000000000/.test(text)
 
 /**
  * A storage around `inner` that reports `size()` as its database's size, and, while `full()` holds, refuses every
@@ -181,17 +181,19 @@ const reporting = (inner: ObjectStorage, size: () => number, full: () => boolean
 })
 
 /**
- * A storage around `inner` whose next commit that inserts into the events table is rolled back at its end, while
- * `armed` holds: the write runs whole, then the object discards it.
+ * A storage around `inner` whose next commit that inserts into the events table `table` is rolled back at its end,
+ * while `armed` holds: the write runs whole, then the object discards it.
  */
-const rollingBack = (inner: ObjectStorage) => {
+const rollingBack = (inner: ObjectStorage, table: string) => {
+	const escaped = table.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+	const insertsIntoTable = new RegExp(`INSERT\\b[\\s\\S]*\\bINTO\\s+"?${escaped}"?\\s`, "i")
 	let armed = false
 	let inserted = false
 	let depth = 0
 	const storage: ObjectStorage = {
 		sql: {
 			exec: (query, ...bindings) => {
-				if (depth > 0 && /INSERT\b[\s\S]*\bINTO\s+"?events"?\s/i.test(query)) inserted = true
+				if (depth > 0 && insertsIntoTable.test(query)) inserted = true
 				return inner.sql.exec(query, ...bindings)
 			},
 			get databaseSize() {
@@ -252,7 +254,7 @@ describe("#217: the unit store", () => {
 				const UnitStore: UnitStoreCalls = Do.UnitStore
 
 				// The layer needs nothing but the storage, and provides every service of a hub's store: its type says so, and
-				// each public one is there (the alias table has no public tag).
+				// each of the ten is there.
 				const storage = yield* freshStorage
 				const layer: Layer.Layer<Store.Hub, unknown, never> = UnitStore.layer(notes, { storage })
 				const services: Context.Context<Store.Hub> = yield* Layer.build(layer)
@@ -262,6 +264,7 @@ describe("#217: the unit store", () => {
 					writer: EventStoreWriter,
 					sequenced: Sequenced,
 					prunable: Prunable,
+					aliases: AliasTable,
 					inbox: SyncInbox,
 					status: SyncStatus,
 					ledger: DeviceLedger,
@@ -419,7 +422,7 @@ describe("#217: the unit store", () => {
 			// @ts-expect-error #217: not built yet
 			const UnitStore: UnitStoreCalls = Do.UnitStore
 
-			const { storage, arm } = rollingBack(yield* freshStorage)
+			const { storage, arm } = rollingBack(yield* freshStorage, UnitStore.describe().table)
 			const signals: Array<Wake.Signal> = []
 			/** What the store held when each signal came. */
 			const seenAtSignal: Array<number> = []
@@ -555,12 +558,14 @@ describe("#217: the unit store", () => {
 					}).pipe(Effect.provide(Layer.fresh(UnitStore.layer(notes, { storage }))))
 				})
 
-			// At 8.1 GB: the first append logs one warning naming the size and the 10 GB limit, the next 20 none.
+			// At 8.1 GB: opening logs nothing, the first append logs one warning naming the size and the 10 GB limit, the next 20 none.
 			const nearlyFull = yield* warningsOf(appendsAt(8_100_000_000))
 			const atEight = nearlyFull.value
-			expect(nearlyFull.warnings.length + atEight.first.length).toBe(1)
-			const warning = [...nearlyFull.warnings, ...atEight.first][0]!
-			expect(/8\.1 ?GB|8,100,000,000|8100000000/.test(warning)).toBe(true)
+			// Opening the unit logs nothing; the first append logs exactly one.
+			expect(nearlyFull.warnings).toEqual([])
+			expect(atEight.first).toHaveLength(1)
+			const warning = atEight.first[0]!
+			expect(/(?<![\d.])8\.10* ?GB\b|8,100,000,000|8100000000/.test(warning)).toBe(true)
 			expect(namesObjectLimit(warning)).toBe(true)
 			expect(atEight.rest).toEqual([])
 
