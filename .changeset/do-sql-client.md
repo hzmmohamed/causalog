@@ -5,9 +5,8 @@
 `DurableObjectSql.layer({ storage })`: a `SqlClient` over a Durable Object's SQL storage (C03), built on
 `@effect/sql-sqlite-do` 4.2.1, now a dependency. `effect` becomes a peer dependency.
 
-- The SQLite store runs on it unchanged: `Sqlite.layerDurableObject(registry)` of `@causalog/sqlite` over
-  `DurableObjectSql.layer({ storage: ctx.storage })`. It passes the whole conformance suite on the Node shim of
-  `@causalog/do/testing`.
+- The SQLite store runs on it unchanged, and the unit store (`UnitStore.layer`) is built on it. It passes the whole
+  conformance suite on the Node shim of `@causalog/do/testing`.
 - `sql.withTransaction` sends no `BEGIN`, `SAVEPOINT` or `COMMIT`, which the object refuses: it runs inside
   `storage.transaction()`, keeps what the effect wrote when it succeeds, and discards all of it when it fails, the
   failure coming out as it went in.

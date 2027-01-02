@@ -246,11 +246,10 @@ interface UnitStoreCalls {
 // ---------------------------------------------------------------------------
 
 describe("#217: the unit store", () => {
-	it.live.fails(
+	it.live(
 		"#217: one layer builds the store of a Durable Object from its storage",
 		() =>
 			Effect.gen(function* () {
-				// @ts-expect-error #217: not built yet
 				const UnitStore: UnitStoreCalls = Do.UnitStore
 
 				// The layer needs nothing but the storage, and provides every service of a hub's store: its type says so, and
@@ -308,9 +307,8 @@ describe("#217: the unit store", () => {
 		60_000
 	)
 
-	it.live.fails("#217: a unit written by a newer version is refused and left as it was", () =>
+	it.live("#217: a unit written by a newer version is refused and left as it was", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #217: not built yet
 			const UnitStore: UnitStoreCalls = Do.UnitStore
 
 			// What the store's code says of its layout, without a storage, and what a manifest records of it.
@@ -364,9 +362,8 @@ describe("#217: the unit store", () => {
 		}).pipe(Effect.scoped)
 	)
 
-	it.live.fails("#217: after a restore under a new epoch, positions from before are refused", () =>
+	it.live("#217: after a restore under a new epoch, positions from before are refused", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #217: not built yet
 			const UnitStore: UnitStoreCalls = Do.UnitStore
 
 			const dir = yield* scratchDir
@@ -417,9 +414,8 @@ describe("#217: the unit store", () => {
 		}).pipe(Effect.scoped)
 	)
 
-	it.live.fails("#217: onAppended runs once after each commit that stored something", () =>
+	it.live("#217: onAppended runs once after each commit that stored something", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #217: not built yet
 			const UnitStore: UnitStoreCalls = Do.UnitStore
 
 			const { storage, arm } = rollingBack(yield* freshStorage, UnitStore.describe().table)
@@ -486,9 +482,8 @@ describe("#217: the unit store", () => {
 		}).pipe(Effect.scoped)
 	)
 
-	it.live.fails("#217: an event too large for a Durable Object is refused by name before anything is written", () =>
+	it.live("#217: an event too large for a Durable Object is refused by name before anything is written", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #217: not built yet
 			const UnitStore: UnitStoreCalls = Do.UnitStore
 
 			const storage = yield* freshStorage
@@ -540,9 +535,8 @@ describe("#217: the unit store", () => {
 		}).pipe(Effect.scoped)
 	)
 
-	it.live.fails("#217: a unit says when it is nearly full", () =>
+	it.live("#217: a unit says when it is nearly full", () =>
 		Effect.gen(function* () {
-			// @ts-expect-error #217: not built yet
 			const UnitStore: UnitStoreCalls = Do.UnitStore
 
 			/** The warnings of building a unit reporting `size` bytes and appending to it 21 times, after the first and in all. */

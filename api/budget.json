@@ -16,8 +16,8 @@
 		"members": 10
 	},
 	"@causalog/do": {
-		"total": 8,
-		"members": 13
+		"total": 9,
+		"members": 18
 	},
 	"@causalog/kv": {
 		"total": 10,
@@ -45,7 +45,7 @@
 	},
 	"@causalog/sqlite": {
 		"total": 2,
-		"members": 6
+		"members": 7
 	},
 	"@causalog/sync": {
 		"total": 47,

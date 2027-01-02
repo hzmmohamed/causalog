@@ -1,22 +1,35 @@
 # @causalog/do
 
-[causalog](../causalog#readme) on a Cloudflare Durable Object. It holds the port, the part of a SQLite-backed object's
-`ctx.storage` that causalog calls, with the object's limits, a `SqlClient` over that storage, on which the SQLite
-store runs, and a Node stand-in for the storage that tests run on.
+[causalog](../causalog#readme) on a Cloudflare Durable Object. It holds the unit store, one whole causalog store on
+one object (`UnitStore.layer`, the one way to put a store on a Durable Object), the port, the part of a SQLite-backed
+object's `ctx.storage` that causalog calls, with the object's limits, a `SqlClient` over that storage, and a Node
+stand-in for the storage that tests run on.
 
 ```sh
-npm install @causalog/do
+npm install causalog @causalog/do @causalog/sqlite effect
 ```
 
 Coding agents: read `node_modules/causalog/AGENTS.md` first (the rules of the API, a complete model, the
 mistakes it prevents).
 
+- `UnitStore.layer(registry, { storage, epoch?, onAppended? })` is the store of a Durable Object, from its
+  `ctx.storage` and nothing else: the hub's services (`Store.Hub`: `EventStore`, `Sequenced`, `Prunable`, the alias
+  table, `SyncInbox`, `SyncStatus`, the device ledger and the quarantine), over `DurableObjectSql.layer`. It fits the
+  object's limits: an event whose row would be over 8 MB is refused by name (`StorageRejected`, with its tag and
+  size) before anything is written; past 8 GB the unit logs a warning, once each time the object wakes; at 10 GB, the most one object stores,
+  every write is refused with `StorageRejected` naming it, and reads still answer. One object is one writer, so a
+  unit serves about 1,000 requests a second. `epoch` (default 1) is part of every position the unit issues: after a
+  point-in-time restore of the object, the deploy raises it, so positions issued after the restore point, naming
+  events the restore took away, are refused with `PositionFromAnotherInstance`. `onAppended` runs after each commit
+  that stored something, with its last position and tags. `UnitStore.describe()` is the layout a deployment manifest
+  records (`Deployment.manifest(model, { store: UnitStore.describe() })`); a unit a newer build wrote refuses to
+  open with `StoreLayoutTooNew`, and is left as it was.
 - `@causalog/do` loads no Node built-in, so a Worker bundles it. It exports the port's types
   (`DurableObjectStorage`, `SqlStorage`, `SqlStorageCursor`, `SqlStorageValue`, `DurableObjectTransaction`), which
   an object's `ctx.storage` already is, and `Limits`: 100 bound parameters and 100,000 bytes a statement, 8 MB a
   value or a row, 100 levels of expression, each with the page it comes from.
 - `DurableObjectSql.layer({ storage })` is a `SqlClient` over the object's storage, built on
-  `@effect/sql-sqlite-do`. `Sqlite.layerDurableObject(registry)` of `@causalog/sqlite` runs on it unchanged.
+  `@effect/sql-sqlite-do`, on which the unit store runs.
   `sql.withTransaction` sends no transaction SQL: it is one synchronous commit, its effect run to its end inside one
   `storage.transactionSync()`, so no other task of the object runs between its first statement and its last, and a
   failure discards all its writes. Every write of the store (an append, a replicated chain, a delete, a rewrite's
@@ -43,13 +56,40 @@ export const weight = storage.sql.exec<{ weight: number }>("SELECT weight FROM p
 storage.close()
 ```
 
-The SQLite store on an object's storage (in a test, the shim's):
+The unit store of a Durable Object, in its class (in a Worker, `extends DurableObject` of `cloudflare:workers`,
+whose constructor takes `ctx` and `env`):
 
 ```ts example
-import { Effect, Layer, Schema as S } from "effect"
-import { DurableObjectSql } from "@causalog/do"
+import { Effect, ManagedRuntime, Schema as S } from "effect"
+import { UnitStore, type DurableObjectStorage } from "@causalog/do"
+import { EventStore, Model, Registry } from "causalog"
+import type { Store } from "causalog/store"
+
+const parcels = Registry.define({
+  Shipping: { ParcelRegistered: { payload: { ref: S.String }, oneFactPer: ["ref"] } },
+})
+const kit = Model.kit(parcels)
+
+export class ShippingUnit {
+  // Built once per wake of the object. The deploy raises UNIT_EPOCH after a point-in-time restore.
+  readonly runtime: ManagedRuntime.ManagedRuntime<Store.Hub, UnitStore.LayerError>
+
+  constructor(ctx: { readonly storage: DurableObjectStorage }, env: { readonly UNIT_EPOCH?: string }) {
+    this.runtime = ManagedRuntime.make(UnitStore.layer(parcels, { storage: ctx.storage, epoch: Number(env.UNIT_EPOCH ?? "1") }))
+  }
+
+  registered(): Promise<number> {
+    return this.runtime.runPromise(Effect.flatMap(EventStore, (events) => events.count(kit.Filter.tag("ParcelRegistered"))))
+  }
+}
+```
+
+In a test, the storage is the shim's:
+
+```ts example
+import { Effect, Schema as S } from "effect"
+import { UnitStore } from "@causalog/do"
 import { DurableObjectStorage } from "@causalog/do/testing"
-import { Sqlite } from "@causalog/sqlite"
 import { EventStore, Model, Registry } from "causalog"
 
 const parcels = Registry.define({
@@ -57,13 +97,12 @@ const parcels = Registry.define({
 })
 
 const storage = DurableObjectStorage.make()
-const store = Sqlite.layerDurableObject(parcels).pipe(Layer.provide(DurableObjectSql.layer({ storage })))
 
 export const registered = Effect.flatMap(EventStore, (events) =>
   events.count(Model.kit(parcels).Filter.tag("ParcelRegistered"))
-).pipe(Effect.provide(store))
+).pipe(Effect.provide(UnitStore.layer(parcels, { storage })))
 ```
 
-The entries' API is in `api/causalog-do.api.md`. Peer dependency: `effect`. `@causalog/sqlite` is what runs on the client.
+The entries' API is in `api/causalog-do.api.md`. Peer dependencies: `effect`, `causalog` and `@causalog/sqlite`, whose SQLite store the unit store runs.
 
 MIT — see [LICENSE](./LICENSE).

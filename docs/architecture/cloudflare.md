@@ -69,8 +69,11 @@ Installed: `@effect/sql-pg` and `@effect/sql-sqlite-node`, and, since C03 (#214)
 dependency of `@causalog/do`. No D1, WASM or libsql driver, and no Miniflare, workerd, wrangler or
 `vitest-pool-workers`.
 
-`@effect/sql-sqlite-do` is the Durable Object client, and `DurableObjectSql.layer({ storage })` of `@causalog/do` is
-it over the object's native `ctx.storage`, with the client's `withTransaction` replaced (C04, #215). The adopted
+`@effect/sql-sqlite-do` is the Durable Object client. The store of an object is `UnitStore.layer(registry, { storage })`
+of `@causalog/do` (C06, #217): the SQLite store over `DurableObjectSql.layer`, with 100 bound parameters, an event's
+row refused by name over 8 MB, a warning past 8 GB, the object's 10 GB named when it is full, and an epoch for
+restores (`operations.md` §1). `DurableObjectSql.layer({ storage })` is the client over the object's native
+`ctx.storage`, with the client's `withTransaction` replaced (C04, #215). The adopted
 client opens `storage.transaction()` and parks its callback on a promise while the effect runs on the fibre; a nested
 call opens a nested `storage.transaction()`, which over the Node shim of `@causalog/do/testing` deadlocks, because
 the inner call resumes outside the outer one's async context. `DurableObjectSql.layer` instead makes each

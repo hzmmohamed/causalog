@@ -1,6 +1,6 @@
 /**
  * A `SqlClient` over a Durable Object's SQL storage, built on `@effect/sql-sqlite-do`. The SQLite store runs on it
- * unchanged: `Sqlite.layerDurableObject(registry)` over `DurableObjectSql.layer({ storage: ctx.storage })`.
+ * unchanged, and the store of an object, `UnitStore.layer`, is built on it.
  *
  * @since 0.1.0
  * @experimental
@@ -44,21 +44,18 @@ export interface Options {
  * `afterCommit` callbacks run, and the interrupt comes after. A statement the object refuses (over 100 bound parameters, a value over 8 MiB,
  * transaction SQL) fails with a `SqlError`, and the client answers the next one.
  *
- * **Example** (The SQLite store of a Durable Object)
+ * **Example** (A query on the object's storage)
  *
  * ```ts
- * import { Layer, Schema as S } from "effect"
+ * import { Effect } from "effect"
+ * import { SqlClient } from "effect/sql"
  * import { DurableObjectSql, type DurableObjectStorage } from "@causalog/do"
- * import { Sqlite } from "@causalog/sqlite"
- * import { Registry } from "causalog"
  *
- * const parcels = Registry.define({
- *   Shipping: { ParcelRegistered: { payload: { ref: S.String }, oneFactPer: ["ref"] } },
- * })
- *
- * // `storage` is the object's `ctx.storage`.
- * export const storeOf = (storage: DurableObjectStorage) =>
- *   Sqlite.layerDurableObject(parcels).pipe(Layer.provide(DurableObjectSql.layer({ storage })))
+ * // `storage` is the object's `ctx.storage`. The object's causalog store is `UnitStore.layer`, built on this client.
+ * export const shelves = (storage: DurableObjectStorage) =>
+ *   Effect.flatMap(SqlClient.SqlClient, (sql) => sql<{ readonly shelf: string }>`SELECT shelf FROM shelves`).pipe(
+ *     Effect.provide(DurableObjectSql.layer({ storage }))
+ *   )
  * ```
  *
  * **Example** (Two writes in one commit)
