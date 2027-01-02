@@ -776,7 +776,7 @@ export interface WakeAlarms {
 	readonly NEAR: CloudWatch.Alarm
 	/** Fires when the ANALYTIC queue's oldest message has been over its age limit for two minutes in a row. */
 	readonly ANALYTIC: CloudWatch.Alarm
-	/** Each fires when its dead-letter queue holds as many messages as its limit, 1 unless given. */
+	/** Each fires when its dead-letter queue holds at least as many messages as its limit, 1 unless given. */
 	readonly deadLetters: {
 		readonly INTERACTIVE: CloudWatch.Alarm
 		readonly NEAR: CloudWatch.Alarm

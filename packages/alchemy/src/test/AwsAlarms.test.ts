@@ -249,7 +249,7 @@ describe("CausalogAws.alarms: the dead-letter limit", () => {
 		})
 	)
 
-	it.effect("a dead-letter limit under 1 is refused", () =>
+	it.effect("a dead-letter limit that isn't a whole number of at least 1 is refused", () =>
 		Effect.gen(function* () {
 			for (const limit of [0, 1.5]) {
 				const refused = yield* Effect.exit(
