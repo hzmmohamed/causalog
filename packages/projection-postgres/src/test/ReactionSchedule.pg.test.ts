@@ -72,7 +72,7 @@ const eventsOf = (tag: "DayStarted" | "DayClosed") =>
 	)
 
 describePg("a schedule over Postgres", () => {
-	it.live.fails(
+	it.live(
 		"#674: a reaction to a schedule runs once per period over Postgres",
 		() =>
 			ProjectorTesting.withScratchSchema("reaction_schedule", (schema) =>
@@ -105,9 +105,7 @@ describePg("a schedule over Postgres", () => {
 										})) as typeof inner.append,
 								}))
 							)
-							// @ts-expect-error #674: not built yet
 							const daily = Reaction.schedule("DayStarted", { events: registry, every: "1 second" })
-							// @ts-expect-error #674: not built yet
 							const schedules = yield* open(Reaction.layerSchedules([daily]).pipe(Layer.provide(flaky)), store.context)
 							const close = Reaction.make("CloseDay", {
 								on: Filter.tag("DayStarted"),

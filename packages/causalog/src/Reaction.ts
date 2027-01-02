@@ -35,6 +35,8 @@ import type { StoredEvent } from "./Event.js"
 import type { FilterExpr, RegistryOfFilter, TagsOfFilter } from "./LineageEventFilter.js"
 import type { Position, SubscribeFrom } from "./Position.js"
 
+export { layerSchedules, schedule, type Scheduled } from "./ReactionSchedule.js"
+
 /**
  * A reaction, made by {@link make} and run by {@link layer}: its name, its filter, where a first start begins, and
  * its run. `E` and `R` are its run's failures and services.

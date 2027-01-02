@@ -8,7 +8,7 @@
  * TestClock's; a second replica's clock runs 400 ms ahead of it.
  */
 import { describe, expect, it } from "@effect/vitest"
-import { Clock, Context, Cron, DateTime, Effect, Exit, Layer, Schema as S, Scope, Stream } from "effect"
+import { Cause, Clock, Context, Cron, DateTime, Effect, Exit, Layer, Schema as S, Scope, Stream } from "effect"
 import { TestClock } from "effect/testing"
 
 import { DraftEventChain } from "../DraftEventChain.js"
@@ -114,7 +114,7 @@ const appendDay = (iso: string) =>
 	)
 
 describe("#674: schedules, one event per period", () => {
-	it.effect.fails("#674: two replicas' schedules record one event per period", () =>
+	it.effect("#674: two replicas' schedules record one event per period", () =>
 		Effect.gen(function* () {
 			// Daily: two layers on one store, one's clock 400 ms ahead of the other's.
 			yield* TestClock.setTime(Date.parse("2027-01-01T12:00:00Z"))
@@ -122,9 +122,7 @@ describe("#674: schedules, one event per period", () => {
 			const clock = yield* Clock.Clock
 			const replicas = []
 			for (const replicaClock of [undefined, ahead(clock, 400)]) {
-				// @ts-expect-error #674: not built yet
 				const daily = Reaction.schedule("DayStarted", { events: registry, every: "1 day" })
-				// @ts-expect-error #674: not built yet
 				replicas.push(yield* open(Reaction.layerSchedules([daily]), store, replicaClock))
 			}
 			yield* settle
@@ -153,9 +151,7 @@ describe("#674: schedules, one event per period", () => {
 			const mondays = Cron.parseUnsafe("0 9 * * 1", "Africa/Cairo")
 			const weekReplicas = []
 			for (const replicaClock of [undefined, ahead(clock, 400)]) {
-				// @ts-expect-error #674: not built yet
 				const weekly = Reaction.schedule("WeekStarted", { events: registry, every: mondays })
-				// @ts-expect-error #674: not built yet
 				weekReplicas.push(yield* open(Reaction.layerSchedules([weekly]), weekStore, replicaClock))
 			}
 			yield* settle
@@ -174,7 +170,7 @@ describe("#674: schedules, one event per period", () => {
 		})
 	)
 
-	it.effect.fails("#674: after a stop, a schedule records the periods it missed", () =>
+	it.effect("#674: after a stop, a schedule records the periods it missed", () =>
 		Effect.gen(function* () {
 			const recorded = (missed: "latest" | undefined, holdsFirst: boolean) =>
 				Effect.gen(function* () {
@@ -182,9 +178,7 @@ describe("#674: schedules, one event per period", () => {
 					const store = yield* openStore
 					if (holdsFirst) yield* appendDay("2027-01-01T00:00:00Z").pipe(Effect.provide(store))
 					const options = missed === undefined ? {} : { missed }
-						// @ts-expect-error #674: not built yet
 						const daily = Reaction.schedule("DayStarted", { events: registry, every: "1 day", ...options })
-						// @ts-expect-error #674: not built yet
 						const opened = yield* open(Reaction.layerSchedules([daily]), store)
 					yield* settle
 					// An hour on, short of the next day: nothing more is due.
@@ -209,7 +203,7 @@ describe("#674: schedules, one event per period", () => {
 		})
 	)
 
-	it.fails("#674: a schedule refuses a tag that would not be one event per period", () => {
+	it("#674: a schedule refuses a tag that would not be one event per period", () => {
 		const refusal = (make: () => unknown): string => {
 			try {
 				make()
@@ -219,34 +213,111 @@ describe("#674: schedules, one event per period", () => {
 			throw new Error("Reaction.schedule did not throw")
 		}
 		// Each refusal names the tag and what to declare.
-		// @ts-expect-error #674: not built yet
 		const occurrence = refusal(() => Reaction.schedule("NoticePosted", { events: registry, every: "1 day" }))
 		expect(occurrence).toContain("NoticePosted")
 		expect(occurrence).toContain('oneFactPer: ["bucket"]')
 
-		// @ts-expect-error #674: not built yet
 		const otherKey = refusal(() => Reaction.schedule("DeskOpened", { events: registry, every: "1 day" }))
 		expect(otherKey).toContain("DeskOpened")
 		expect(otherKey).toContain('oneFactPer: ["bucket"]')
 
-		// @ts-expect-error #674: not built yet
 		const noBucket = refusal(() => Reaction.schedule("HourStarted", { events: registry, every: "1 day" }))
 		expect(noBucket).toContain("HourStarted")
 		expect(noBucket).toContain("bucket")
 
-		// @ts-expect-error #674: not built yet
 		const backlink = refusal(() => Reaction.schedule("LoanDayStarted", { events: registry, every: "1 day" }))
 		expect(backlink).toContain("LoanDayStarted")
 		expect(backlink).toContain("backlink")
 
-		// @ts-expect-error #674: not built yet
 		const unknown = refusal(() => Reaction.schedule("MonthStarted" as never, { events: registry, every: "1 day" }))
 		expect(unknown).toContain("MonthStarted")
 
 		// An every of zero throws too.
-		// @ts-expect-error #674: not built yet
 		expect(() => Reaction.schedule("DayStarted", { events: registry, every: "0 millis" })).toThrow()
-		// @ts-expect-error #674: not built yet
 		expect(() => Reaction.schedule("DayStarted", { events: registry, every: "1 day" })).not.toThrow()
 	})
+})
+
+describe("schedules: the paths beside the criteria", () => {
+	const extra = Registry.define({
+		Opening: {
+			/** The rota a shift may follow. */
+			RotaPublished: { payload: { name: S.String }, oneFactPer: ["name"] },
+			/** A bucket and an optional backlink, which a schedule leaves out. */
+			ShiftStarted: { payload: { bucket: S.String }, backlinks: { rota: Registry.optional("RotaPublished") }, oneFactPer: ["bucket"] },
+			/** A bucket that is not a string. */
+			TickCounted: { payload: { bucket: S.Number }, oneFactPer: ["bucket"] },
+			/** A field beside the bucket, which a schedule has nothing to fill with. */
+			RotaStarted: { payload: { bucket: S.String, note: S.String }, oneFactPer: ["bucket"] },
+		},
+	})
+	const extraFilter = Model.kit(extra).Filter
+
+	it("refuses a bucket that is not a string, a field beside the bucket, and an unknown missed; allows an optional backlink", () => {
+		expect(() => Reaction.schedule("TickCounted", { events: extra, every: "1 hour" })).toThrow(/TickCounted.*not a string/)
+		expect(() => Reaction.schedule("RotaStarted", { events: extra, every: "1 hour" })).toThrow(/RotaStarted.*beside its bucket \(note\)/)
+		expect(() => Reaction.schedule("ShiftStarted", { events: extra, every: "1 hour", missed: "some" as never })).toThrow(/missed/)
+		expect(() => Reaction.schedule("ShiftStarted", { events: extra, every: "-1 hour" })).toThrow(/at least 1 millisecond/)
+		expect(Reaction.schedule("ShiftStarted", { events: extra, every: "1 hour", missed: "all" }).missed).toBe("all")
+	})
+
+	it.effect("refuses two schedules of one tag in one layer", () =>
+		Effect.gen(function* () {
+			const store = yield* Layer.build(Memory.layer(extra))
+			const hourly = Reaction.schedule("ShiftStarted", { events: extra, every: "1 hour" })
+			const exit = yield* Effect.exit(open(Reaction.layerSchedules([hourly, hourly]), store))
+			expect(Exit.isFailure(exit) && String(Cause.squash(exit.cause))).toContain("two schedules record ShiftStarted")
+		})
+	)
+
+	it.effect("a schedule that wakes late records the periods it slept through, oldest first", () =>
+		Effect.gen(function* () {
+			const hours = (missed: "all" | "latest") =>
+				Effect.gen(function* () {
+					yield* TestClock.setTime(Date.parse("2027-01-01T00:30:00Z"))
+					const store = yield* Layer.build(Memory.layer(extra))
+					const hourly = Reaction.schedule("ShiftStarted", { events: extra, every: "1 hour", missed })
+					// A host that is suspended: its clock reads `jump` later than the time its sleeps are counted in.
+					const base = yield* Clock.Clock
+					let jump = 0
+					const suspended: Clock.Clock = {
+						...ahead(base, 0),
+						currentTimeMillisUnsafe: () => base.currentTimeMillisUnsafe() + jump,
+						currentTimeMillis: Effect.map(base.currentTimeMillis, (now) => now + jump),
+					}
+					const opened = yield* open(Reaction.layerSchedules([hourly]), store, suspended)
+					yield* settle
+					// It sleeps until 01:00 and wakes at 04:00, past three starts.
+					jump = 3 * 3_600_000
+					yield* TestClock.adjust("30 minutes")
+					yield* settle
+					const shifts = yield* Effect.flatMap(EventStore, (s) => Stream.runCollect(s.query(extraFilter.tag("ShiftStarted")))).pipe(
+						Effect.provide(store)
+					)
+					yield* opened.close
+					return Array.from(shifts as Iterable<any>).map((event) => event.payload.bucket as string)
+				})
+			expect(yield* hours("all")).toEqual([
+				bucketOf("2027-01-01T00:00:00Z"),
+				bucketOf("2027-01-01T01:00:00Z"),
+				bucketOf("2027-01-01T02:00:00Z"),
+				bucketOf("2027-01-01T03:00:00Z"),
+				bucketOf("2027-01-01T04:00:00Z"),
+			])
+			expect(yield* hours("latest")).toEqual([bucketOf("2027-01-01T00:00:00Z"), bucketOf("2027-01-01T04:00:00Z")])
+		})
+	)
+
+	it.effect("a cron schedule opened on its instant records that period", () =>
+		Effect.gen(function* () {
+			yield* TestClock.setTime(Date.parse("2027-01-04T07:00:00Z")) // Monday, 09:00 in Cairo
+			const store = yield* openStore
+			const weekly = Reaction.schedule("WeekStarted", { events: registry, every: Cron.parseUnsafe("0 9 * * 1", "Africa/Cairo") })
+			const opened = yield* open(Reaction.layerSchedules([weekly]), store)
+			yield* settle
+			const weeks = yield* bucketsOf("WeekStarted").pipe(Effect.provide(store))
+			yield* opened.close
+			expect(weeks.map((week) => week.bucket)).toEqual([bucketOf("2027-01-04T07:00:00Z")])
+		})
+	)
 })
