@@ -73,7 +73,7 @@ So a test run needs no build, before or after an edit.
   changeset too, since the template copies it at build time.
 - **Names of constructors, layers and services.** A value constructor is `make` (`DraftEventChain.make`,
   `Command.make`); `Registry.define` is the one exception. A new Layer is `layer`, or `layer<Variant>` for a
-  variant (`Sqlite.layerDurableObject`, `Sqlite.layerTest`), not `…Live` or `to…`; sync's layers
+  variant (`Postgres.layerServerless`, `Sqlite.layerTest`), not `…Live` or `to…`; sync's layers
   follow it too (`PushScheduler.layer`, `Replicator.layer`, `PushWorker.layer`, `Sync.layerHubTrusted`). A service
   key (`Context.Service`, `Context.Reference`, `RpcMiddleware.Service`) is `"causalog/<Name>"` in every package,
   `<Name>` the service's name (`"causalog/EventStore"`, `"causalog/SyncServer"`). A few keys keep a package or

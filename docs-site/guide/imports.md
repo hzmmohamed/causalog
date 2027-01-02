@@ -35,7 +35,7 @@ the one that runs it.
 | `@causalog/postgres` | public | `Postgres`, `PostgresStoreOptions` | The Postgres store ([Deploying](./deploying)) |
 | `@causalog/sqlite` | public | `Sqlite`, `SqliteStoreOptions` | The SQLite store ([Stores](./stores)) |
 | `@causalog/kv` | public | `Kv`, `KvStoreOptions`, `KeyValueEntry` | The key-value store ([Stores](./stores)) |
-| `@causalog/do` | public | `DurableObjectStorage`, `SqlStorage`, `Limits` | A Cloudflare Durable Object's SQL storage, as causalog calls it, and its limits |
+| `@causalog/do` | public | `UnitStore`, `DurableObjectSql`, `DurableObjectStorage`, `SqlStorage`, `Limits` | The store of a Cloudflare Durable Object (`UnitStore.layer`), the object's SQL storage as causalog calls it, a `SqlClient` over it, and its limits |
 
 ## Serving, sync and the client
 

@@ -12,7 +12,8 @@ unchanged on the others.
 | Store | Package | Where it runs | Built with |
 |---|---|---|---|
 | Memory | `causalog/memory` | tests, a browser tab, a demo | `Memory.layer(registry, options?)` |
-| SQLite | `@causalog/sqlite` | a Node process, a Cloudflare Durable Object | `Sqlite.layer(registry, options?)`, or `Sqlite.layerDurableObject(registry, options?)` in a Durable Object, given a `SqlClient` |
+| SQLite | `@causalog/sqlite` | a Node process | `Sqlite.layer(registry, options?)`, given a `SqlClient` |
+| Unit | `@causalog/do` | a Cloudflare Durable Object | `UnitStore.layer(registry, { storage })`, given the object's `ctx.storage` |
 | Postgres | `@causalog/postgres` | a server or a Worker over Neon (the hub) | `Postgres.layer(registry, options?)`, given a `PgClient` ([Deploying](./deploying)) |
 | Key-value | `@causalog/kv` | a phone, a browser, anything with a synchronous key-value storage | `Kv.layer(registry, { backing })` |
 
@@ -44,10 +45,35 @@ export const Store = Sqlite.layer(registry, { tableName: "shipping_events" }).pi
 `tableName` names the store's table (its side tables are named after it). `maxBoundParameters` is the most
 parameters one statement binds. Inserts and id lookups are split to stay under it, and a read, count, subscription,
 reducer or conflict check whose filter would bind more binds its values as one JSON array instead, so a filter of
-hundreds of tags or ids still runs. A Cloudflare Durable Object binds at most 100: build its store with
-`Sqlite.layerDurableObject(registry, options?)`, which is `Sqlite.layer` with `maxBoundParameters: 100` and takes
-the same other options. Payload conditions (`.where`) compile to SQL with every field path and literal bound as a
+hundreds of tags or ids still runs. Payload conditions (`.where`) compile to SQL with every field path and literal bound as a
 parameter, never spliced into the query text.
+
+## A Cloudflare Durable Object
+
+On a Durable Object the store is the unit store of `@causalog/do`: `UnitStore.layer(registry, { storage })` builds
+one whole store on one object from its `ctx.storage`, and needs nothing else. It is the one way to put a store on a
+Durable Object. It is the SQLite store over the object's SQL storage, each write one synchronous commit, and
+provides what a hub's store provides (`Store.Hub`); a unit has no hub of its own to push to, so it has no
+`SyncQueue`. The object's class builds the layer once per wake, for example in a `ManagedRuntime` made in its
+constructor, and runs each request on it. The [package's README](https://github.com/hzmmohamed/causalog/tree/main/packages/do#readme)
+has the class in full.
+
+- **The epoch after a restore.** `epoch` (default 1) is part of every position the unit issues. A point-in-time
+  restore takes the object back to an earlier state, and the object cannot tell: positions issued after the
+  restore point name events that are gone. So after a restore the deploy raises the epoch (from an environment
+  variable, say): the restored unit then refuses every earlier position with `PositionFromAnotherInstance`, and a
+  reader starts again from the beginning. Opened under the same epoch, the restored unit would accept them.
+- **The limits.** A row holds at most 8 MB: an event whose row would be larger is refused with `StorageRejected`,
+  naming its tag and size, before anything of the write is stored. Keep a large payload elsewhere and its reference
+  in the event. One object stores at most 10 GB: past 8 GB the unit logs a warning, once each time it is built; at
+  10 GB the object refuses every write, with `StorageRejected` naming the limit, and reads still answer. A statement
+  binds at most 100 parameters, which the store fits.
+- **About 1,000 requests a second.** One object runs one request at a time, so one unit serves about a thousand
+  requests a second. Its cache holds 1,000 events, as an object has 128 MB of memory.
+- **`onAppended`** runs after each commit that stored something, with its last position and the tags it stored.
+- **`UnitStore.describe()`** is the unit's layout without an object, for a deployment manifest
+  (`Deployment.manifest(model, { store: UnitStore.describe() })`). A unit a newer build wrote refuses to open with
+  `StoreLayoutTooNew` and is left as it was; an older one is brought to this build's layout with its events.
 
 ## Key-value
 

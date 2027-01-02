@@ -79,6 +79,14 @@ platform's point-in-time recovery stays the first line; the export is the portab
 **Restore changes the store's instance id**, so every position issued before is refused, cursors restart from a
 full comparison, and projectors replay (`queries.md` §4).
 
+**A restore of a unit** (C06, #217). A Durable Object's point-in-time restore takes the object's whole storage back,
+its stored instance id with it, and the object cannot tell it was restored. So the instance a unit's positions name
+takes an epoch from outside, in the deploy: `UnitStore.layer(registry, { storage, epoch })`. After a restore the
+operator raises the epoch (Cloudflare's restore API is theirs to call, not the store's), and the restored unit
+refuses every position issued before with `PositionFromAnotherInstance`; under the same epoch it would accept
+positions naming events the restore took away. Devices see the new instance in the handshake and re-offer above
+their watermark, as after any restore.
+
 **Devices and restores** (finding B-13). A device deletes a synced event (retention, storage classes) only when
 the hub has confirmed it is below the hub's **backup-safe watermark**: a position the hub declares durable in
 its backups (at least the point-in-time-recovery window behind its head). After a restore (a new instance id
