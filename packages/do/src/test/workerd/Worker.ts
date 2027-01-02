@@ -426,6 +426,8 @@ export class Objects {
 				const context = yield* Layer.buildWithScope(Do.UnitStore.layer(liveLibrary, { storage: state.storage }), scope)
 				const bridge = yield* Do.Subscriptions.make(liveLibrary, {
 					sockets: socketsOf(state),
+					// A test convenience: `?tag=` stands for an identity the Worker has checked. An application never takes a
+					// filter from the client; it reads the caller it authenticated and answers what that caller may see.
 					filter: (request) => {
 						const tag = new URL(request.url).searchParams.get("tag")
 						return Effect.succeed(isLiveTag(tag) ? liveKit.Filter.tag(tag) : liveKit.Filter.tag(...liveTags))

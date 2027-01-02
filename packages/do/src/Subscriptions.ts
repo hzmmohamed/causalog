@@ -384,11 +384,21 @@ export const make = <Reg extends Registry.Any>(
 				if (sent) yield* keep(socket, { ...attachment, at: cursor, caughtUp: !more })
 			})
 
-		/** Sends every caught-up socket the events stored up to `head`. */
-		const pushUpTo = (head: number) =>
+		/** How far the caught-up sockets were last sent: a head at or below it is already covered. */
+		let covered = 0
+
+		/**
+		 * Sends every caught-up socket the events stored up to the head, as it is now. The store moves its head once
+		 * for each event a commit stores, and runs this once the commit has returned, so the first move of a commit
+		 * sends all of it in one message and the later moves find it covered.
+		 */
+		const pushUpTo = (notified: number) =>
 			Effect.gen(function* () {
+				if (notified <= covered) return
 				const open = yield* sockets.all()
 				if (open.length === 0) return
+				const head = Math.max(notified, yield* sequenced.head.current)
+				covered = head
 				const groups = new Map<string, { filter: unknown; at: number; members: Array<[ObjectSocket, Attachment]> }>()
 				for (const socket of open) {
 					const attachment = attachmentOf(socket)
