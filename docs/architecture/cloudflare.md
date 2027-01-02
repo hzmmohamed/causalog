@@ -65,13 +65,18 @@ Line references are into `packages/causalog/src/`; SQ and PG are the SQLite and 
 
 ### 1.2 Drivers
 
-Installed: `@effect/sql-pg` and `@effect/sql-sqlite-node` only. No D1, Durable Object, WASM or libsql driver, and no
-Miniflare, workerd, wrangler or `vitest-pool-workers`.
+Installed: `@effect/sql-pg` and `@effect/sql-sqlite-node`, and, since C03 (#214), `@effect/sql-sqlite-do` 4.2.1 as a
+dependency of `@causalog/do`. No D1, WASM or libsql driver, and no Miniflare, workerd, wrangler or
+`vitest-pool-workers`.
 
-Upstream, from memory‡: the Effect 3 line published `@effect/sql-d1` and `@effect/sql-sqlite-do`. Whether the
-Effect 4 line publishes them yet is not known here. The installed Effect 4.1.1 expects such a client:
-`effect/src/eventlog/SqlEventJournal.ts:680` caps statements at 100 bound parameters and cites Durable Object
-SQLite's limit. **Check upstream before writing one.**
+`@effect/sql-sqlite-do` is the Durable Object client, and `DurableObjectSql.layer({ storage })` of `@causalog/do` is
+it over the object's native `ctx.storage`. Its transactions send no SQL: `sql.withTransaction` opens
+`storage.transaction()`, parks the callback on a promise while the effect runs on the fibre, and resolves it to
+commit, calling `txn.rollback()` first when the effect fails, so a failure discards every write of the effect. A
+nested `withTransaction` opens a nested `storage.transaction()`; over the Node shim of `@causalog/do/testing` it
+deadlocks, because the inner call resumes outside the outer one's async context. The store's commits therefore go
+through C04's synchronous path, where nesting works. A statement the object refuses is a `SqlError`. The SQLite
+store passes the whole conformance suite on it over the shim.
 
 ### 1.3 Is the SQLite store tied to its driver?
 

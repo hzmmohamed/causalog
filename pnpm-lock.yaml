@@ -721,6 +721,10 @@ importers:
         version: 5.1.2(@types/node@24.19.4)(vite@8.4.1(@types/node@24.19.4)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
 
   packages/do:
+    dependencies:
+      '@effect/sql-sqlite-do':
+        specifier: 4.2.1
+        version: 4.2.1(effect@4.2.1)
     devDependencies:
       '@causalog/sqlite':
         specifier: workspace:*
@@ -1603,6 +1607,11 @@ packages:
 
   '@effect/sql-pg@4.2.1':
     resolution: {integrity: sha512-C4WzGmF60i0oss4KAxw4XRgquLIx/dciz3DVFAxNluho0to5DXzfHLYXbvO00YNz/pngc3K89bTO8kmAFweV2w==}
+    peerDependencies:
+      effect: ^4.2.1
+
+  '@effect/sql-sqlite-do@4.2.1':
+    resolution: {integrity: sha512-ZtD6B4ngY0szcvwuwKVAdvdegIyHJTUMz4YD/N3nVRL4pCPhBcgN8jArNcIZt/ke08RpSEdxUaXPWWP3xi5vOg==}
     peerDependencies:
       effect: ^4.2.1
 
@@ -4752,6 +4761,10 @@ snapshots:
       effect: 4.2.1
 
   '@effect/sql-pg@4.2.1(effect@4.2.1)':
+    dependencies:
+      effect: 4.2.1
+
+  '@effect/sql-sqlite-do@4.2.1(effect@4.2.1)':
     dependencies:
       effect: 4.2.1
 
