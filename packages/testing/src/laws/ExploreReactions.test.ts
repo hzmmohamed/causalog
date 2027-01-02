@@ -287,6 +287,18 @@ const storedIds = Effect.flatMap(EventStore, (store) => Stream.runCollect(store.
 	Filter.tag("LoanReminded")
 )))).pipe(Effect.map((events) => Array.from(events as Iterable<any>).map((event) => event.id as string)))
 
+/**
+ * Whether a line of `text` that names `reaction` also names the event that set it off: its tag, or the alias the
+ * text binds that event to (`br1: "BookReturned"` in a story, `br1 · BookReturned` in a DAG). A step printed like a
+ * command's, with nothing of its trigger on it, does not.
+ */
+const namesTrigger = (text: string, reaction: string, tag: string): boolean => {
+	const aliases = [...text.matchAll(new RegExp(`([A-Za-z_$][\\w$]*)"?\\s*[:·]\\s*"?${tag}\\b`, "g"))].map((match) => match[1]!)
+	return text
+		.split("\n")
+		.some((line) => line.includes(reaction) && (line.includes(tag) || aliases.some((alias) => new RegExp(`\\b${alias}\\b`).test(line))))
+}
+
 // ============================================================================
 // Tests
 // ============================================================================
@@ -304,11 +316,8 @@ describe("#232: reactions in the command explorer", () => {
 			// Shrunk: no step could be dropped, since each of the three is needed.
 			expect(namesOf(history)).toEqual(["ReturnBook", "LoanBook", "LendOnReturn"])
 			expect(reactionOf(history[2]!)?.event).toEqual({ id: idsOf(history[0]!)[0], tag: "BookReturned" })
-			// Its text and its DAG name the reaction and the event that set it off.
-			for (const text of [broken!.story, broken!.mermaid]) {
-				expect(text).toContain("LendOnReturn")
-				expect(text).toContain("BookReturned")
-			}
+			// Its text and its DAG name the reaction and, on the same line, the event that set it off.
+			for (const text of [broken!.story, broken!.mermaid]) expect(namesTrigger(text, "LendOnReturn", "BookReturned")).toBe(true)
 
 			// A stable rule: the reaction reopens the loan just returned.
 			// @ts-expect-error #232: not built yet
@@ -318,10 +327,7 @@ describe("#232: reactions in the command explorer", () => {
 			const steps = reopened!.counterexample.history
 			expect(namesOf(steps)).toEqual(["ReturnBook", "ReopenOnReturn"])
 			expect(reactionOf(steps[1]!)?.event).toEqual({ id: idsOf(steps[0]!)[0], tag: "BookReturned" })
-			for (const text of [reopened!.story, reopened!.mermaid]) {
-				expect(text).toContain("ReopenOnReturn")
-				expect(text).toContain("BookReturned")
-			}
+			for (const text of [reopened!.story, reopened!.mermaid]) expect(namesTrigger(text, "ReopenOnReturn", "BookReturned")).toBe(true)
 		})
 	)
 
