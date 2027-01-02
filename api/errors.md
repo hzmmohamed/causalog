@@ -10,7 +10,7 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 - **MCP**: `tool-error` is a tool result with `isError: true` carrying the error's tagged JSON; `internal-error` is a JSON-RPC internal error.
 - **Sync verdict**: what a submitted chain gets when this error refuses it (`—`: sync never returns it).
 
-98 tags.
+101 tags.
 
 ## definition
 
@@ -71,6 +71,9 @@ Every error the library can return, one row per tag (`docs/architecture/operatio
 | `EventTagMismatched` | expected | no | yes | 404 | tool-error | — | <a id="eventtagmismatched"></a>The event with the requested id has a different tag than the caller expected. | `src/StoreErrors.ts` (`./store`) |
 | `PositionFromAnotherInstance` | expected | no | yes | 409 | tool-error | — | <a id="positionfromanotherinstance"></a>A read or a context's append named a position another store instance issued (or one no store issued); positions compare only within the instance that issued them, and a restore from backup is another instance. | `src/Position.ts` (`./store`) |
 | `PredicateThrew` | defect | no | yes | 500 | internal-error | — | <a id="predicatethrew"></a>A payload predicate threw while it was evaluated: a failure of the read, never "no match". | `src/FilterMatch.ts` (`./store`) |
+| `SocketClosed` | expected | yes | yes | 503 | tool-error | — | <a id="socketclosed"></a>`Subscriptions.connect` (`@causalog/do`): the socket to a unit closed, because the connection dropped or the object closed it. Connect again with `from` the position of the last event delivered: a message on its way when it closed is not sent again. | `src/Subscriptions.ts` (`.`) |
+| `SocketMessageUnknown` | expected | no | yes | 400 | tool-error | — | <a id="socketmessageunknown"></a>`Subscriptions.connect` (`@causalog/do`): the object sent a message this client cannot read, of another protocol version or not of its shape, or an event of a tag its registry does not declare. | `src/Subscriptions.ts` (`.`) |
+| `SocketRefused` | expected | no | yes | 403 | tool-error | — | <a id="socketrefused"></a>`Subscriptions.connect` (`@causalog/do`): the object refused the socket's upgrade. `status` is its answer's: the application's filter refused the caller (401, 403), or the filter is too large to keep with a socket (413, naming its size). | `src/Subscriptions.ts` (`.`) |
 | `StoreRegistryMismatched` | defect | no | yes | 500 | internal-error | — | <a id="storeregistrymismatched"></a>`EventStore.for(registry)` was given a registry with an event the store's registry does not declare with the same definition (a wiring bug: the typed store's reads would not match its types). | `src/StoreErrors.ts` (`./store`) |
 | `StoredPayloadUndecodable` | defect | no | yes | 500 | internal-error | — | <a id="storedpayloadundecodable"></a>A stored payload no longer decodes with its tag's schema (an in-place edit where a revision was needed). | `src/StoreErrors.ts` (`./store`) |
 | `StoredRowUndecodable` | defect | no | yes | 500 | internal-error | — | <a id="storedrowundecodable"></a>A row the store holds does not decode as a record of its layout (`row` names it): the storage was written by something else, or damaged. | `src/StoreErrors.ts` (`.`) |
