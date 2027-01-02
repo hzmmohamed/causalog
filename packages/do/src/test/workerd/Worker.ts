@@ -7,6 +7,8 @@
  *   on an object of its own, one after another; one that has not answered after 10 seconds is reported as failed.
  * - `POST /probes`, `POST /wide`: `Probes.ts` on fresh objects.
  * - `/unit/<name>/…`: the unit store of the object named `<name>`.
+ * - `/hub/<name>/…`: the sync hub (`SyncHub.make`) on the unit store of the object named `<name>`, the routes the
+ *   header of `SyncHubWorkerd.test.ts` lists.
  *
  * A case's stores are on its object. A store it builds after the one before was released starts from an empty
  * object (the storage is wiped); one it builds while another is open would need a second object's storage, which no
@@ -14,17 +16,20 @@
  */
 import { Cause, Context, Effect, Exit, Layer, Schema as S, Scope, Stream } from "effect"
 
-import { EventStore, Model, Registry } from "causalog"
+import { Authentication, EventStore, Model, Registry } from "causalog"
 import { DraftEventChain } from "causalog/store"
+import { DeviceLedger, QuarantineStore } from "causalog/sync-ports"
 import { Sqlite } from "@causalog/sqlite"
+import { Admission, BackupSafe, Quarantine, Receive } from "@causalog/sync/hub"
 import { Conformance } from "@causalog/testing/store"
 import * as Do from "../../index.js"
+import { SyncHub } from "../../sync.js"
 import "./Planted.js"
 import { probes, verdictOf, wideOn } from "./Probes.js"
 import { atLoad, collect, run } from "./Vitest.js"
 
 import type { Collected } from "./Vitest.js"
-import type { RetentionOptions } from "causalog/store"
+import type { RetentionOptions, Store } from "causalog/store"
 import type { CapabilitiesOf, Capability } from "@causalog/testing/store"
 import type { SyncQueue } from "causalog/sync-ports"
 
@@ -213,6 +218,31 @@ const everything = Model.kit(counted).Filter.tag("Counted")
 const unitRoute = /^\/unit\/([^/]+)\/(instance|head|events|append)$/
 
 // ---------------------------------------------------------------------------
+// A sync hub over HTTP (#222 C4)
+// ---------------------------------------------------------------------------
+
+const library = Registry.define({
+	Library: {
+		BookAdded: { payload: { n: S.Number }, oneFactPer: ["n"], authoring: "device" },
+		MemberJoined: { payload: { n: S.Number }, oneFactPer: ["n"], authoring: "device" },
+		FineCharged: { payload: { n: S.Number }, oneFactPer: ["n"], authoring: "device" },
+	},
+	Quarantine: Quarantine.events,
+})
+
+const libraryHub = SyncHub.make(library, {
+	admit: Admission.make(library, { standing: () => Effect.succeed(Admission.everything) }),
+	receive: Receive.everything,
+	backupSafe: BackupSafe.behind({ events: 5 }),
+})
+
+const hubTokens = Authentication.layer(
+	Authentication.test({ "phone-token": { subject: "phone" }, "tablet-token": { subject: "tablet" } })
+)
+
+const hubRoute = /^\/hub\/([^/]+)\/(rpc|instance|quarantined|ledger\/([^/]+))$/
+
+// ---------------------------------------------------------------------------
 // The object
 // ---------------------------------------------------------------------------
 
@@ -220,6 +250,7 @@ const unitRoute = /^\/unit\/([^/]+)\/(instance|head|events|append)$/
 export class Objects {
 	private readonly instance = crypto.randomUUID()
 	private unit: Promise<Context.Context<EventStore>> | undefined
+	private hub: { readonly epoch: number; readonly unit: Promise<Context.Context<Store.Hub>>; readonly scope: Scope.Closeable } | undefined
 
 	constructor(private readonly state: ObjectState) {}
 
@@ -270,10 +301,44 @@ export class Objects {
 		return json({ error: Cause.pretty(exit.cause) }, 500)
 	}
 
+	/** The hub's unit store, opened with `epoch` (the last one opened, or 1, without one); opened again when it changes. */
+	private hubUnit(epoch: number | undefined): Promise<Context.Context<Store.Hub>> {
+		const wanted = epoch ?? this.hub?.epoch ?? 1
+		if (this.hub?.epoch !== wanted) {
+			const previous = this.hub
+			const scope = Scope.makeUnsafe()
+			const unit = (previous === undefined ? Promise.resolve() : Effect.runPromise(Scope.close(previous.scope, Exit.void))).then(() =>
+				Effect.runPromise(Layer.buildWithScope(Do.UnitStore.layer(library, { storage: this.state.storage, epoch: wanted }), scope))
+			)
+			this.hub = { epoch: wanted, unit, scope }
+		}
+		return this.hub.unit
+	}
+
+	private async hubAnswer(route: string, request: Request): Promise<Response> {
+		if (route === "instance") return json({ instance: this.instance })
+		const epoch = new URL(request.url).searchParams.get("epoch")
+		const context = await this.hubUnit(epoch === null ? undefined : Number(epoch))
+		if (route === "rpc") return Effect.runPromise(libraryHub.fetch(request).pipe(Effect.provide(context), Effect.provide(hubTokens)))
+		const within = <A, E>(effect: Effect.Effect<A, E, Store.Hub>) => Effect.runPromiseExit(Effect.provide(effect, context))
+		if (route === "quarantined") {
+			const exit = await within(Effect.flatMap(QuarantineStore, (store) => store.list()))
+			return Exit.isSuccess(exit)
+				? json({ ids: exit.value.map((entry) => String(entry.event.id)) })
+				: json({ error: Cause.pretty(exit.cause) }, 500)
+		}
+		const origin = decodeURIComponent(route.slice("ledger/".length))
+		const exit = await within(Effect.flatMap(DeviceLedger, (ledger) => ledger.device(origin)))
+		if (Exit.isFailure(exit)) return json({ error: Cause.pretty(exit.cause) }, 500)
+		return json(exit.value._tag === "Some" ? { known: true, sequence: exit.value.value.sequence } : { known: false })
+	}
+
 	async fetch(request: Request): Promise<Response> {
 		const { pathname } = new URL(request.url)
 		const unit = unitRoute.exec(pathname)
 		if (unit !== null) return this.unitAnswer(unit[2]!, request)
+		const hub = hubRoute.exec(pathname)
+		if (hub !== null) return this.hubAnswer(hub[2]!, request)
 		if (pathname === "/case") {
 			const { subject, index } = (await request.json()) as { subject: Subject; index: number }
 			const c = casesOf(subject)[index]!
@@ -301,9 +366,9 @@ export default {
 		const { pathname } = new URL(request.url)
 		try {
 			if (pathname === "/ready") return json({ ready: true })
-			if (pathname.startsWith("/unit/")) {
-				const name = pathname.split("/")[2]!
-				return await objectNamed(env, `unit:${name}`).fetch(request.url, {
+			if (pathname.startsWith("/unit/") || pathname.startsWith("/hub/")) {
+				const [, kind, name] = pathname.split("/")
+				return await objectNamed(env, `${kind!}:${name!}`).fetch(request.url, {
 					method: request.method,
 					headers: request.headers,
 					...(request.method === "GET" ? {} : { body: await request.text() }),

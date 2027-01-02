@@ -163,7 +163,7 @@ const pagesOf = (calls: ReadonlyArray<Call>, tag: string) =>
 const nextCursorOf = (call: Call): string | undefined => /"nextCursor":("(?:[^"\\]|\\.)*")/.exec(call.response)?.[1]
 
 describe("#222: the sync hub on a Durable Object, in workerd", () => {
-	it.fails(
+	it(
 		"#222: a device goes on syncing after the hub hibernated",
 		async () => {
 			await withWorkerd((workerd) =>

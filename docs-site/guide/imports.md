@@ -47,6 +47,7 @@ the one that runs it.
 | `@causalog/sync` | public | `Hub`, `SyncProtocol`, `SyncRpc`, `HubUnreachable` | The sync protocol ([Sync](./sync)) |
 | `@causalog/sync/hub` | public | `Sync`, `Admission`, `Quarantine`, `SyncServer` | The hub ([Sync](./sync)) |
 | `@causalog/sync/device` | public | `Sync`, `Replicator`, `ReplicationStream`, `PushWorker` | The device ([Sync](./sync)) |
+| `@causalog/do/sync` | public | `SyncHub` | The hub on a Cloudflare Durable Object, over its unit store (`SyncHub.make`, [Sync](./sync#the-hub-on-a-durable-object)) |
 | `@causalog/atom` | public | `Atoms`, `Client` | Query and command atoms ([Offline answers](./offline)) |
 | `json-logic-effect` | public | `JsonLogic`, `JsonLogicRule` | The predicate language of `.where` ([Queries](./queries)) |
 | `json-logic-effect/JsonLogic` | public | `evaluate`, `matches`, `toPostgres`, `toSqlite` | The same functions, one by one |

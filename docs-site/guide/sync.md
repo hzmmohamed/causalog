@@ -255,6 +255,38 @@ The watermark never moves back while the hub stays the same instance. A restored
 handshake says so), and the device then offers every synced event above the last watermark again, so the restored
 hub gets back what its backup missed. On a device, the memory, key-value and SQLite stores keep the watermark.
 
+## The hub on a Durable Object
+
+On Cloudflare, the hub is a Durable Object: `SyncHub.make(registry, options)` of `@causalog/do/sync` is
+`Sync.layerHub(options)` on the object's unit store (`UnitStore.layer`), served over HTTP. Its `fetch(request)`
+answers a request from `Sync.http` on the unit in context, its caller authenticated by the `Authentication` in
+context, and it answers whatever path the object's class routes to it. The options are `Sync.layerHub`'s and judge
+the same way, with `SyncRpcMiddleware.layerAuthentication`'s two: `credential` (a cookie or a service-key header to
+read besides a bearer token) and `actor` (the caller's `Actor`, with its device or service principal and the
+application's `app`, which `admit` and `receive` are given). The unit store is built once each time the object
+wakes, and the hub once for each unit store, on its first request. What the hub knows of its devices is the unit's
+(the device ledger and the quarantine are in its storage), so a device goes on syncing after the object was evicted.
+An application without sync does not install `@causalog/sync`, because the hub is an entry of its own
+(`@causalog/do` takes `@causalog/sync` as an optional peer).
+
+```text
+SyncHub.make(registry, { admit, receive, backupSafe, clockAhead?, credential?, actor? }): { fetch }
+  fetch(request: Request): Effect<Response, never, Store.Hub | Authentication.Service>
+
+in the object's class, once per wake:   ManagedRuntime.make(UnitStore.layer(registry, { storage: ctx.storage, epoch })
+                                          + the Authentication layer)
+in its fetch:                           runtime.runPromise(hub.fetch(request))
+```
+
+The [package's README](https://github.com/hzmmohamed/causalog/tree/main/packages/do#readme) has the whole class.
+
+**`backupSafe` on Cloudflare.** Cloudflare can restore an object to any point of the last 30 days. A restore takes
+away what was written after that point. So `backupSafe` needs a window of at least 30 days of the unit's writes:
+`BackupSafe.behind({ events })` with `events` over the number of events the unit stores in 30 days. Never use
+`BackupSafe.atHead` for a real hub, because it lets a device delete events that a restore would lose. After a
+restore, the deploy raises the unit's `epoch`. The hub's instance is the unit's, so each device sees a new instance
+at its next handshake and offers again every event above the last watermark.
+
 ## Time: claimed and recorded
 
 Every event carries the time its writer claims (`occurredAt`), which is part of its id, and the hub records the

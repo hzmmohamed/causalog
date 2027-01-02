@@ -129,7 +129,7 @@ in it assume a host a Durable Object is not:
 | key-value store | As is, given a port adapter over the object's synchronous KV API‡. **Wrong fit for a hub** | It indexes every key in memory at start (128 MB ceiling‡), and cannot run commands until positions land (todo T27) |
 | Postgres store | **With `nodejs_compat`, through Hyperdrive, `live: false`** | No LISTEN through a pooler‡; `live: false` (PG:436-449) already exists for Lambda |
 | sync protocol | As is | Schemas and `effect/rpc` |
-| sync hub (`SyncServer`) | As is, **on a store that is `Sequenced`** | It calls `getLatestSequenceNumber` and bounded `queryStream` |
+| sync hub (`SyncServer`) | As is, **on a store that is `Sequenced`**: on an object, `SyncHub.make` of `@causalog/do/sync` over the unit store (C11, #222) | It calls `getLatestSequenceNumber` and bounded `queryStream` |
 | sync device (`SyncClient` worker) | Not in a stateless Worker | `Effect.forever` loops with sleeps (`SyncClient.ts:592-641`) |
 | projection (intents, combiner, `ModelTable`) | As is | Pure |
 | projection-postgres | Steps through Hyperdrive; **not** the runtime, the leases or the parser | Session advisory-lock leases with heartbeats; `Runtime.ts:878` and `Feed.ts:599` loop forever; WASM |

@@ -24,6 +24,14 @@ mistakes it prevents).
   that stored something, with its last position and tags. `UnitStore.describe()` is the layout a deployment manifest
   records (`Deployment.manifest(model, { store: UnitStore.describe() })`); a unit a newer build wrote refuses to
   open with `StoreLayoutTooNew`, and is left as it was.
+- `@causalog/do/sync` is the sync hub on a Durable Object: `SyncHub.make(registry, { admit, receive, backupSafe,
+  clockAhead?, credential?, actor? })` is `Sync.layerHub` of `@causalog/sync/hub` on the unit store (with
+  `SyncRpcMiddleware.layerAuthentication`'s `credential` and `actor`), and its `fetch(request)` answers the
+  sync RPCs over HTTP, as a device's `Sync.http` sends them, on the unit and the `Authentication` in context. It keeps
+  nothing between requests, so a device goes on syncing after the object hibernated. `@causalog/sync` is an optional
+  peer: install it (`npm install @causalog/sync`) only for this entry. Cloudflare restores an object to any point of
+  the last 30 days, so `backupSafe` is `BackupSafe.behind({ events })` with more than 30 days of the unit's writes
+  ([Sync](https://github.com/hzmmohamed/causalog/blob/main/docs-site/guide/sync.md#the-hub-on-a-durable-object)).
 - `@causalog/do` loads no Node built-in, so a Worker bundles it. It exports the port's types
   (`DurableObjectStorage`, `SqlStorage`, `SqlStorageCursor`, `SqlStorageValue`, `DurableObjectTransaction`), which
   an object's `ctx.storage` already is, and `Limits`: 100 bound parameters and 100,000 bytes a statement, 8 MB a
@@ -103,6 +111,50 @@ export const registered = Effect.flatMap(EventStore, (events) =>
 ).pipe(Effect.provide(UnitStore.layer(parcels, { storage })))
 ```
 
-The entries' API is in `api/causalog-do.api.md`. Peer dependencies: `effect`, `causalog` and `@causalog/sqlite`, whose SQLite store the unit store runs.
+The sync hub of a Durable Object, in its class (`@causalog/do/sync`, with `@causalog/sync` installed):
+
+```ts example
+import { Effect, Layer, ManagedRuntime, Schema as S } from "effect"
+import { Authentication, Registry } from "causalog"
+import { UnitStore, type DurableObjectStorage } from "@causalog/do"
+import { SyncHub } from "@causalog/do/sync"
+import { Admission, BackupSafe, Quarantine, Receive } from "@causalog/sync/hub"
+
+import type { Store } from "causalog/store"
+
+const parcels = Registry.define({
+  Shipping: { ParcelScanned: { payload: { ref: S.String }, oneFactPer: ["ref"], authoring: "device" } },
+  Quarantine: Quarantine.events,
+})
+
+const hub = SyncHub.make(parcels, {
+  admit: Admission.make(parcels, { standing: () => Effect.succeed(Admission.everything) }),
+  receive: Receive.everything,
+  // More than Cloudflare's 30 days of restore points at this unit's rate of writes.
+  backupSafe: BackupSafe.behind({ events: 100_000 }),
+})
+
+export class ShippingHub {
+  // Built once per wake of the object. The deploy raises UNIT_EPOCH after a point-in-time restore.
+  readonly runtime: ManagedRuntime.ManagedRuntime<Store.Hub | Authentication.Service, UnitStore.LayerError>
+
+  constructor(ctx: { readonly storage: DurableObjectStorage }, env: { readonly UNIT_EPOCH?: string }) {
+    this.runtime = ManagedRuntime.make(
+      Layer.merge(
+        UnitStore.layer(parcels, { storage: ctx.storage, epoch: Number(env.UNIT_EPOCH ?? "1") }),
+        // A stand-in for the application's provider (`@causalog/auth-oidc`, or its own).
+        Authentication.layer(Authentication.test({ "scanner-token": { subject: "scanner-1" } }))
+      )
+    )
+  }
+
+  // Every request the Worker routes here is a sync RPC, as a device's Sync.http sends it.
+  fetch(request: Request): Promise<Response> {
+    return this.runtime.runPromise(hub.fetch(request))
+  }
+}
+```
+
+The entries' API is in `api/causalog-do.api.md`. Peer dependencies: `effect`, `causalog` and `@causalog/sqlite`, whose SQLite store the unit store runs, and, for `@causalog/do/sync` only, `@causalog/sync` (optional).
 
 MIT — see [LICENSE](./LICENSE).
