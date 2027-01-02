@@ -36,27 +36,35 @@ describe("the Durable Object shim", () => {
 	)
 
 	it(
-		"runs a query of several statements, the last one's rows in its cursor, and binds only a query of one",
+		"runs a query of several statements, the last one's rows in its cursor, and binds the values to the last one",
 		withStorage((storage) => {
 			const cursor = storage.sql.exec(
 				"CREATE TABLE scans (n INTEGER); INSERT INTO scans VALUES (1); /* two */ INSERT INTO scans VALUES (2); SELECT n FROM scans ORDER BY n;"
 			)
 			expect(cursor.toArray()).toEqual([{ n: 1 }, { n: 2 }])
-			expect(() => storage.sql.exec("INSERT INTO scans VALUES (?); SELECT 1", 3)).toThrow(/one statement/)
-			expect(stored(storage)).toEqual([1, 2])
+			// As in workerd: the values bind to the last statement; one before it may have no parameter.
+			expect(storage.sql.exec("INSERT INTO scans VALUES (3); SELECT n FROM scans WHERE n > ?", 1).toArray()).toEqual([{ n: 2 }, { n: 3 }])
+			expect(() => storage.sql.exec("INSERT INTO scans VALUES (?); SELECT 1", 4)).toThrow(/only the last statement can have parameters/)
+			expect(() => storage.sql.exec("SELECT ':not a parameter' AS s; SELECT ? AS n", 5).toArray()).not.toThrow()
+			expect(stored(storage)).toEqual([1, 2, 3])
 		})
 	)
 
 	it(
-		"binds a typed array as a blob and refuses a value a Durable Object does not bind",
+		"binds a typed array as a blob, a boolean or an object as its text, undefined as null, and refuses a bigint",
 		withStorage((storage) => {
 			storage.sql.exec("CREATE TABLE blobs (b)")
 			storage.sql.exec("INSERT INTO blobs VALUES (?)", new Uint8Array([5, 6, 7]).subarray(1))
 			const blob = storage.sql.exec<{ b: ArrayBuffer }>("SELECT b FROM blobs").one().b
 			expect(Array.from(new Uint8Array(blob))).toEqual([6, 7])
-			for (const value of [true, 1n, undefined, { n: 1 }]) {
-				expect(() => storage.sql.exec("SELECT ? AS v", value), String(value)).toThrow(TypeError)
-			}
+			// As in workerd: what is not a string, a number, null or bytes is bound as the text String() gives it.
+			const kept = (value: unknown) => storage.sql.exec("SELECT ? AS v, typeof(?) AS t", value, value).one()
+			expect(kept(true)).toEqual({ v: "true", t: "text" })
+			expect(kept(false)).toEqual({ v: "false", t: "text" })
+			expect(kept({ n: 1 })).toEqual({ v: "[object Object]", t: "text" })
+			expect(kept(undefined)).toEqual({ v: null, t: "null" })
+			expect(kept(7)).toEqual({ v: 7, t: "real" })
+			expect(() => storage.sql.exec("SELECT ? AS v", 1n)).toThrow(TypeError)
 		})
 	)
 

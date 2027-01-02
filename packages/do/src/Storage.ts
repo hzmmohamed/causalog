@@ -45,8 +45,9 @@ export interface SqlStorageCursor<T extends Record<string, SqlStorageValue> = Re
  */
 export interface SqlStorage {
 	/**
-	 * Runs `query`, one statement or several separated by `;`, with `bindings` bound to its `?` placeholders in order;
-	 * the cursor holds the last statement's rows.
+	 * Runs `query`, one statement or several separated by `;`, with `bindings` bound to the last statement's `?`
+	 * placeholders in order (a statement before it that has a placeholder is refused); the cursor holds the last
+	 * statement's rows. A number is bound as a real, a boolean as its text (`"true"`), and an `ArrayBuffer` as a blob.
 	 */
 	exec<T extends Record<string, SqlStorageValue> = Record<string, SqlStorageValue>>(
 		query: string,

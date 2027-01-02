@@ -91,6 +91,28 @@ const statementsOf = (query: string): Array<string> => {
 	return statements.map((s) => s.trim()).filter((s) => s.length > 0)
 }
 
+/** Whether `statement` (one of {@link statementsOf}) has a parameter: `?`, `?1`, `:name`, `@name` or `$name`, outside a string. */
+const hasParameters = (statement: string): boolean => {
+	let i = 0
+	while (i < statement.length) {
+		const c = statement[i]!
+		if (c === "'" || c === '"' || c === "`" || c === "[") {
+			const close = c === "[" ? "]" : c
+			let j = i + 1
+			while (j < statement.length) {
+				if (statement[j] === close) {
+					if (close !== "]" && statement[j + 1] === close) j += 2
+					else break
+				} else j++
+			}
+			i = j + 1
+		} else if (c === "?" || ((c === ":" || c === "@" || c === "$") && /[A-Za-z_]/.test(statement[i + 1] ?? ""))) {
+			return true
+		} else i++
+	}
+	return false
+}
+
 const refuseTransactionStatement = (statement: string): void => {
 	const word = /^[A-Za-z]+/.exec(statement)?.[0]?.toUpperCase()
 	if (word !== undefined && TRANSACTION_WORDS.has(word)) {
@@ -103,17 +125,22 @@ const refuseTransactionStatement = (statement: string): void => {
 const isArrayBuffer = (value: unknown): value is ArrayBuffer =>
 	Object.prototype.toString.call(value) === "[object ArrayBuffer]"
 
-/** A bound value as `node:sqlite` takes it, and its size in bytes (a number's is 8). */
+/**
+ * A bound value as `node:sqlite` takes it, and its size in bytes (a number's is 8), as a Durable Object binds it: a
+ * number as a real, `undefined` as null, an `ArrayBuffer` or a typed array as a blob, a bigint refused, and anything
+ * else (a boolean, an object) as the text `String(value)` gives, as `"true"`.
+ */
 const toBinding = (value: unknown): { readonly binding: Binding; readonly bytes: number } => {
-	if (value === null) return { binding: null, bytes: 0 }
-	if (typeof value === "string") return { binding: value, bytes: encoder.encode(value).length }
+	if (value === null || value === undefined) return { binding: null, bytes: 0 }
 	if (typeof value === "number") return { binding: value, bytes: 8 }
 	if (isArrayBuffer(value)) return { binding: new Uint8Array(value), bytes: value.byteLength }
 	if (ArrayBuffer.isView(value)) {
 		const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
 		return { binding: bytes, bytes: bytes.byteLength }
 	}
-	throw new TypeError(`a Durable Object binds a string, a number, null or an ArrayBuffer, not a ${typeof value}`)
+	if (typeof value === "bigint") throw new TypeError("Cannot convert a BigInt value to a number")
+	const text = typeof value === "string" ? value : String(value)
+	return { binding: text, bytes: encoder.encode(text).length }
 }
 
 /** A value read back as a Durable Object gives it: a blob as an `ArrayBuffer` of its own. */
@@ -239,12 +266,16 @@ export const make = (options?: Options): Shim => {
 			const values = checkLimits(query, bindings)
 			const statements = statementsOf(query)
 			statements.forEach(refuseTransactionStatement)
-			if (statements.length > 1 && values.length > 0) {
-				throw new Error("the Durable Object shim binds values to a query of one statement only")
+			// As on the object: the values bind to the last statement, and one before it that has parameters is refused.
+			if (statements.slice(0, -1).some(hasParameters)) {
+				throw new Error("When executing multiple SQL statements in a single call, only the last statement can have parameters.")
 			}
 			let last: { columnNames: Array<string>; rows: Array<Array<SqlStorageValue>> } = { columnNames: [], rows: [] }
-			// The statements as written: comments and all, one at a time.
-			for (const statement of statements.length > 1 ? statements : [query]) last = run(statement, values)
+			// The statements one at a time; a query of one as written, comments and all.
+			const each = statements.length > 1 ? statements : [query]
+			each.forEach((statement, i) => {
+				last = run(statement, i === each.length - 1 ? values : [])
+			})
 			return makeCursor<T>(last.columnNames, last.rows)
 		},
 		get databaseSize() {
