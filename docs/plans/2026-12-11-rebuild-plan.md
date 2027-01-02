@@ -1661,6 +1661,7 @@ Decisions: DR-30 to DR-34 (DR-34 gates C12).
 - **Milestone** 0.3 · **size** M · **depends on** T46, C06; DR-34 · **detail** [`plans/2026-12-10-rebuild-todos.md`](2026-12-10-rebuild-todos.md)
 - **Also (Alchemy amendment):** Run it as `GraphTest.conformance` under `Test.make({ dev: true })`, which already boots workerd
 - **Review round 2:** Installing the Cloudflare test tooling is DR-34, not an unnamed owner agreement (R2C-14).
+- **Done in** #717 (from #223): `packages/do/src/test/Workerd.test.ts` runs in the pinned `workerd` 1.20261117.1 (a dev dependency of `@causalog/do`, no wrangler, Miniflare or vitest-pool-workers: DR-34 as amended by Q-4), from `pnpm test` in CI's `check` job. Its harness (`src/test/workerd/Harness.ts`) bundles a Worker with esbuild and runs one SQLite-backed Durable Object per case: the conformance suite on `Sqlite.layer` over `DurableObjectSql` (162 pass) and on `UnitStore.layer` (128 pass), the 7 export/import cases that need two objects' storage at once reported as skipped (amendment 3); 29 probes that agree between the shim and workerd; a unit evicted and restarted; 20 racing appends of which one is stored. The shim binds as workerd does: values to the last of several statements, a boolean as its text. GraphTest and `alchemy dev`'s test mode stay L14's.
 
 #### C13. Postgres through Hyperdrive
 
