@@ -20,7 +20,8 @@ const makeCachedLookup = <Reg extends Registry.Any>(
 	table: string,
 	positionOf: (seq: number) => Position,
 	cacheHitsTotal: Metric.Counter<number>,
-	cacheMissesTotal: Metric.Counter<number>
+	cacheMissesTotal: Metric.Counter<number>,
+	capacity: number
 ) => {
 	/** The stored event, uncached. */
 	const fetchStored = (id: string) =>
@@ -77,7 +78,7 @@ const makeCachedLookup = <Reg extends Registry.Any>(
 
 	// A failed lookup is not kept: the event may be stored a moment later (B11).
 	return Cache.makeWith(lookup, {
-		capacity: 10_000,
+		capacity,
 		timeToLive: (exit) => (Exit.isSuccess(exit) ? "5 minutes" : Duration.zero),
 	}).pipe(Effect.map((cache) => ({ cache, fetchStored })))
 }
@@ -97,7 +98,8 @@ export const makeCaches = <Reg extends Registry.Any>(
 			table,
 			eventPosition,
 			cacheHitsTotal,
-			cacheMissesTotal
+			cacheMissesTotal,
+			Math.max(1, config.options?.cacheCapacity ?? 10_000)
 		)
 
 		// Added backlinks (EventRegistry.addBacklink) are derived at read time

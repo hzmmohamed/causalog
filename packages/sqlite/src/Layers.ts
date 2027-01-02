@@ -1,6 +1,7 @@
 /**
- * The SQLite store, as `@causalog/sqlite` exports it (`Sqlite.*`): its layer (`layer`), the Durable Object's
- * (`layerDurableObject`) and the one for tests (`layerTest`).
+ * The SQLite store, as `@causalog/sqlite` exports it (`Sqlite.*`): its layer (`layer`), the one for tests
+ * (`layerTest`), and its layout without a database (`describe`). On a Cloudflare Durable Object the store is
+ * `UnitStore.layer` of `@causalog/do`, built over this one.
  *
  * @since 0.1.0
  * @public
@@ -9,10 +10,10 @@ import type * as SqlClient from "effect/sql/SqlClient"
 import { Effect, Layer } from "effect"
 import type { Store, StoreLayoutTooNew } from "causalog/store"
 import type { Registry } from "causalog"
-import { allSyncPorts, storeLayer } from "causalog/internal"
+import { allSyncPorts, hashDdl, storeLayer } from "causalog/internal"
 import type { StorageFailure } from "causalog"
 import type { SqliteStoreOptions } from "./Options.js"
-import { make } from "./Store.js"
+import { make, SQLITE_LAYOUT_VERSION } from "./Store.js"
 
 /**
  * Why the SQLite store's layer fails to build: a statement of its own failed (a `StorageFailure`, named by the
@@ -58,31 +59,55 @@ export const layer = (
 	storeLayer<Store.Device, LayerError, SqlClient.SqlClient>(make(registry, options), allSyncPorts)
 
 /**
- * The SQLite store of a Cloudflare Durable Object: {@link layer} with `maxBoundParameters: 100`, the most
- * parameters a Durable Object's SQLite binds in one statement, so inserts and id lookups are chunked to fit. The
- * other options apply as they do to {@link layer}. Needs a `SqlClient` over the Durable Object's storage.
+ * What a SQLite store with these options puts in its database, as data, without a database: its table, the layout
+ * this build brings it to, and a hash of both. A deployment manifest records it
+ * (`Deployment.manifest(model, { store: Sqlite.describe(options) })`); a store whose database records a newer
+ * layout refuses to open with `StoreLayoutTooNew`. The store keeps its sync state in the events table, so
+ * `syncTable` is `false`.
  *
- * **Example** (The store of a Durable Object)
+ * **Example** (The layout a deployment manifest records)
  *
  * ```ts
- * import { Layer } from "effect"
- * import type * as SqlClient from "effect/sql/SqlClient"
+ * import { Deployment } from "causalog"
  * import { Sqlite } from "@causalog/sqlite"
- * import { library } from "./library.js"
+ * import { Library } from "./library.js"
  *
- * // `Storage` is the `SqlClient` over the Durable Object's `ctx.storage.sql`, from its SQLite driver.
- * export const storeOf = (Storage: Layer.Layer<SqlClient.SqlClient>) =>
- *   Sqlite.layerDurableObject(library, { tableName: "library_events" }).pipe(Layer.provide(Storage))
+ * // No database: the layout is this build's.
+ * const layout = Sqlite.describe({ tableName: "library_events" })
+ * console.log(layout.table, layout.layout, layout.ddlHash)
+ *
+ * export const manifest = Deployment.manifest(Library, { store: layout })
  * ```
  *
  * @since 0.1.0
  * @public
  */
-export const layerDurableObject = (
-	registry: Registry.Any,
-	options?: Omit<SqliteStoreOptions, "maxBoundParameters">
-): Layer.Layer<Store.Device, LayerError, SqlClient.SqlClient> =>
-	layer(registry, { ...options, maxBoundParameters: 100 })
+export const describe = (options?: Pick<SqliteStoreOptions, "tableName">): Layout => {
+	const table = options?.tableName ?? "events"
+	return {
+		table,
+		layout: SQLITE_LAYOUT_VERSION,
+		syncTable: false,
+		ddlHash: hashDdl(["sqlite", `table ${table}`, `layout ${SQLITE_LAYOUT_VERSION}`]),
+	}
+}
+
+/**
+ * What {@link describe} gives: the store's table, its layout, whether it keeps a sync side table, and a hash of
+ * them (equal hashes, equal layout).
+ *
+ * @since 0.1.0
+ * @public
+ */
+export interface Layout {
+	readonly table: string
+	/** The layout this build brings the table to: its last numbered migration step. */
+	readonly layout: number
+	/** Always `false`: the SQLite store keeps its sync state in the events table. */
+	readonly syncTable: boolean
+	/** sha256 of the store's kind, its table and its layout. */
+	readonly ddlHash: string
+}
 
 /**
  * The Node SQLite driver, loaded when {@link layerTest} builds: this entry imports no Node built-in, so it bundles

@@ -1,6 +1,6 @@
 /**
- * #501 (SQ-1): a Cloudflare Durable Object binds at most 100 parameters a statement, and
- * `Sqlite.layerDurableObject` is the SQLite store with that limit. A spy on `Statement.CurrentTransformer`, provided
+ * #501 (SQ-1): a Cloudflare Durable Object binds at most 100 parameters a statement, and the SQLite store with
+ * `maxBoundParameters: 100` fits it (`UnitStore.layer` of `@causalog/do` sets it). A spy on `Statement.CurrentTransformer`, provided
  * around the append, records how many parameters each statement binds.
  */
 import { describe, expect, it } from "@effect/vitest"
@@ -54,15 +54,15 @@ const appendCounting = (
 		return { appended: result.all.length, bound, rows: rows[0]!.n }
 	}).pipe(Effect.provide(Layer.provideMerge(layer, SqliteClient.layer({ filename: ":memory:" }))))
 
-describe("#501: the Durable Object's SQLite store", () => {
-	it.effect("#501: a Durable Object's SQLite store binds at most 100 parameters a statement", () =>
+describe("#501: the SQLite store with maxBoundParameters 100", () => {
+	it.effect("#501: the SQLite store with maxBoundParameters 100 binds at most 100 parameters a statement", () =>
 		Effect.gen(function* () {
-			const sixty = yield* appendCounting(Sqlite.layerDurableObject(registry), 60)
+			const sixty = yield* appendCounting(Sqlite.layer(registry, { maxBoundParameters: 100 }), 60)
 			expect(sixty.appended).toBe(60)
 			expect(sixty.bound.length).toBeGreaterThan(1)
 			expect(Math.max(...sixty.bound)).toBeLessThanOrEqual(100)
 
-			const named = Sqlite.layerDurableObject(registry, { tableName: "do_events" })
+			const named = Sqlite.layer(registry, { tableName: "do_events", maxBoundParameters: 100 })
 			const twoHundred = yield* appendCounting(named, 200, "do_events")
 			expect(twoHundred.appended).toBe(200)
 			expect(Math.max(...twoHundred.bound)).toBeLessThanOrEqual(100)

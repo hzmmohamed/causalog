@@ -1,20 +1,24 @@
 /**
- * The whole conformance suite on the SQLite store over a Durable Object's storage: `Sqlite.layerDurableObject` over
- * `DurableObjectSql.layer`, the storage being the Node shim, which refuses what the object refuses.
+ * The whole conformance suite on the unit store: `UnitStore.layer` over a Durable Object's storage, the storage
+ * being the Node shim, which refuses what the object refuses.
  */
 import { Effect, Layer } from "effect"
 
 import { Conformance } from "@causalog/testing/store"
-import { Sqlite } from "@causalog/sqlite"
 import * as Do from "../index.js"
 import { DurableObjectStorage } from "../testing.js"
 
 import type { Registry } from "causalog"
 import type { RetentionOptions } from "causalog/store"
+import type { SyncQueue } from "causalog/sync-ports"
+import type { CapabilitiesOf, Capability } from "@causalog/testing/store"
 
-/** The store of `registry` on `storage`, through the client over it. */
+/** The capabilities of a unit: every one but `SyncQueue`, as a unit has no hub to push to. */
+type UnitCapability = Exclude<Capability, SyncQueue>
+
+/** The unit store of `registry` on `storage`. */
 const storeOn = (storage: Do.DurableObjectStorage, registry: Registry.Any, options?: RetentionOptions) =>
-	Sqlite.layerDurableObject(registry, options).pipe(Layer.provide(Do.DurableObjectSql.layer({ storage })))
+	Do.UnitStore.layer(registry, { ...options, storage })
 
 /** A fresh, empty object each build, closed when the layer's scope closes. */
 const freshStore = (registry: Registry.Any, options?: RetentionOptions) =>
@@ -25,11 +29,14 @@ const freshStore = (registry: Registry.Any, options?: RetentionOptions) =>
 		).pipe(Effect.map((storage) => storeOn(storage, registry, options)))
 	)
 
-// Its gaps against the contract: none. The three reducer cases #683 fixed pass here too.
-Conformance.suite({
-	name: "SQLite store on a Durable Object",
+/** What the unit store's layer provides, by its type. */
+const capabilities: CapabilitiesOf<UnitCapability> = { ...Conformance.everyCapability, syncQueue: false }
+
+// Its gaps against the contract: none. Only the cases of SyncQueue are skipped, by its type.
+Conformance.suite<UnitCapability>({
+	name: "the unit store (UnitStore.layer) on a Durable Object",
 	layer: freshStore,
-	capabilities: Conformance.everyCapability,
+	capabilities,
 	views: (registry) => freshStore(registry),
 	// One object, opened under each registry in turn.
 	reopen: () => {
