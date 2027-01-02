@@ -673,7 +673,10 @@ export const runDecision = (
 		}
 	})
 
-/** The seed a reaction's run drafts with in the explorer: one per trigger and reaction, as `Reaction.layer` derives it. */
+/**
+ * The seed a reaction's run drafts with in the explorer: from the same inputs as `Reaction.layer`'s (the trigger's
+ * id and the reaction's name), one per pair, but written out plainly rather than hashed with a key.
+ */
 const reactionSeed = (eventId: string, reaction: string): Uint8Array =>
 	new TextEncoder().encode(`causalog/testing/Explore\u0000${eventId}\u0000${reaction}`)
 
@@ -741,7 +744,21 @@ export const runReactionOn = (reaction: Reaction.Reaction<any, any>, eventId: st
 				? (reaction.run(event) as Effect.Effect<unknown, unknown, EventStore>)
 				: Actor.provide(Actor.system(`reaction/${reaction.name}`))(reaction.run(event) as Effect.Effect<unknown, unknown, EventStore>)
 		)
+		// The store's own conflict carries the sequences the command's `AppendConflicted` leaves out.
+		let conflict: { readonly expectedSequence: number; readonly actualSequence: number } | undefined
+		const conflicts = Layer.succeed(EventStore, {
+			...store,
+			append: ((chain: never, options?: never) =>
+				store.append(chain, options).pipe(
+					Effect.tapError((error) =>
+						Effect.sync(() => {
+							if (error._tag === "ContextChanged") conflict = { expectedSequence: error.expectedSequence, actualSequence: error.actualSequence }
+						})
+					)
+				)) as typeof store.append,
+		})
 		const result = yield* asActor.pipe(
+			Effect.provide(conflicts),
 			Effect.provideService(ReactionRun, run),
 			Effect.provideService(Clock.Clock, fixedClock(time)),
 			Effect.result
@@ -765,7 +782,7 @@ export const runReactionOn = (reaction: Reaction.Reaction<any, any>, eventId: st
 			)
 			return { outcome: { _tag: "Refused", violations } as Outcome, time }
 		}
-		if (failure?._tag === "AppendConflicted") return { outcome: { _tag: "Conflict", expectedSequence: 0, actualSequence: 0 } as Outcome, time }
+		if (failure?._tag === "AppendConflicted" && conflict !== undefined) return { outcome: { _tag: "Conflict", ...conflict } as Outcome, time }
 		return yield* Effect.die(
 			new Error(`Reaction "${reaction.name}" failed on ${event.tag} ${event.id}: ${String((failure as { message?: unknown })?.message ?? failure?._tag ?? failure)}`)
 		)

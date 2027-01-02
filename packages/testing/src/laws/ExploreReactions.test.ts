@@ -555,4 +555,70 @@ describe("#232: reaction steps beyond the criteria", () => {
 			expect(unnamed.problem?.reason).toContain('no event named "nothing"')
 		})
 	)
+
+	it.effect("a setup's event sets a reaction off only with from: \"beginning\"", () =>
+		Effect.gen(function* () {
+			/** Notes each loan; `from` is where a first start begins. */
+			const noteLoan = (from: "next" | "beginning") =>
+				Reaction.make("NoteLoan", { on: Filter.tag("BookLoaned"), from, run: () => Effect.void })
+			// Mary's loan is the setup's: no step appended it.
+			const onSetup = (exploration: Explore.Exploration) =>
+				exploration.sequences.some((steps) =>
+					steps.some((step) => reactionOf(step)?.event.tag === "BookLoaned" && emittedAt(steps, reactionOf(step)!.event.id) === -1)
+				)
+			expect(onSetup(yield* Explore.run(Lending, { setup, reactions: [noteLoan("beginning")], depth: 1 }))).toBe(true)
+			expect(onSetup(yield* Explore.run(Lending, { setup, reactions: [noteLoan("next")], depth: 2 }))).toBe(false)
+
+			// Skipping: no command emits BookAdded, so only the setup's book can set this reaction off.
+			const noteBook = (from: "next" | "beginning") =>
+				Reaction.make("NoteBook", { on: Filter.tag("BookAdded"), from, run: () => Effect.void })
+			const kept = yield* Rules.evaluate(Recommending, { setup, reactions: [noteBook("beginning")], depth: 1 })
+			expect(kept.skipped).not.toContain("RecommendBook")
+			const skipped = yield* Rules.evaluate(Recommending, { setup, reactions: [noteBook("next")], depth: 1 })
+			expect(skipped.skipped).toContain("RecommendBook")
+		})
+	)
+
+	it.effect("Verify.model says the check under merge leaves the reactions out", () =>
+		Effect.gen(function* () {
+			const failed = yield* Effect.flip(Verify.model(Lending, { ...verifyOptions, reactions: [LendOnReturn] }))
+			expect(failed.report.text).toMatch(/reactions under merge\s+the replicas run commands only/)
+			const passed = yield* Verify.model(Lending, verifyOptions)
+			expect(passed.text).not.toContain("reactions under merge")
+		})
+	)
+
+	it.effect("a reaction that starts a second command for one event is a defect, named", () =>
+		Effect.gen(function* () {
+			/** Lends a returned book to Bob, then to Ann: two commands for one event. */
+			const LendTwice = Reaction.make("LendTwice", {
+				on: Filter.tag("BookReturned"),
+				run: (returned: any) =>
+					Effect.gen(function* () {
+						const loan = (yield* stored("BookLoaned")).find((event) => event.id === returned.backlinks.loan)
+						const [, bob, ann] = yield* stored("MemberRegistered")
+						yield* Commands.run(LendBook, { book: loan.backlinks.book, member: bob.id })
+						yield* Commands.run(LendBook, { book: loan.backlinks.book, member: ann.id })
+					}),
+			})
+			const exit = yield* Effect.exit(
+				Story.play(
+					Story.make(Lending)
+						.given((chain: any) =>
+							chain
+								.add("book", { tag: "BookAdded", payload: { title: "Seeing Like a State", isbn: "978-0300078152" }, backlinks: {} })
+								.add("mary", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} })
+								.add("bob", { tag: "MemberRegistered", payload: { name: "Bob" }, backlinks: {} })
+								.add("ann", { tag: "MemberRegistered", payload: { name: "Ann" }, backlinks: {} })
+								.add("loan", (ctx: any) => ({ tag: "BookLoaned", payload: {}, backlinks: { book: ctx.refs.book, member: ctx.refs.mary } }))
+						)
+						.when(Lending.commands.ReturnBook, { loan: Story.ref("loan") })
+						.then({ returned: "BookReturned" })
+						.react(LendTwice, Story.ref("returned"))
+						.then(["BookLoaned", "BookLoaned"])
+				)
+			)
+			expect(String(exit)).toContain("Reaction LendTwice started the command LendBook after LendBook for one event")
+		})
+	)
 })
