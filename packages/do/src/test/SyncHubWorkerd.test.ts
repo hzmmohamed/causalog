@@ -144,9 +144,23 @@ const held = Effect.flatMap(EventStore, (store) => Stream.runCollect(store.query
 
 const drain = Device.Sync.drain({ within: "20 seconds" })
 
+type Call = { readonly rpc: string; readonly request: string; readonly response: string }
+
 /** How many times the answers to `rpc` among `calls` carry the event `id`. */
-const timesIn = (calls: ReadonlyArray<{ readonly rpc: string; readonly response: string }>, rpc: string, id: string) =>
+const timesIn = (calls: ReadonlyArray<Call>, rpc: string, id: string) =>
 	calls.filter((call) => call.rpc === rpc).reduce((sum, call) => sum + call.response.split(`"id":"${id}"`).length - 1, 0)
+
+/**
+ * The pages a device's pull asked for among `calls`: every `FetchByFilter` of `tag` but the one-row request a
+ * resumed pull sends for the seed's whole count.
+ */
+const pagesOf = (calls: ReadonlyArray<Call>, tag: string) =>
+	calls.filter(
+		(call) => call.rpc === "FetchByFilter" && call.request.includes(`"eventTag":"${tag}"`) && !/"limit":1[,}]/.test(call.request)
+	)
+
+/** The `nextCursor` of an answer, as the JSON string it was sent as; none when the page was the last. */
+const nextCursorOf = (call: Call): string | undefined => /"nextCursor":("(?:[^"\\]|\\.)*")/.exec(call.response)?.[1]
 
 describe("#222: the sync hub on a Durable Object, in workerd", () => {
 	it.fails(
@@ -163,32 +177,41 @@ describe("#222: the sync hub on a Durable Object, in workerd", () => {
 						const onPhone = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provide(effect, phone)
 						const onTablet = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.provide(effect, tablet)
 
-						// The phone pushes 10 events, and one claimed a day ahead that the hub quarantines, and pulls.
-						const first = yield* onPhone(appendEach("BookAdded", 1, 10))
+						// The phone pushes 150 events, more than a page of 100, so its cursor moves, and one claimed a day
+						// ahead that the hub quarantines, and pulls.
+						const first = yield* onPhone(appendEach("BookAdded", 1, 150))
 						const [ahead] = yield* onPhone(appendEach("MemberJoined", 500, 1, DateTime.add(DateTime.nowUnsafe(), { days: 1 })))
 						yield* onPhone(drain)
 						const quarantinedBefore = (yield* Effect.promise(() => get(workerd, "/hub/shelf/quarantined"))).ids
 						expect(quarantinedBefore).toContain(ahead)
+						const cursor = pagesOf(toPhone.calls, "BookAdded").map(nextCursorOf).filter((c) => c !== undefined).at(-1)
+						expect(cursor, "the pull's cursor moved past the first page").toBeDefined()
+						const pulledBefore = toPhone.calls.length
 
 						// The object is evicted; it still knows the phone, and still lists the quarantined event.
 						yield* Effect.promise(() => evicted(workerd, "shelf"))
 						const ledger = yield* Effect.promise(() => get(workerd, "/hub/shelf/ledger/phone"))
 						expect(ledger.known).toBe(true)
-						expect(ledger.sequence as number).toBeGreaterThanOrEqual(10)
+						expect(ledger.sequence as number).toBeGreaterThanOrEqual(150)
 						expect((yield* Effect.promise(() => get(workerd, "/hub/shelf/quarantined"))).ids).toContain(ahead)
 
 						// The tablet pushes 3; the phone pushes 5 more and pulls the tablet's 3, from the cursor it had.
 						const fromTablet = yield* onTablet(appendEach("FineCharged", 100, 3))
 						yield* onTablet(drain)
-						const more = yield* onPhone(appendEach("BookAdded", 11, 5))
+						const more = yield* onPhone(appendEach("BookAdded", 151, 5))
 						yield* onPhone(drain)
 						const onPhoneNow = yield* onPhone(held)
 						for (const id of [...first, ...more, ...fromTablet]) expect(onPhoneNow).toContain(id)
-						// No event was fetched twice.
-						for (const id of [...first, ...more, ...fromTablet]) {
-							expect(timesIn(toPhone.calls, "FetchByFilter", id), id).toBeLessThanOrEqual(1)
+						// The pull after the eviction starts from the cursor the phone had.
+						const resumed = pagesOf(toPhone.calls.slice(pulledBefore), "BookAdded")
+						expect(resumed.length).toBeGreaterThan(0)
+						expect(resumed[0]!.request, "the first page after the eviction").toContain(`"cursor":${cursor!}`)
+						// No event was fetched twice: not the first page's, below the cursor, nor the new ones. (The events of
+						// the last, short page, past the cursor, are asked for again on each cycle: #721.)
+						const pages = [...pagesOf(toPhone.calls, "BookAdded"), ...pagesOf(toPhone.calls, "FineCharged")]
+						for (const id of [...first.slice(0, 100), ...more, ...fromTablet]) {
+							expect(timesIn(pages, "FetchByFilter", id), id).toBe(1)
 						}
-						expect(fromTablet.map((id) => timesIn(toPhone.calls, "FetchByFilter", id))).toEqual([1, 1, 1])
 
 						// Second set: the unit opened with a raised epoch. The phone sees a new hub instance at its
 						// handshake, and offers again the events above its watermark (the last 5: BackupSafe.behind 5).
