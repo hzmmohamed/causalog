@@ -21,6 +21,8 @@ import { libraryDomains } from "../libraryRegistry.js"
 import * as Verify from "../Verify.js"
 import * as Explore from "./Explore.js"
 import * as Rules from "./Rules.js"
+import * as Shrink from "./Shrink.js"
+import * as Story from "../Story.js"
 
 const registry = Registry.define({
 	...libraryDomains,
@@ -445,6 +447,101 @@ describe("#232: reactions in the command explorer", () => {
 			const passed = yield* Verify.model(Lending, verifyOptions)
 			expect(passed.report.passed).toBe(true)
 			expect(passed.counterexamples).toEqual([])
+		})
+	)
+})
+
+// ============================================================================
+// Beyond the criteria: shrinking, replay order, a story's reaction step
+// ============================================================================
+
+/** On a return, lends the book to the returned loan's member again, through `LoanBook`: refused while it is on loan. */
+const LoanAgainOnReturn = Reaction.make("LoanAgainOnReturn", {
+	on: Filter.tag("BookReturned"),
+	run: (returned: any) =>
+		Effect.gen(function* () {
+			const loan = (yield* stored("BookLoaned")).find((event) => event.id === returned.backlinks.loan)
+			return yield* Commands.run(LoanBook, { book: loan.backlinks.book, member: loan.backlinks.member })
+		}),
+})
+
+/** The sequence of `exploration` whose steps ran `names`, a `LoanBook` among them lending to `member` (its pick). */
+const sequenceOf = (exploration: Explore.Exploration, names: ReadonlyArray<string>, member: number): Steps =>
+	exploration.sequences.find(
+		(steps) =>
+			JSON.stringify(namesOf(steps)) === JSON.stringify(names) &&
+			steps.every((step) => step.plan.command !== "LoanBook" || step.plan.picks["member"] === member)
+	)!
+
+describe("#232: reaction steps beyond the criteria", () => {
+	it.effect("a shrunk counterexample drops a second delivery and keeps the reaction with its trigger", () =>
+		Effect.gen(function* () {
+			const explored = yield* Explore.run(Lending, { setup, reactions: [LendOnReturn], depth: 4, staleness: 0 })
+			// Ann borrows the book after Mary's return, the reaction lends it to Bob, and is given the return again.
+			const history = sequenceOf(explored, ["ReturnBook", "LoanBook", "LendOnReturn", "LendOnReturn"], 2)
+			expect(history).toBeDefined()
+			expect(idsOf(history[3]!)).toEqual([])
+			const failure = yield* Explore.replay(Lending, history, Rules.failuresHere(Lending.rules, registry), { setup, reactions: [LendOnReturn] })
+			const shrunk = yield* Shrink.counterexample(Lending, "OneOpenLoanPerBook", { ...failure[0]!, history }, {
+				setup,
+				reactions: [LendOnReturn],
+			})
+			expect(shrunk.from).toBe(4)
+			expect(namesOf(shrunk.counterexample.history)).toEqual(["ReturnBook", "LoanBook", "LendOnReturn"])
+			const [returned, , reacted] = shrunk.counterexample.history
+			expect(reactionOf(reacted!)?.event).toEqual({ id: idsOf(returned!)[0], tag: "BookReturned" })
+		})
+	)
+
+	it.effect("a replay runs a reaction's step where the sequence puts it", () =>
+		Effect.gen(function* () {
+			const reactions = [LendOnReturn]
+			const explored = yield* Explore.run(Lending, { setup, reactions, depth: 3, staleness: 0 })
+			const loans = Effect.map(storedIds, (ids) => ids.length)
+			// Right after the return, the reaction lends the book to Bob, and Ann's loan is refused.
+			const first = sequenceOf(explored, ["ReturnBook", "LendOnReturn", "LoanBook"], 2)
+			expect(first[2]!.outcome._tag).toBe("Refused")
+			// After Ann's loan, the reaction lends it to Bob as well: one event more in the store.
+			const later = sequenceOf(explored, ["ReturnBook", "LoanBook", "LendOnReturn"], 2)
+			expect(later.every((step) => step.outcome._tag === "Accepted")).toBe(true)
+			const options = { setup, reactions }
+			expect((yield* Explore.replay(Lending, later, loans, options)) - (yield* Explore.replay(Lending, first, loans, options))).toBe(1)
+			// A reaction the options do not hold is a defect, named.
+			const missing = yield* Effect.exit(Explore.replay(Lending, later, loans, { setup }))
+			expect(String(missing)).toContain('no reaction "LendOnReturn"')
+		})
+	)
+
+	it.effect("a story runs a reaction on an event, twice, and asserts a refusal", () =>
+		Effect.gen(function* () {
+			/** The setup's events, named. */
+			const given = (chain: any) =>
+				chain
+					.add("book", { tag: "BookAdded", payload: { title: "Seeing Like a State", isbn: "978-0300078152" }, backlinks: {} })
+					.add("mary", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} })
+					.add("bob", { tag: "MemberRegistered", payload: { name: "Bob" }, backlinks: {} })
+					.add("ann", { tag: "MemberRegistered", payload: { name: "Ann" }, backlinks: {} })
+					.add("loan", (ctx: any) => ({ tag: "BookLoaned", payload: {}, backlinks: { book: ctx.refs.book, member: ctx.refs.mary } }))
+			const played = yield* Story.play(
+				Story.make(Lending)
+					.given(given)
+					.when(Lending.commands.ReturnBook, { loan: Story.ref("loan") })
+					.then({ returned: "BookReturned" })
+					.react(LendOnReturn, Story.ref("returned"))
+					.then({ bobs: "BookLoaned" })
+					// The same event given again appends nothing: its command drafts the same loan.
+					.react(LendOnReturn, Story.ref("returned"))
+					.then([])
+					.react(LoanAgainOnReturn, Story.ref("returned"))
+					.refused("BookOnLoan")
+			)
+			expect(played.problem).toBeUndefined()
+			expect(namesOf(played.steps)).toEqual(["ReturnBook", "LendOnReturn", "LendOnReturn", "LoanAgainOnReturn"])
+			expect(played.steps.map((step) => step.outcome._tag)).toEqual(["Accepted", "Accepted", "Accepted", "Refused"])
+			expect(reactionOf(played.steps[3]!)?.event).toEqual({ id: played.refs.get("returned"), tag: "BookReturned" })
+			// A reaction's step on an event no one named stops the story, and says so.
+			const unnamed = yield* Story.play(Story.make(Lending).given(setup).react(LendOnReturn, Story.ref("nothing")))
+			expect(unnamed.problem?.reason).toContain('no event named "nothing"')
 		})
 	)
 })

@@ -75,7 +75,7 @@ import * as Shrink from "./laws/Shrink.js"
 import * as StoreLaws from "./laws/StoreLaws.js"
 import * as Story from "./Story.js"
 
-import type { EventStore, Model, Query } from "causalog"
+import type { EventStore, Model, Query, Reaction } from "causalog"
 import type { AnyRule, FoldKind } from "./internal/coreSource.js"
 import type * as Orders from "./laws/Orders.js"
 
@@ -275,6 +275,12 @@ export interface ModelOptions<R = never> {
 	readonly actor?: Actor.Value<any>
 	/** Per command name: how its inputs are formed (`Explore.CommandInputs`). */
 	readonly inputs?: Readonly<Record<string, Explore.CommandInputs>>
+	/**
+	 * The reactions that run in the model (`Reaction.make`): the rules' search and walks take each as a step of
+	 * its own after the event that sets it off (`Explore.ExploreOptions.reactions`), and a counterexample names
+	 * the reaction and that event. The check under merge leaves them out, and says so.
+	 */
+	readonly reactions?: ReadonlyArray<Reaction.Reaction<any, any>>
 	/** How far every check searches: a named budget or one of your own (default {@link budget}`.default`). */
 	readonly budget?: Budget | BudgetName
 	/** The one seed of every sampled part: the walks, the replica schedules, the orders, the store laws' histories (default 1). */
@@ -477,6 +483,7 @@ const counterexamplesOf = (
 			Effect.gen(function* () {
 				const common = {
 					...(settings.setup === undefined ? {} : { setup: settings.setup }),
+					...(settings.reactions === undefined ? {} : { reactions: settings.reactions }),
 					downSets: settings.search.downSets,
 				}
 				const shrunk = yield* Shrink.counterexample(model, rule, example, {
@@ -571,6 +578,7 @@ interface Settings {
 	readonly setup: Effect.Effect<unknown, unknown, EventStore> | undefined
 	readonly footprintSetup: Effect.Effect<unknown, unknown, EventStore> | undefined
 	readonly inputs: ModelOptions["inputs"]
+	readonly reactions: ModelOptions["reactions"]
 	readonly queries: ModelOptions["queries"]
 	readonly allowTruncated: boolean
 	readonly lock: ModelOptions["lock"]
@@ -619,6 +627,7 @@ const settingsOf = (
 		transport: options.replicas?.transport,
 		...setups,
 		inputs: options.inputs,
+		reactions: options.reactions,
 		queries: options.queries,
 		allowTruncated: options.allow?.truncated === true,
 		lock: options.lock,
@@ -668,7 +677,11 @@ const rulesPart = (model: Model.Model, settings: Settings) =>
 	Effect.gen(function* () {
 		const { depth, staleness } = settings.search
 		const setup = settings.setup === undefined ? {} : { setup: settings.setup }
-		const common = { ...setup, ...(settings.inputs === undefined ? {} : { inputs: settings.inputs }) }
+		const common = {
+			...setup,
+			...(settings.inputs === undefined ? {} : { inputs: settings.inputs }),
+			...(settings.reactions === undefined ? {} : { reactions: settings.reactions }),
+		}
 		const footprintSetup = settings.footprintSetup === undefined ? {} : { footprintSetup: settings.footprintSetup }
 		const ruleModel: Rules.RuleModel = { events: model.events, commands: model.commands, rules: model.rules }
 		const sections = emptySections()
@@ -971,6 +984,11 @@ const mergePart = (model: Model.Model, settings: Settings) =>
 				}
 			}
 		}
+
+		if ((settings.reactions ?? []).length > 0)
+			sections["Left out"].push(
+				Report.line("-", "reactions under merge", "the replicas run commands only; the rules on one store run the reactions")
+			)
 
 		for (const name of settings.require?.underMerge ?? []) {
 			const rule = model.rules.find((r) => r.name === name)
