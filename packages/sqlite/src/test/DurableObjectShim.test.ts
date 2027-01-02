@@ -233,8 +233,7 @@ interface WorkersCheck {
 // ---------------------------------------------------------------------------------------------------------------
 
 describe("#213: the Durable Object's SQL storage, in Node", () => {
-	it.fails("#213: the shim stores and reads back a table as a Durable Object does", async () => {
-		// @ts-expect-error #213: not built yet
+	it("#213: the shim stores and reads back a table as a Durable Object does", async () => {
 		const { DurableObjectStorage } = (await import(/* @vite-ignore */ SHIM)) as typeof import("../../../do/src/testing.js")
 
 		const storage = DurableObjectStorage.make()
@@ -294,10 +293,9 @@ describe("#213: the Durable Object's SQL storage, in Node", () => {
 		}
 	})
 
-	it.fails(
+	it(
 		"#213: the shim refuses what a Durable Object refuses",
 		async () => {
-			// @ts-expect-error #213: not built yet
 			const { DurableObjectStorage } = (await import(/* @vite-ignore */ SHIM)) as typeof import("../../../do/src/testing.js")
 
 			const storage = DurableObjectStorage.make()
@@ -358,8 +356,7 @@ describe("#213: the Durable Object's SQL storage, in Node", () => {
 		30_000
 	)
 
-	it.fails("#213: the shim's transactions commit and roll back", async () => {
-		// @ts-expect-error #213: not built yet
+	it("#213: the shim's transactions commit and roll back", async () => {
 		const { DurableObjectStorage } = (await import(/* @vite-ignore */ SHIM)) as typeof import("../../../do/src/testing.js")
 
 		const storage = DurableObjectStorage.make()
@@ -462,7 +459,7 @@ describe("#213: the Durable Object's SQL storage, in Node", () => {
 		expect(after).toEqual(expect.arrayContaining([1, 2, 10, 12, 20, 30, 31]))
 	})
 
-	it.fails("#213: the package's main entry loads without Node, and the shim is its testing entry", async () => {
+	it("#213: the package's main entry loads without Node, and the shim is its testing entry", async () => {
 		expectScanFindsPlantedImports()
 
 		const manifest = JSON.parse(read("packages/do/package.json")) as {

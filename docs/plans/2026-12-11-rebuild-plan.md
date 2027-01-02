@@ -1599,6 +1599,7 @@ Decisions: DR-30 to DR-34 (DR-34 gates C12).
 
 - **Milestone** 0.3 · **size** S · **depends on** — · **detail** [`plans/2026-12-10-rebuild-todos.md`](2026-12-10-rebuild-todos.md)
 - **Also (Alchemy amendment):** The SQL port's Node shim is also what `alchemy dev` needs when a unit runs outside workerd: one shim, two uses
+- **Done in #695 (closes #213):** the package `@causalog/do` (`packages/do`). Its root holds the port: the part of a SQLite-backed object's `ctx.storage` that causalog calls, in the platform's own shape (`DurableObjectStorage`, `SqlStorage`, `SqlStorageCursor`, `SqlStorageValue`, `DurableObjectTransaction`), and `Limits`, one table of the object's limits with their sources (100 bound parameters, 100,000 bytes a statement, 8 MB a value or row, expressions 100 levels deep). `@causalog/do/testing` is `DurableObjectStorage.make({ filename? })`, the storage in Node over `node:sqlite`, which refuses transaction statements and whatever goes over a limit; `transactionSync` nests, and commits an async function's work up to its first `await`, as `workerd` does. `workers-check` classes the root clean and `./testing` node-only; `dist-smoke` loads both; `import-cycles` keeps Node built-ins and the shim out of the root. `cloudflare.md` §2.1 and §4 give the limits as checked on 2027-01-01 (8 MB, not D1's 2 MB). Not done: the `alchemy dev` use of the amendment (`alchemy dev` runs objects in `workerd`, so nothing needs the shim there today).
 
 #### C03. A `SqlClient` over Durable Object SQLite (`@effect/sql-sqlite-do`)
 

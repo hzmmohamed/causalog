@@ -1,0 +1,80 @@
+{
+	"name": "@causalog/do",
+	"version": "0.1.0",
+	"type": "module",
+	"description": "causalog on a Cloudflare Durable Object: the part of the object's SQL storage causalog calls, its limits, and a Node stand-in for tests.",
+	"license": "MIT",
+	"author": "Hazem Fahmi",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/hzmmohamed/causalog.git",
+		"directory": "packages/do"
+	},
+	"homepage": "https://github.com/hzmmohamed/causalog/tree/main/packages/do#readme",
+	"bugs": "https://github.com/hzmmohamed/causalog/issues",
+	"sideEffects": false,
+	"main": "./dist/index.cjs",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.cts",
+	"exports": {
+		".": {
+			"@causalog/source": "./src/index.ts",
+			"import": {
+				"types": "./dist/index.d.ts",
+				"default": "./dist/index.js"
+			},
+			"require": {
+				"types": "./dist/index.d.cts",
+				"default": "./dist/index.cjs"
+			}
+		},
+		"./testing": {
+			"@causalog/source": "./src/testing.ts",
+			"import": {
+				"types": "./dist/testing.d.ts",
+				"default": "./dist/testing.js"
+			},
+			"require": {
+				"types": "./dist/testing.d.cts",
+				"default": "./dist/testing.cjs"
+			}
+		},
+		"./types/*": {
+			"@causalog/source": "./src/*.ts",
+			"import": {
+				"types": "./dist/*.d.ts"
+			},
+			"require": {
+				"types": "./dist/*.d.cts"
+			}
+		},
+		"./package.json": "./package.json"
+	},
+	"files": [
+		"dist",
+		"README.md",
+		"LICENSE"
+	],
+	"scripts": {
+		"build": "tsup && node ../../scripts/dts-values.ts",
+		"clean": "rm -rf dist node_modules",
+		"lint": "oxlint .",
+		"lint:fix": "oxlint --fix .",
+		"prepack": "pnpm run build",
+		"test": "vitest run",
+		"test:watch": "vitest",
+		"typecheck": "tsgo --noEmit --checkers 2 --declaration false --declarationMap false"
+	},
+	"devDependencies": {
+		"@causalog/sqlite": "workspace:*",
+		"@causalog/testing": "workspace:*",
+		"@effect/sql-sqlite-node": "4.2.1",
+		"@effect/vitest": "4.2.1",
+		"@types/node": "^24.0.0",
+		"causalog": "workspace:*",
+		"effect": "4.2.1",
+		"tsup": "^8.5.0",
+		"typescript": "^5.9.3",
+		"vitest": "^5.0.5"
+	}
+}

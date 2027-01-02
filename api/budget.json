@@ -15,6 +15,10 @@
 		"total": 1,
 		"members": 10
 	},
+	"@causalog/do": {
+		"total": 7,
+		"members": 10
+	},
 	"@causalog/kv": {
 		"total": 10,
 		"members": 12
