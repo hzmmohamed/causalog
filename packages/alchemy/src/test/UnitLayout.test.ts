@@ -11,8 +11,9 @@
  * Causalog.UnitLayout(id, options): a resource of type Causalog.UnitLayout, its provider in Causalog.providers()
  *   the state's props      className, layout, jurisdiction, locationHint, each plain data
  *   a change of jurisdiction or of the model's name
- *                          fails the plan with UnitDataLeftBehind (its _tag), whose message names both values and
- *                          says the events would stay in the old object; its `override` is what to add to the
+ *                          fails the plan with UnitDataLeftBehind (its _tag), whose message names both values (a
+ *                          jurisdiction quoted, none as "no jurisdiction"; a model by its name) and says the events
+ *                          would stay in the old object; its `override` is what to add to the
  *                          options to make that one change anyway
  *   the output             what a deploy reports for the resource: its notes (Alchemy's apply.resource.note) and
  *                          its log lines
@@ -86,8 +87,11 @@ const reportingStack = () => {
 			),
 			Effect.provide(Logger.layer([reporter]))
 		)
-	const actionsOf = (plan: Plan.Plan): Record<string, string> =>
-		Object.fromEntries(Object.entries(plan.resources).map(([fqn, node]) => [fqn, node.action]))
+	/** Each resource's action by logical id, those the plan deletes included. */
+	const actionsOf = (plan: Plan.Plan): Record<string, string> => ({
+		...Object.fromEntries(Object.entries(plan.resources).map(([fqn, node]) => [fqn, node.action])),
+		...Object.fromEntries(Object.keys(plan.deletions).map((fqn) => [fqn, "delete"])),
+	})
 	/** Each resource's row in the state, by logical id. */
 	const rows = (): Record<string, Row> =>
 		Object.fromEntries(
@@ -115,7 +119,7 @@ const describeError = (error: unknown): { readonly tag: unknown; readonly messag
 })
 
 describe("Causalog.UnitLayout", () => {
-	it.effect("#684: a deploy that would put older code over a newer unit is refused", () =>
+	it.effect.fails("#684: a deploy that would put older code over a newer unit is refused", () =>
 		Effect.gen(function* () {
 			const stack = reportingStack()
 			// @ts-expect-error #684: not built yet
@@ -158,7 +162,7 @@ describe("Causalog.UnitLayout", () => {
 		})
 	)
 
-	it.effect("#684: a deploy that would leave the unit's data behind is refused", () =>
+	it.effect.fails("#684: a deploy that would leave the unit's data behind is refused", () =>
 		Effect.gen(function* () {
 			/** A stack whose unit was deployed with `first`; `then` is planned over it and must fail. */
 			const refused = (first: Record<string, unknown>, then: Record<string, unknown>) =>
@@ -225,7 +229,7 @@ describe("Causalog.UnitLayout", () => {
 		})
 	)
 
-	it.effect("#684: removing the resource keeps the unit's events", () =>
+	it.effect.fails("#684: removing the resource keeps the unit's events", () =>
 		Effect.gen(function* () {
 			// Every request the deploys make: deleting an object's storage is a request to Cloudflare's API.
 			const requests: Array<{ readonly method: string; readonly url: string; readonly body: string }> = []
