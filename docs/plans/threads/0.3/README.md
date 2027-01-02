@@ -23,7 +23,7 @@ One file per pull request of milestone 0.3, materialisation and serverless (the 
 | T45 | first part (T45a, the legacy projectors deleted, DR-31) done in #201; second part (T45b, the four projection packages, with #354's `Tombstone`, `QbTable` and `Warm` entries) done in #511; third part (T45c, the warm layer and the pool gauges) done in #512 | [PR168](PR168-projection-packages.md) |
 | L08 | split by batch 12 (#672): its first part (L08a, #673: `Backfill.run`, `Warm.projectors`, `Warm.leftovers`, `Warm.drop`) done; its second (L08b, #210: `Graph.Materialisation`, the Lambda half) remains | [PR184](PR184-materialisation-deploy.md) |
 | RX02 | first part (RX02a, reactions over `subscribe` with a durable cursor, memory and Postgres) done for #231; second part (RX02b, schedules) is #674, and RX03 (#232, the explorer) builds on both | [PR183](PR183-reactions.md) |
-| L15 | done in #TBD (#211, Q-7): six CloudWatch alarms per model on the wake's queues (`CausalogAws.alarms`); the account run is the owner's | [PR185](PR185-alarms-telemetry.md) |
+| L15 | done in #703 (#211, Q-7): six CloudWatch alarms per model on the wake's queues (`CausalogAws.alarms`); the account run is the owner's | [PR185](PR185-alarms-telemetry.md) |
 | C10a | not started; #167's `qb/QbSqlite.ts` renders SQLite DDL and an LWW upsert, and leaves the target to C10a | [PR179](PR179-sqlite-projection-target.md) |
 
 What #167 left open, and where it went:
