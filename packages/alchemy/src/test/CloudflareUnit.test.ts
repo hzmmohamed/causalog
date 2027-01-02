@@ -22,7 +22,8 @@
  * in Hyperdrive: `declareHostClass` records the class and runs it as Alchemy's Durable Object bridge does, over the
  * storage of `@causalog/do/testing` (the shim, `node:sqlite`). Each object has its own shim and its own instance: the
  * outer Effect of the class runs once, the inner once each time the object wakes, with the object's
- * `DurableObjectState` (its native state in `raw`: `storage`, `acceptWebSocket`, `getWebSockets`). A request reaches
+ * `DurableObjectState`, in Alchemy's shape: `storage` is the Effect view (its `sql.exec` returns an Effect), and the
+ * native state is `raw` (`raw.storage`, the storage `UnitStore.layer` takes; `acceptWebSocket`, `getWebSockets`). A request reaches
  * the object as a Durable Object stub's `fetch` does: the request crosses as a web `Request`, the answer as a web
  * `Response` (a 101 with its `webSocket` as a raw body), and a stub whose object could not answer fails with
  * `HttpServerError` (`InternalError`, the native error as its cause). A socket's messages reach the object's
@@ -173,7 +174,51 @@ const wrapSocket = (ws: ServerEnd) => ({
 	ws,
 	send: (data: string | ArrayBuffer) => Effect.sync(() => ws.send(data)),
 	close: (code?: number, reason?: string) => Effect.sync(() => ws.close(code, reason)),
+	serializeAttachment: (value: unknown) => ws.serializeAttachment(value),
+	deserializeAttachment: () => ws.deserializeAttachment(),
+	// Alchemy's schema-checked forms, over the same attachment.
+	setAttachment: (schema: S.Top, value: unknown) =>
+		Effect.flatMap(S.encodeUnknownEffect(schema as never)(value), (encoded) => Effect.sync(() => ws.serializeAttachment(encoded))),
+	getAttachment: (schema: S.Top) =>
+		Effect.flatMap(
+			Effect.sync(() => ws.deserializeAttachment()),
+			(encoded) =>
+				encoded === null || encoded === undefined
+					? Effect.fail(new Error("WebSocket attachment is missing"))
+					: S.decodeUnknownEffect(schema as never)(encoded)
+		),
 })
+
+/**
+ * The object's storage as Alchemy's `DurableObjectState.storage` is: its Effect view, whose `sql.exec` returns an
+ * Effect and which has no `transactionSync`. The native storage, the one `UnitStore.layer` takes, is `raw.storage`.
+ */
+const effectStorage = (native: Do.DurableObjectStorage) => {
+	const notHere = (name: string) => () => Effect.die(new Error(`the stand-in's Effect storage has no ${name}`))
+	return {
+		get sql() {
+			const sql = native.sql
+			return {
+				raw: sql,
+				exec: (query: string, ...bindings: Array<unknown>) =>
+					Effect.sync(() => (sql.exec as (q: string, ...b: Array<unknown>) => unknown)(query, ...bindings)),
+				get databaseSize() {
+					return sql.databaseSize
+				},
+			}
+		},
+		get: notHere("get"),
+		list: notHere("list"),
+		put: notHere("put"),
+		delete: notHere("delete"),
+		deleteAll: notHere("deleteAll"),
+		transaction: notHere("transaction"),
+		getAlarm: notHere("getAlarm"),
+		setAlarm: notHere("setAlarm"),
+		deleteAlarm: notHere("deleteAlarm"),
+		sync: notHere("sync"),
+	}
+}
 
 /** A Durable Object of a declared class: its storage (kept across restarts), and its instance while it is awake. */
 class LiveObject {
@@ -232,7 +277,7 @@ class LiveObject {
 		}
 		return {
 			id: raw.id,
-			storage: this.storage,
+			storage: effectStorage(this.storage),
 			raw,
 			waitUntil: <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.asVoid(Effect.forkDetach(effect)),
 			blockConcurrencyWhile: <T, R>(callback: () => Effect.Effect<T, never, R>) => Effect.suspend(callback),
@@ -514,8 +559,15 @@ const Catalogue = kit.Query.make("Catalogue", {
 	fold: (f) => f.list((event) => event.payload.isbn),
 })
 
-const Library = Model.make("Library", { events: library, commands: [AddBook], queries: [Catalogue] })
-const LibraryApi = Api.make(Library, { expose: { commands: [AddBook], queries: [Catalogue] } })
+const Loans = kit.Query.make("Loans", {
+	description: "Every loan recorded at the desk.",
+	params: {},
+	sources: () => kit.Filter.tag("LoanRecorded"),
+	fold: (f) => f.list((event) => `${event.payload.isbn} to ${event.payload.member}`),
+})
+
+const Library = Model.make("Library", { events: library, commands: [AddBook], queries: [Catalogue, Loans] })
+const LibraryApi = Api.make(Library, { expose: { commands: [AddBook], queries: [Catalogue, Loans] } })
 
 /** The librarians' tokens. */
 const tokens = Authentication.test({
@@ -736,7 +788,12 @@ describe("#233: one unit on a Durable Object", () => {
 						// One class, <Model>Unit, with SQLite storage (Alchemy's default, never the key-value one).
 						expect(host.declared).toHaveLength(1)
 						expect(host.declared[0]!.name).toBe("LibraryUnit")
+						// SQLite is Alchemy's default, and declareHostClass's props cannot ask for the key-value storage:
+						// the props say nothing else, and the unit's store is in the object's SQL storage.
 						expect(host.declared[0]!.props["storage"] ?? "sqlite").toBe("sqlite")
+						const stored = host.only.shim.sql.exec("SELECT tag FROM events").toArray()
+						expect(stored.map((row) => row["tag"])).toEqual(["BookAdded"])
+						expect(host.only.statements.some((statement) => /^CREATE TABLE IF NOT EXISTS events\b/.test(statement))).toBe(true)
 						// Every object reached inside the jurisdiction and created with the hint; neither passed unasked.
 						expect(host.reached.length).toBeGreaterThanOrEqual(2)
 						for (const reached of host.reached) {
@@ -893,8 +950,7 @@ describe("#233: one unit on a Durable Object", () => {
 				expect(text).not.toMatch(/layout|events_schema_meta|StoreLayoutTooNew/)
 			}
 			const logged = newer.logs.join("\n")
-			expect(logged).toContain(`layout ${known + 7}`)
-			expect(logged).toContain(`${known}`)
+			expect(logged).toMatch(new RegExp(`layout ${known + 7}\\b[^\\n]*\\bthe ${known}\\b`))
 		}).pipe(Effect.scoped)
 	)
 
@@ -1151,8 +1207,10 @@ const devicesAndSockets = (unit: Unit) =>
 					yield* onDevice(Device.Sync.drain({ within: "20 seconds" }))
 					yield* eventually(() => live.includes("LoanRecorded 978-0"))
 					expect(live).toEqual(["BookAdded 978-0", "LoanRecorded 978-0"])
-					const rows = host.only.shim.sql.exec("SELECT tag FROM events ORDER BY sequence_number").toArray()
-					expect(rows.map((row) => row["tag"])).toEqual(["BookAdded", "LoanRecorded"])
+					// The next query, over HTTP, sees the pushed loan; the catalogue is as the command left it.
+					const loans = yield* post(fetch, "/queries/Loans", {}, "token-ada")
+					expect(loans.status).toBe(200)
+					expect(((yield* Effect.promise(() => loans.json())) as { value: unknown }).value).toEqual(["978-0 to m-1"])
 					expect(yield* catalogueOver(fetch)).toEqual(["978-0"])
 
 					// The default paths are not served when others are given.
