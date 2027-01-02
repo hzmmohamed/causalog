@@ -245,7 +245,9 @@ const matched = (statement: StatementSync, ...values: Array<SqlArgument>) =>
  * SQLite's own limit, and otherwise answer as SQLite's own (`X LIKE Y` calls `like(Y, X)`).
  */
 const checkPatterns = (db: DatabaseSync): void => {
-	const options = { deterministic: true, directOnly: false }
+	// An integer comes as a bigint and is bound back as one: as a number it would be bound back as a real, and
+	// `12 LIKE '%2'` would read `12.0`.
+	const options = { deterministic: true, directOnly: false, useBigIntArguments: true }
 	db.function("like", options, (pattern: SqlArgument, value: SqlArgument) => {
 		checkPattern(pattern)
 		return matched(builtInMatchers().like2, value, pattern)

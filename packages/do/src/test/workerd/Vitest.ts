@@ -308,10 +308,14 @@ const matchers: Record<string, Matcher> = {
 		pass: actual instanceof (type as abstract new (...args: Array<never>) => unknown),
 		says: `to be an instance of ${(type as { name?: string }).name ?? "?"}`,
 	}),
-	toMatch: (actual, pattern) => ({
-		pass: typeof actual === "string" && (pattern instanceof RegExp ? pattern.test(actual) : actual.includes(String(pattern))),
-		says: `to match ${String(pattern)}`,
-	}),
+	toMatch: (actual, pattern) => {
+		// As vitest: a value that is not a string is an error, with `.not` too.
+		if (typeof actual !== "string") throw new TypeError(`.toMatch() expects to receive a string, but got ${typeof actual}`)
+		return {
+			pass: pattern instanceof RegExp ? pattern.test(actual) : actual.includes(String(pattern)),
+			says: `to match ${String(pattern)}`,
+		}
+	},
 }
 
 /** An assertion error, as vitest's reads. */

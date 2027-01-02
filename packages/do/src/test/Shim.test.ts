@@ -3,6 +3,8 @@
  * reach: the other transaction words, a query of several statements, the values it binds and refuses, and a
  * transaction inside another of the other kind.
  */
+import { DatabaseSync } from "node:sqlite"
+
 import { describe, expect, it } from "vitest"
 
 import { Limits } from "../index.js"
@@ -85,6 +87,25 @@ describe("the Durable Object shim", () => {
 			expect([like("A%"), like("a\\_c", "\\"), like("ab_", "\\"), like("_")]).toEqual([1, 1, 0, 0])
 			expect(storage.sql.exec<{ m: number }>("SELECT 'abc' GLOB 'a*' AS g, 'abc' GLOB 'A*' AS m").one()).toEqual({ g: 1, m: 0 })
 			expect(storage.sql.exec("SELECT NULL LIKE 'a' AS m").one()).toEqual({ m: null })
+		})
+	)
+
+	it(
+		"answers LIKE and GLOB over an integer and a real as SQLite's own does",
+		withStorage((storage) => {
+			const schema = "CREATE TABLE nums (i INTEGER, r REAL)"
+			const insert = "INSERT INTO nums VALUES (12, 1.0), (102, 2.5)"
+			const query =
+				"SELECT i LIKE '%2' AS a, i GLOB '1*' AS b, r LIKE '1.0' AS c, r LIKE '%.0' AS d, r GLOB '*.5' AS e, i LIKE ? AS f FROM nums ORDER BY i"
+			storage.sql.exec(schema)
+			storage.sql.exec(insert)
+			const reference = new DatabaseSync(":memory:")
+			reference.exec(schema)
+			reference.exec(insert)
+			const expected = reference.prepare(query).all("1%").map((row) => ({ ...row }))
+			reference.close()
+			expect(expected[0]).toEqual({ a: 1, b: 1, c: 1, d: 1, e: 0, f: 1 })
+			expect(storage.sql.exec(query, "1%").toArray()).toEqual(expected)
 		})
 	)
 
