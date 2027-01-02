@@ -14,7 +14,9 @@
  *                                          DurableObjectSql, as in Conformance.test.ts; "unit": on UnitStore.layer,
  *                                          as in UnitStoreConformance.test.ts; "planted": the cases of Planted.ts.
  *                                          Each case on a fresh object, a case that runs 10 s reported as failed.
- *                                          The test asks for one subject at a time, never two at once.
+ *                                          The test asks for one subject at a time, never two at once. A case
+ *                                          that needs two objects' storage at once is skipped, its message
+ *                                          "needs two objects' storage at once".
  *   -> { cases: [{ title: [describe..., name], state: "passed" | "failed" | "skipped", message?, ms }] }
  * POST /probes                             each probe of Probes.ts, in order, on a fresh object, by verdictOf
  *   -> { verdicts: [{ name, verdict }] }
@@ -159,16 +161,50 @@ const titled = (cases: ReadonlyArray<Case>, state?: State) =>
 		.map((c) => c.title.join(" > "))
 		.sort()
 
-/** The Worker's run of a subject against the shim's run of the same suite: the same titles and skips, the rest passed. */
-const expectSameRun = (inWorkerd: ReadonlyArray<Case>, onShim: ReadonlyArray<Case>, atLeast: number, skipped: "none" | "some") => {
+/**
+ * The export/import cases that build a second fresh store while the first is still read (`exportContract.ts`). A
+ * Durable Object has one database and a case cannot reach another object's storage, so inside workerd each one the
+ * shim runs is skipped, with this reason (#223's amendment 3).
+ */
+const needsTwoObjects = [
+	"export, wipe, import: the same events in the same order, each with its payload revision",
+	"an import over events the store holds already stores each once",
+	"an event the store still has to send is pending after export, wipe, import; a received one is not",
+	"sync progress is the same after export, wipe, import: uploaded, flagged, refused and quarantined, with their reasons",
+	"an uploaded event not yet backed up stays undeletable after export, wipe, import, and a hub restore offers it again",
+]
+const twoObjectsReason = "needs two objects' storage at once"
+
+/**
+ * The Worker's run of a subject against the shim's run of the same suite: the same titles; the same skips, plus the
+ * `twoObjects` cases the shim runs, skipped with their reason; every other case passed.
+ */
+const expectSameRun = (
+	inWorkerd: ReadonlyArray<Case>,
+	onShim: ReadonlyArray<Case>,
+	options: { readonly atLeast: number; readonly skipped: "none" | "some"; readonly twoObjects: number }
+) => {
 	expect(titled(onShim, "failed"), "the shim's own run").toEqual([])
+	if (options.skipped === "none") expect(titled(onShim, "skipped")).toEqual([])
+	else expect(titled(onShim, "skipped").length).toBeGreaterThan(0)
 	expect(titled(inWorkerd)).toEqual(titled(onShim))
-	expect(titled(inWorkerd, "skipped")).toEqual(titled(onShim, "skipped"))
+
+	const twoObjects = onShim.filter(
+		(c) =>
+			c.state === "passed" &&
+			(c.title[c.title.length - 2] ?? "").endsWith(": export and import") &&
+			needsTwoObjects.includes(c.title[c.title.length - 1]!)
+	)
+	expect(twoObjects, "the cases that need two objects' storage at once").toHaveLength(options.twoObjects)
+	expect(titled(inWorkerd, "skipped")).toEqual([...titled(onShim, "skipped"), ...titled(twoObjects)].sort())
+	const joined = new Set(titled(twoObjects))
+	for (const c of inWorkerd.filter((c) => joined.has(c.title.join(" > ")))) {
+		expect(c.message, c.title.join(" > ")).toBe(twoObjectsReason)
+	}
+
 	const failed = inWorkerd.filter((c) => c.state === "failed").map((c) => `${c.title.join(" > ")}: ${c.message ?? ""}`)
 	expect(failed).toEqual([])
-	expect(titled(inWorkerd, "passed").length).toBeGreaterThanOrEqual(atLeast)
-	if (skipped === "none") expect(titled(onShim, "skipped")).toEqual([])
-	else expect(titled(onShim, "skipped").length).toBeGreaterThan(0)
+	expect(titled(inWorkerd, "passed").length).toBeGreaterThanOrEqual(options.atLeast)
 }
 
 // ---------------------------------------------------------------------------
@@ -243,10 +279,12 @@ describe("#223: conformance under workerd", () => {
 				const unitStore = await conformance(workerd, "unit")
 				const planted = await conformance(workerd, "planted")
 
-				// Sqlite.layer over DurableObjectSql: the cases of Conformance.test.ts, none skipped, at least 150 passed.
-				expectSameRun(sqlite, shimSqlite, 150, "none")
-				// UnitStore.layer: the cases of UnitStoreConformance.test.ts, the sync-queue ones skipped, at least 130 passed.
-				expectSameRun(unitStore, shimUnit, 130, "some")
+				// Sqlite.layer over DurableObjectSql: the cases of Conformance.test.ts, none skipped on the shim, the 5
+				// that need two objects skipped in workerd, at least 150 passed.
+				expectSameRun(sqlite, shimSqlite, { atLeast: 150, skipped: "none", twoObjects: 5 })
+				// UnitStore.layer: the cases of UnitStoreConformance.test.ts, the sync-queue ones skipped on the shim, the
+				// 2 that need two objects skipped in workerd, at least 128 passed.
+				expectSameRun(unitStore, shimUnit, { atLeast: 128, skipped: "some", twoObjects: 2 })
 
 				// A case that fails is reported with its message; one that never ends, once 10 seconds have passed.
 				expect(planted.map((c) => c.title.join(" > ")).sort()).toEqual(
