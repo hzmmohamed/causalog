@@ -28,6 +28,17 @@
 				"default": "./dist/index.cjs"
 			}
 		},
+		"./sync": {
+			"@causalog/source": "./src/sync.ts",
+			"import": {
+				"types": "./dist/sync.d.ts",
+				"default": "./dist/sync.js"
+			},
+			"require": {
+				"types": "./dist/sync.d.cts",
+				"default": "./dist/sync.cjs"
+			}
+		},
 		"./testing": {
 			"@causalog/source": "./src/testing.ts",
 			"import": {
@@ -70,11 +81,18 @@
 	},
 	"peerDependencies": {
 		"@causalog/sqlite": "workspace:^",
+		"@causalog/sync": "workspace:^",
 		"effect": "^4.2.1",
 		"causalog": "workspace:^"
 	},
+	"peerDependenciesMeta": {
+		"@causalog/sync": {
+			"optional": true
+		}
+	},
 	"devDependencies": {
 		"@causalog/sqlite": "workspace:*",
+		"@causalog/sync": "workspace:*",
 		"@causalog/testing": "workspace:*",
 		"@effect/sql-sqlite-node": "4.2.1",
 		"@effect/vitest": "4.2.1",

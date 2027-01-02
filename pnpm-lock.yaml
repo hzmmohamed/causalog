@@ -729,6 +729,9 @@ importers:
       '@causalog/sqlite':
         specifier: workspace:*
         version: link:../sqlite
+      '@causalog/sync':
+        specifier: workspace:*
+        version: link:../sync
       '@causalog/testing':
         specifier: workspace:*
         version: link:../testing

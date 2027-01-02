@@ -349,8 +349,7 @@ const replayOver = (fetch: typeof globalThis.fetch, steps: ReadonlyArray<Step>) 
 	}).pipe(Effect.scoped)
 
 describe("#222: the sync hub on a Durable Object", () => {
-	it.fails("#222: two devices sync through a hub on a Durable Object", async () => {
-		// @ts-expect-error #222: not built yet
+	it("#222: two devices sync through a hub on a Durable Object", async () => {
 		const { SyncHub } = await import("../sync.js")
 		await run(
 			Effect.gen(function* () {
@@ -401,8 +400,7 @@ describe("#222: the sync hub on a Durable Object", () => {
 		)
 	})
 
-	it.fails("#222: recorded traffic of both protocol versions is answered as it was", async () => {
-		// @ts-expect-error #222: not built yet
+	it("#222: recorded traffic of both protocol versions is answered as it was", async () => {
 		const { SyncHub } = await import("../sync.js")
 		await run(
 			Effect.gen(function* () {
@@ -457,10 +455,9 @@ describe("#222: the sync hub on a Durable Object", () => {
 		)
 	})
 
-	it.fails(
+	it(
 		"#222: full batches and events too large do not stop a device",
 		async () => {
-			// @ts-expect-error #222: not built yet
 			const { SyncHub } = await import("../sync.js")
 			await run(
 				Effect.gen(function* () {
