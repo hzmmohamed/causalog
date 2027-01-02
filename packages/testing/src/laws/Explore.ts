@@ -689,17 +689,25 @@ const reactionSeed = (eventId: string, reaction: string): Uint8Array =>
  * **Example** (Running a reaction on one event)
  *
  * ```ts
+ * import { Actor, Commands, Reaction } from "causalog"
  * import { Effect } from "effect"
  * import { Explore } from "@causalog/testing/internal"
- * import { LendOnReturn, returnOne } from "./library.js"
+ * import { Filter, LoanBook, ReturnBook, setup } from "./library.js"
+ *
+ * // On a loan, returns it at once.
+ * const ReturnAtOnce = Reaction.make("ReturnAtOnce", {
+ *   on: Filter.tag("BookLoaned"),
+ *   run: (loan) => Commands.run(ReturnBook, { loan: loan.id }),
+ * })
  *
  * const program = Effect.gen(function* () {
- *   const returned = yield* returnOne // the id of a BookReturned the store holds
- *   const { outcome, time } = yield* Explore.runReactionOn(LendOnReturn, returned)
- *   // The same event given again drafts the same events: the store holds them once.
- *   const again = yield* Explore.runReactionOn(LendOnReturn, returned)
+ *   const { book, member } = yield* setup
+ *   const loan = (yield* Commands.run(LoanBook, { book, member, day: "2026-12-14" })).ids.loan
+ *   const { outcome, time } = yield* Explore.runReactionOn(ReturnAtOnce, loan)
+ *   // The same event given again drafts the same return: the store holds it once.
+ *   const again = yield* Explore.runReactionOn(ReturnAtOnce, loan)
  *   console.log(outcome._tag, time, again.outcome)
- * })
+ * }).pipe(Actor.provide(Actor.system("test")))
  * ```
  *
  * @since 0.1.0

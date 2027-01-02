@@ -39,6 +39,128 @@ Each counterexample is also printed as a [story](./stories): the given events, t
 (`.when(Library.commands.LoanBook, …)`) and what it did. Pasted into a test, it fails the same way, and stays as the
 test of the fix.
 
+## Reactions
+
+A [reaction](./reactions) runs later than the event that sets it off, and the faults live in between: another
+command may run first. Give `Verify.model` the model's reactions with `reactions`, and the search takes each one
+as a step of its own after its event: right after it, and after other commands. It counts as one step of the
+depth, and an event is given to a reaction at most twice in a sequence, as a second delivery would. Its command
+drafts with a seed derived from the event and the reaction's name, as `Reaction.layer`'s does, so the search, its
+replays and the story it prints see the same ids.
+
+```ts example
+import { Commands, EventStore, Model, Reaction, Registry } from "causalog"
+import { DraftEventChain } from "causalog/store"
+import { Verify } from "@causalog/testing"
+import { Effect, Schema as S, Stream } from "effect"
+
+const library = Registry.define({
+	Lending: {
+		BookAdded: { payload: { title: S.String }, oneFactPer: ["title"] },
+		MemberRegistered: { payload: { name: S.String }, oneFactPer: ["name"] },
+		BookLoaned: { payload: {}, backlinks: { book: "BookAdded", member: "MemberRegistered" }, oneFactPer: ["book", "member"] },
+		BookReturned: { payload: {}, backlinks: { loan: "BookLoaned" }, oneFactPer: ["loan"] },
+	},
+})
+const { Command, Filter, Id, Query, Requirement, Rule, refuse } = Model.kit(library)
+
+const OpenLoans = Query.make("OpenLoans", {
+	description: "The open loans of a book.",
+	params: { book: Id("BookAdded") },
+	sources: ({ book }) =>
+		Filter.or(
+			Filter.tag("BookLoaned").tracesTo(book, { via: "book" }),
+			Filter.tag("BookReturned").tracesTo(book, { via: "loan.book" })
+		),
+	fold: (f) => f.reduce(0, (open, event) => (event.tag === "BookLoaned" ? open + 1 : open - 1)),
+	bound: { events: 1_000 },
+})
+
+const BookIsAvailable = Requirement.make("BookIsAvailable", {
+	over: OpenLoans,
+	holds: (open) => open === 0,
+	otherwise: refuse("BookOnLoan", "This book is on loan."),
+})
+
+const LoanBook = Command.make("LoanBook", {
+	description: "Lends a book with no open loan.",
+	offline: false,
+	input: { book: Id.existing("BookAdded"), member: Id.existing("MemberRegistered") },
+	requires: (input) => [BookIsAvailable.for({ book: input.book })],
+	emits: ["BookLoaned"],
+	handle: (input, chain) => chain.add("loan", { tag: "BookLoaned", payload: {}, backlinks: input }),
+})
+
+const ReturnBook = Command.make("ReturnBook", {
+	description: "Returns a loan.",
+	offline: false,
+	input: { loan: Id.existing("BookLoaned") },
+	emits: ["BookReturned"],
+	handle: (input, chain) => chain.add("return", { tag: "BookReturned", payload: {}, backlinks: input }),
+})
+
+// Lends a book without asking whether it is on loan: only the reaction runs it.
+const LendBook = Command.make("LendBook", {
+	description: "Lends a book, whatever its loans.",
+	offline: false,
+	input: { book: Id.existing("BookAdded"), member: Id.existing("MemberRegistered") },
+	emits: ["BookLoaned"],
+	handle: (input, chain) => chain.add("loan", { tag: "BookLoaned", payload: {}, backlinks: input }),
+})
+
+// On a return, lends the book to the first other member: it does not ask whether someone borrowed it meanwhile.
+export const LendToWaiting = Reaction.make("LendToWaiting", {
+	on: Filter.tag("BookReturned"),
+	run: (returned) =>
+		Effect.gen(function* () {
+			const store = yield* EventStore.for(library)
+			const loans = Array.from(yield* Stream.runCollect(store.query(Filter.tag("BookLoaned"))))
+			const members = Array.from(yield* Stream.runCollect(store.query(Filter.tag("MemberRegistered"))))
+			const loan = loans.find((event) => event.id === returned.backlinks.loan)
+			const next = members.find((member) => member.id !== loan?.backlinks.member)
+			if (loan !== undefined && next !== undefined) yield* Commands.run(LendBook, { book: loan.backlinks.book, member: next.id })
+		}),
+})
+
+const Lending = Model.make("Lending", {
+	events: library,
+	commands: [LoanBook, ReturnBook],
+	queries: [OpenLoans],
+	rules: [Rule.always("OneOpenLoanPerBook", { over: OpenLoans, forEach: "BookAdded", holds: (open) => open <= 1, underMerge: "needsCoordination" })],
+})
+
+const setup = Effect.flatMap(EventStore, (store) =>
+	store.append(
+		DraftEventChain.make(library)
+			.add("book", { tag: "BookAdded", payload: { title: "Emma" }, backlinks: {} })
+			.add("mary", { tag: "MemberRegistered", payload: { name: "Mary" }, backlinks: {} })
+			.add("bob", { tag: "MemberRegistered", payload: { name: "Bob" }, backlinks: {} })
+			.add("ann", { tag: "MemberRegistered", payload: { name: "Ann" }, backlinks: {} })
+			.add("loan", (ctx) => ({ tag: "BookLoaned", payload: {}, backlinks: { book: ctx.refs.book, member: ctx.refs.mary } }))
+	)
+)
+
+// Fails: Mary returns the book, Ann borrows it, then the reaction lends it to Bob as well.
+export const check = Verify.model(Lending, { setup, reactions: [LendToWaiting], budget: "small", search: { depth: 3 } })
+```
+
+The counterexample's story names the reaction's step with the event that set it off, and its DAG draws a dotted
+edge from the reaction's events to that event:
+
+```text
+	.when(Lending.commands.ReturnBook, { loan: Story.ref("bl1") })
+	.then({ br1: "BookReturned" })
+	.when(Lending.commands.LoanBook, { book: Story.ref("ba1"), member: Story.ref("mr3") })
+	.then({ bl2: "BookLoaned" })
+	.react(LendToWaiting, Story.ref("br1"))
+	.then({ bl3: "BookLoaned" })
+```
+
+`Story.react(reaction, Story.ref(name))` is the step in a story of your own, asserted with `then`, `refused` or
+`conflict` as a `when` is. With reactions, no command is skipped as one no rule reads once a command can set a
+reaction off: a reaction's run is code, so what it reads and emits is unknown. The check under merge leaves the
+reactions out, and its *Left out* section says so.
+
 ## Budgets and the seed
 
 How far every part searches is one **budget**: `budget: "small"` (or the value `Verify.budget.small`) for a test
